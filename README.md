@@ -130,3 +130,10 @@
 - **Exchange protocol assumed by the client** (the outlet is outside this repo): `POST <exchange URL>` with JSON `{"code": "…"}` → JSON `{"token": "…", "expires_at": "<ISO 8601, optional>"}`; stream: `GET <stream URL>` → `text/event-stream`.
 - **CSP**: `connect-src` stays `'self' https:` — narrowing it to the outlet origin (ADR-0002 §4.4 rule 2) needs the outlet's origin, which is not known in this repo yet.
 - Tests: `tests/live/inbox.live.js` adds a realtime flow against a mocked outlet (both widths), and `HELM_ONLY=<flow,…>` / `HELM_WIDTHS=390` let a single flow run. 390 assertions, 0 failures, zero PAGEERROR. Mutation checks: leaking the token into sessionStorage and removing the duplicate-id guard each make the flow fail.
+
+## Event ids with epochs (ADR-0003) (2026-11-29)
+
+- ADR-0003 (accepted; decided under the hub's REG-164 rule that this item is not a reserved category) refines ADR-0001 §5.1 rule 2: event ids are `<epoch>:<seq>`, `seq` contiguous per tenant within an epoch; a new epoch announces that the outlet restarted counting. Same epoch: duplicates dropped, gaps refetch immediately. Epoch change or `event: reset`: immediate full refetch and the new position is adopted (nothing is dropped as a duplicate). Bare decimal ids stay the epoch-less legacy form.
+- Realtime client: `rtParseId` / `rtDispatch` implement the rule; a pending immediate refetch is never downgraded to the debounced one (one refetch per burst). The Me card counts "纪元切换" (epoch resets) next to gaps.
+- Live test `epochFlow` (both widths): Last-Event-ID seeded from the snapshot's `stream_position` (`e0:7`), then `e0:10`, then `e1:2` after the epoch change; counts 5 events, 1 gap, 2 resets; one refetch per burst. Mutation check: ignoring epochs (comparing seq only) fails it.
+- Service worker: helm-shell-v17 (v16 is taken by #28).
