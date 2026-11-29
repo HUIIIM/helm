@@ -574,6 +574,13 @@ async function boundsFlow(browser, w, h) {
   const cached = await r.page.evaluate(() => (localStorage.getItem('fit.snapshot.cache.v1') || '').length);
   ok(cached > 0 && cached < 512 * 1024, 'cache still holds the good snapshot, not the oversized body', cached);
   ok(r.errs.length === 0, 'zero page errors (oversized)', r.errs); await r.ctx.close();
+  // 2b. same, but without a usable Content-Length (as a chunked upstream would send): the bytes-read check must refuse it
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+    body.generation_seq = 98; body.padding = 'x'.repeat(600 * 1024);
+    await q.fulfill({ contentType: 'application/json', headers: { 'content-length': '' }, body: JSON.stringify(freshen(body)) }); }); } });
+  ok((await status(r.page)).includes('快照过大') && !(await top(r.page)).includes('#98'), 'oversized body without Content-Length refused by the bytes-read check', [await status(r.page), await top(r.page)]);
+  ok(r.errs.length === 0, 'zero page errors (oversized, no length)', r.errs); await r.ctx.close();
   // 3. a cache write that fails (quota) is reported, the live snapshot still renders
   r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit.snapshot.cache.v1') throw new DOMException('quota', 'QuotaExceededError'); return orig.call(this, k, v); }; }); } });
   ok((await top(r.page)).startsWith('已连接') && (await status(r.page)).includes('快照缓存写入失败'), 'quota: snapshot shown, cache failure reported', await status(r.page));
