@@ -138,3 +138,11 @@
 - A count the snapshot does not carry (null or missing) renders as "—", never 0: goals total / named, activity buckets, staleness, fleet health (phone overview and Wall). Values the snapshot does carry are unchanged; a null bucket draws an empty bar.
 - Tests: `tests/live/inbox.live.js` adds an honest-states flow (held-back fetch, failed fetch, no URL, null counts) at both widths. Against the previous code the same flow fails 10 checks; with this change 412 assertions pass, 0 failures, zero PAGEERROR. `node tests/node-check.js` PASS (CSP hash refreshed), `node tests/contract-check.js` 0 failures.
 - Service worker: helm-shell-v16 in both sw.js (SW_VERSION = 'v16') and index.html (SHELL_VERSION = 'v16').
+
+## Shortcut registry, ? sheet, G-sequences (#18 INT-1) (2026-11-29)
+
+- One `SHORTCUTS` table (strict JSON between `/*shortcuts-begin*/` and `/*shortcuts-end*/` in `index.html`) drives the key dispatcher, the `?` shortcut sheet and the Wall hint line; the palette also lists the sheet. Bindings: Ctrl/⌘+K and `/` palette, `?` shortcut sheet, `P` pending, `Esc` clear focus, and `G` then `B` / `S` / `T` / `C` / `M` for Briefing / Schedule / Team / Chat / Me (second key within 1.5 s).
+- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc) or during IME composition.
+- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present in zh-CN and en, and no stray hard-coded single-key checks outside the registry. Mutations (a duplicate binding, an unimplemented action) make it fail.
+- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths).
+- Service worker: helm-shell-v20.

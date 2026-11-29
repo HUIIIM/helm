@@ -551,6 +551,41 @@ async function honestStatesFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function shortcutFlow(browser, w, h) {
+  console.log(`\n== shortcut registry, ? sheet, G-sequences (#18 INT-1) @ ${w}x${h}`);
+  const r = await open(browser, w, h, 'snapshot.queue.json');
+  const p = r.page;
+  const visible = id => p.locator('#' + id).isVisible();
+  await p.keyboard.press('Shift+Slash');
+  const rows = await p.locator('#scHelp .sc-table tbody tr').count();
+  const txt = (await p.locator('#scHelp').innerText()).replace(/\s+/g, ' ');
+  ok(await p.locator('#scHelp').isVisible() && rows === 12 && txt.includes('G 再按 T 前往团队') && txt.includes('Ctrl/⌘+K 命令面板'), '? opens the shortcut sheet generated from the registry (12 rows)', [rows, txt.slice(0, 160)]);
+  await p.screenshot({ path: path.join(SHOTS, `shortcuts-${w}.png`) });
+  await p.keyboard.press('Escape');
+  ok(!(await p.locator('#scHelp').isVisible()), 'Escape closes the sheet');
+  await p.keyboard.press('g'); await p.keyboard.press('t');
+  ok(await visible('v-team'), 'G then T: Team view');
+  await p.keyboard.press('g'); await p.keyboard.press('m');
+  ok(await visible('v-me'), 'G then M: Me view');
+  await p.locator('#snapshotUrl').focus(); await p.keyboard.press('g'); await p.keyboard.press('b');
+  ok(await visible('v-me'), 'inside a text field G B does not navigate');
+  await p.locator('#snapshotUrl').blur();
+  await p.keyboard.press('g'); await p.waitForTimeout(1700); await p.keyboard.press('b');
+  ok(await visible('v-me'), 'G then B after the 1.5 s window: no navigation');
+  await p.keyboard.press('g'); await p.keyboard.press('b');
+  ok(await visible('v-brief'), 'G then B: Briefing view');
+  if (w >= 1024) {
+    await p.keyboard.press('/'); ok(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open')), '/ still opens the palette');
+    await p.keyboard.press('Escape');
+    const hint = await p.locator('#kbd-hints').textContent();
+    ok(hint.includes('? 快捷键一览') && hint.includes('G 再按 B 前往简报') && hint.includes('P 跳到待审批'), 'Wall hint line is generated from the registry', hint);
+    await p.keyboard.press('p'); ok((await p.evaluate(() => (document.activeElement || {}).className || '')).includes('inbox-row'), 'P still jumps to pending');
+  }
+  ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (shortcuts)');
+  ok(r.errs.length === 0, 'zero page errors (shortcuts)', r.errs);
+  await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -684,6 +719,7 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
+    if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
