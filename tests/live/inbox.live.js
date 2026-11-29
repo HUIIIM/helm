@@ -51,6 +51,7 @@ async function open(browser, w, h, fixture, opts) {
   page.on('request', r => reqs.push(r.method() + ' ' + r.url()));
   await page.route(FIX + '/**', async r => { const u = new URL(r.request().url()); const f = path.join(REPO, decodeURIComponent(u.pathname)); if (!f.startsWith(REPO + '/tests/fixtures/') || !fs.existsSync(f)) return r.fulfill({ status: 404, body: 'not found' }); await r.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(JSON.parse(fs.readFileSync(f, 'utf8')), opts.generatedAt)) }); });
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
+  await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
@@ -397,6 +398,117 @@ async function cspFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+// Mock projection outlet for the realtime channel (ADR-0002). `plan` is a queue of stream responses; when it is empty the
+// stream answers one heartbeat and ends (so the client keeps reconnecting with backoff until the token is dropped).
+const OUT = 'https://outlet.helm.test';
+async function outlet(page, plan, log) {
+  const cors = { 'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Headers': 'Authorization, Last-Event-ID, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST' };
+  await page.route(OUT + '/**', async r => {
+    const q = r.request(), u = new URL(q.url()), hd = await q.allHeaders();
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    if (u.pathname === '/token') {
+      const body = JSON.parse(q.postData() || '{}');
+      log.exchange.push({ body, cookie: hd.cookie || null, credentialsHeader: hd.authorization || null });
+      const ttl = { GOOD1: 13 * 3600000, SHORT2: 3000 }[body.code];
+      if (!ttl) return r.fulfill({ status: 400, headers: cors, body: 'bad code' });
+      return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: body.code === 'GOOD1' ? 'tok-SECRET-abc123' : 'tok-SECRET-short', expires_at: new Date(Date.now() + ttl).toISOString() }) });
+    }
+    log.stream.push({ url: q.url(), auth: hd.authorization || null, lastEventId: hd['last-event-id'] || null, cookie: hd.cookie || null, at: Date.now() });
+    const step = plan.shift() || { status: 200, body: ': heartbeat\n\n' };
+    return r.fulfill({ status: step.status, headers: { ...cors, 'Content-Type': step.status === 200 ? 'text/event-stream' : 'text/plain' }, body: step.body || '' });
+  });
+}
+async function realtimeFlow(browser, w, h) {
+  console.log(`\n== realtime channel (ADR-0002 hookup) @ ${w}x${h}`);
+  const plan = [
+    { status: 200, body: 'id: 1\nevent: projection\ndata: {"generation_seq":47}\n\nid: 2\ndata: {}\n\nid: 2\ndata: {"duplicate":true}\n\n: heartbeat comment\n\n' },
+    { status: 200, body: 'id: 3\ndata: {}\n\nid: 5\ndata: {}\n\nevent: heartbeat\ndata: x\n\n' },
+    { status: 401 },
+  ];
+  const log = { exchange: [], stream: [] };
+  let snapFetches = 0;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await outlet(page, plan, log); page.on('request', q => { if (q.url().includes('/tests/fixtures/snapshot.queue.json')) snapFetches++; }); } });
+  const p = r.page;
+  const state = () => p.locator('#rtState').textContent();
+  await p.locator('nav button[data-v="v-me"]').click();
+  ok(await p.locator('#rtCard').isVisible() && (await state()).startsWith('实时通道未连接'), 'Me view: realtime card, not connected by default');
+  ok(log.stream.length === 0 && log.exchange.length === 0, 'no outlet request without a token');
+  // URL guards
+  await p.locator('#rtStreamUrl').fill('http://outlet.helm.test/stream'); await p.locator('#rtSaveUrls').click();
+  ok((await p.locator('#rtMsg').textContent()).includes('必须是 https'), 'non-https stream URL refused');
+  await p.locator('#rtStreamUrl').fill(OUT + '/stream?access_token=abc'); await p.locator('#rtSaveUrls').click();
+  ok((await p.locator('#rtMsg').textContent()).includes('令牌形态'), 'token-shaped stream URL refused');
+  await p.locator('#rtStreamUrl').fill(OUT + '/stream'); await p.locator('#rtExchangeUrl').fill(OUT + '/token'); await p.locator('#rtSaveUrls').click();
+  const ls0 = await p.evaluate(() => [localStorage.getItem('helm.realtime.stream.url'), localStorage.getItem('helm.realtime.exchange.url')]);
+  ok(ls0[0] === OUT + '/stream' && ls0[1] === OUT + '/token', 'https outlet URLs saved (URLs only)', ls0);
+  const snapUrlBefore = await p.evaluate(() => localStorage.getItem('fit.snapshot.url'));
+  await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json?token=xyz'); await p.locator('#saveSnapshotUrl').click();
+  ok((await p.locator('#snapshotStatus').textContent()).includes('不能带令牌形态的参数') && (await p.evaluate(() => localStorage.getItem('fit.snapshot.url'))) === snapUrlBefore, 'snapshot URL with a token parameter refused, stored URL unchanged');
+  await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json#sig=abc'); await p.locator('#saveSnapshotUrl').click();
+  ok((await p.locator('#snapshotStatus').textContent()).includes('不能带令牌形态的参数'), 'token-shaped fragment refused too');
+  // Connect with a short code
+  const snap0 = snapFetches;
+  await p.locator('#rtCode').fill('GOOD1');
+  await p.locator('#rtConnectCode').click();
+  ok((await p.locator('#rtCode').inputValue()) === '', 'short-code input cleared as soon as it is read');
+  await p.waitForFunction(() => (document.getElementById('rtState') || {}).textContent && document.getElementById('rtState').textContent.includes('401'), null, { timeout: 15000 });
+  ok(log.exchange.length === 1 && log.exchange[0].body.code === 'GOOD1' && !log.exchange[0].cookie, 'exchange: POST {code}, no cookie sent', log.exchange);
+  ok(log.stream.length === 3, 'three stream requests: open, resume, resume', log.stream.length);
+  const s1 = log.stream[0], s2 = log.stream[1], s3 = log.stream[2];
+  ok(s1.auth === 'Bearer tok-SECRET-abc123' && !s1.url.includes('tok-') && !s1.cookie, 'token sent only in the Authorization header; not in the URL; no cookie', s1);
+  ok(s1.lastEventId === null && s2.lastEventId === '2' && s3.lastEventId === '5', 'Last-Event-ID resume: none, 2 (duplicate id 2 dropped), 5', [s1.lastEventId, s2.lastEventId, s3.lastEventId]);
+  ok(s2.at - s1.at >= 900, 'reconnect waits for backoff (>= 1 s)', s2.at - s1.at);
+  ok((await state()).includes('令牌无效或已被吊销（401）'), '401: token dropped, state says why');
+  ok(await p.locator('#rtDisconnect').isDisabled(), 'no token left: disconnect disabled');
+  ok((await p.locator('#rtDetail').textContent()).includes('已收 4 条 · 断档 1 次'), 'events counted (heartbeat and duplicate excluded), one gap detected', await p.locator('#rtDetail').textContent());
+  ok(snapFetches - snap0 >= 2, 'events trigger snapshot refetch (gap: immediate full refetch)', snapFetches - snap0);
+  const states = await p.evaluate(() => window.__rtStates);
+  ok(['connecting', 'live', 'reconnecting', 'revoked'].every(x => states.includes(x)), 'state path: connecting → live → reconnecting → revoked', states);
+  await p.waitForTimeout(2500);
+  ok(log.stream.length === 3, 'after 401 no further stream request');
+  // Nowhere to be found: storage, cookies, IndexedDB, DOM, Cache Storage
+  const leak = await p.evaluate(async () => {
+    const blob = JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.cookie + document.documentElement.outerHTML + JSON.stringify(history.state);
+    const dbs = indexedDB.databases ? (await indexedDB.databases()).map(d => d.name) : [];
+    let cached = '';
+    for (const k of await caches.keys()) for (const q of await (await caches.open(k)).keys()) cached += q.url + ' ';
+    return { inBlob: /tok-SECRET|abc123/.test(blob), dbs, outletCached: cached.includes('outlet.helm.test') };
+  });
+  ok(!leak.inBlob && leak.dbs.length === 0 && !leak.outletCached, 'token absent from storage, cookies, IndexedDB, history.state and DOM; outlet never in Cache Storage', leak);
+  if (w >= 1024) {
+    await p.locator('nav button[data-v="v-brief"]').click();
+    ok((await p.locator('#wp-rt-state').textContent()).includes('401'), 'Wall situation panel shows the realtime state separately');
+    await p.locator('nav button[data-v="v-me"]').click();
+  }
+  await p.screenshot({ path: path.join(SHOTS, `realtime-me-${w}.png`), fullPage: true });
+  // Expiry (exchange grants 3 s; client honours the earlier of expires_at and 12 h)
+  await p.locator('#rtCode').fill('SHORT2'); await p.locator('#rtConnectCode').click();
+  await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('已到期'), null, { timeout: 10000 });
+  const nExp = log.stream.length;
+  await p.waitForTimeout(2500);
+  ok(log.stream.length === nExp && log.stream.slice(3).every(x => x.auth === 'Bearer tok-SECRET-short'), 'expiry: token dropped, no request after expiry');
+  // Pasted token, 403
+  plan.push({ status: 403 });
+  await p.locator('#rtToken').fill('pasted-TOKEN-xyz'); await p.locator('#rtConnectToken').click();
+  ok((await p.locator('#rtToken').inputValue()) === '' && (await p.locator('#rtToken').getAttribute('type')) === 'password', 'token input: password type, cleared after read');
+  await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('403'), null, { timeout: 8000 });
+  ok(log.stream[log.stream.length - 1].auth === 'Bearer pasted-TOKEN-xyz', 'pasted token sent as Bearer; 403 drops it');
+  // Refresh drops the token
+  plan.push({ status: 200, body: 'id: 9\ndata: {}\n\n' });
+  await p.locator('#rtToken').fill('pasted-TOKEN-2'); await p.locator('#rtConnectToken').click();
+  await p.waitForFunction(() => window.__rtStates.includes('live') && document.getElementById('rtDisconnect') && !document.getElementById('rtDisconnect').disabled, null, { timeout: 8000 });
+  await p.reload(); await p.waitForTimeout(900);
+  const nAfterReload = log.stream.length;
+  await p.locator('nav button[data-v="v-me"]').click();
+  ok((await state()).startsWith('实时通道未连接') && (await p.locator('#rtDetail').textContent()).includes('刷新或重新打开页面后需要重新提供令牌'), 'refresh: token gone, state says why');
+  await p.waitForTimeout(1500);
+  ok(log.stream.length === nAfterReload, 'refresh: no stream request without a new token');
+  ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations in the realtime flow', await p.evaluate(() => window.__cspv));
+  const real = r.errs.filter(e => !/Failed to load resource/.test(e));
+  ok(real.length === 0, 'no page errors (expected 400/401/403 resource logs excluded)', real);
+  await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -518,15 +630,20 @@ async function stateFixtures(browser, w, h) {
   const srv = await serve();
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
-  for (const [w, h] of [[390, 844], [1440, 900]]) {
-    await mainFlow(browser, w, h);
-    await staleHashFlow(browser, w, h);
-    await sealFlow(browser, w, h);
-    await cachedFlow(browser, w, h);
-    await freshnessFlow(browser, w, h);
-    await cspFlow(browser, w, h);
-    await edgeFlow(browser, w, h);
-    await stateFixtures(browser, w, h);
+  // Optional: HELM_ONLY=realtimeFlow,cspFlow runs only the named flows (default: all). HELM_WIDTHS=390 limits widths.
+  const only = (process.env.HELM_ONLY || '').split(',').filter(Boolean);
+  const run = n => !only.length || only.includes(n);
+  const widths = [[390, 844], [1440, 900]].filter(([w]) => !process.env.HELM_WIDTHS || process.env.HELM_WIDTHS.split(',').includes(String(w)));
+  for (const [w, h] of widths) {
+    if (run('mainFlow')) await mainFlow(browser, w, h);
+    if (run('staleHashFlow')) await staleHashFlow(browser, w, h);
+    if (run('sealFlow')) await sealFlow(browser, w, h);
+    if (run('cachedFlow')) await cachedFlow(browser, w, h);
+    if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
+    if (run('cspFlow')) await cspFlow(browser, w, h);
+    if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
+    if (run('edgeFlow')) await edgeFlow(browser, w, h);
+    if (run('stateFixtures')) await stateFixtures(browser, w, h);
   }
   await browser.close();
   srv.close();
