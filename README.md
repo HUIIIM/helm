@@ -110,3 +110,11 @@
 - For the generator side: `node tests/contract-check.js --file snapshot.json` validates any snapshot and exits 1 on a violation, so a projection can be checked before it is published.
 - Cross-checked with the reference `jsonschema` 4.26 (draft 2020-12): the schema is valid and its structural errors on every fixture match the checker's schema layer one for one.
 - ADR-0001 status set to Accepted (merged in #19); `docs/adr/README.md` tracks the §7 follow-ups. No app code changed, so no service-worker bump.
+
+## Content Security Policy (2026-11-28)
+
+- Closes the CSP half of #18 SEC-A6, landed on its own as recommended in #23 (question 4) and ADR-0002 §4.4 (proposed in #24). `index.html` now carries a meta CSP: `default-src 'none'`; scripts only by the SHA-256 hash of the single inline script (no `unsafe-inline`, no `unsafe-eval`); `style-src 'unsafe-inline'` (the page uses inline styles and style attributes); `img-src 'self' data:`; `connect-src 'self' https:` (the snapshot URL is user-chosen, https only, as F-1 requires); `manifest-src`/`worker-src 'self'`; `base-uri`, `form-action`, `object-src 'none'`.
+- Not covered by a meta CSP (needs response headers, which GitHub Pages does not let us set): `frame-ancestors`, `X-Content-Type-Options`, `Referrer-Policy`. When the realtime channel is connected, `connect-src` narrows to `'self'` plus the projection outlet (ADR-0002).
+- Every edit to the inline script changes its hash: `node tests/node-check.js` now fails when the CSP hash is stale, and `node tests/node-check.js --fix-csp` rewrites it.
+- `tests/live/inbox.live.js` records every `securitypolicyviolation` and asserts zero across the main flow, plus a CSP flow: hash-only script-src, the https snapshot loads, the service worker registers and activates, an injected inline script does not run, and a non-https fetch is refused. 335 assertions at 390 and 1440, 0 failures, zero PAGEERROR.
+- Service worker: helm-shell-v14 in both sw.js (SW_VERSION = 'v14') and index.html (SHELL_VERSION = 'v14').
