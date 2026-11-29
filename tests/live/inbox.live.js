@@ -509,6 +509,48 @@ async function realtimeFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function honestStatesFlow(browser, w, h) {
+  console.log(`\n== honest loading / failure / null counts (#18 DES-6, INT-4) @ ${w}x${h}`);
+  const host = w >= 1024 ? '#wall' : '#companyBody';
+  const text = async p => (await p.locator(host).innerText()).replace(/\s+/g, ' ');
+  const top = p => p.locator('#topSignalText').textContent();
+  // 1. configured snapshot still loading (fixture held back 3 s)
+  let r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => { await new Promise(res => setTimeout(res, 3000)); await q.fallback(); }); } });
+  let tx = await text(r.page);
+  ok((await top(r.page)).startsWith('正在加载'), 'loading: top bar says loading, not "not connected"', await top(r.page));
+  ok(tx.includes('正在加载') && !tx.includes('本地模式'), 'loading: panels say loading, never "local-only"', tx.slice(0, 200));
+  if (w < 1024) ok(!/目标总数 0|24小时内有更新 0/.test(tx) && /目标总数 —/.test(tx), 'loading: twin stats show — not 0', tx.slice(0, 80));
+  await r.page.waitForFunction(() => document.getElementById('topSignalText').textContent.startsWith('已连接'), null, { timeout: 8000 });
+  ok(!(await text(r.page)).includes('正在加载'), 'after load: loading text gone');
+  ok(r.errs.length === 0, 'zero page errors (loading)', r.errs); await r.ctx.close();
+  // 2. configured snapshot whose fetch fails, no cache
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', q => q.abort()); } });
+  tx = await text(r.page);
+  ok((await top(r.page)).startsWith('未连接') && tx.includes('快照未取得') && !tx.includes('本地模式') && !tx.includes('正在加载'), 'failed fetch, no cache: says "not obtained", not local-only or loading', tx.slice(0, 200));
+  ok(r.errs.filter(e => !/Failed to load resource|ERR_FAILED/.test(e)).length === 0, 'zero page errors (failed fetch)'); await r.ctx.close();
+  // 3. true local-only (no URL configured): local-only is the honest word here
+  r = await open(browser, w, h, '');
+  ok((await text(r.page)).includes('本地模式') && (await top(r.page)).startsWith('本地模式'), 'no URL: local-only stated');
+  ok(r.errs.length === 0, 'zero page errors (local-only)', r.errs); await r.ctx.close();
+  // 4. counts the snapshot does not carry render as —, never 0
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+    body.overview.goals_total = null; body.overview.goals_named = null; body.overview.goals_activity_buckets.updated_last_24h = null; body.overview.staleness = null; body.fleet_health.degraded = null; delete body.fleet_health.down;
+    await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) }); }); } });
+  if (w >= 1024) {
+    const pano = (await r.page.locator('#wp-goals-pano-b').innerText()).replace(/\s+/g, ' ');
+    const sit = (await r.page.locator('#wp-situation-b').innerText()).replace(/\s+/g, ' ');
+    ok(/^— /.test(pano) && pano.includes('个已命名目标 —') && pano.includes('24小时内有更新 —') && pano.includes('过期目标 —') && pano.includes('7天内有更新 1'), 'Wall goals: null total, named, 24 h and staleness show —; carried values unchanged', pano);
+    ok(sit.includes('降级 —') && sit.includes('宕机 —') && sit.includes('健康 3'), 'Wall health: null and missing counts show —', sit);
+  } else {
+    const ph = (await r.page.locator('#companyBody').innerText()).replace(/\s+/g, ' ');
+    ok(ph.includes('目标总数 — 24小时内有更新 —') && ph.includes('24小时内有更新: —') && ph.includes('7天内有更新: 1') && ph.includes('降级 —') && ph.includes('宕机 —'), 'phone: null counts show —, carried values unchanged', ph.slice(0, 300));
+  }
+  ok(r.errs.length === 0, 'zero page errors (null counts)', r.errs);
+  await r.page.screenshot({ path: path.join(SHOTS, `honest-nulls-${w}.png`) });
+  await r.ctx.close();
+}
+
 async function imeFlow(browser, w, h) {
   console.log(`\n== IME composition guard (#18 INT-7) @ ${w}x${h}`);
   const r = await open(browser, w, h, 'snapshot.queue.json');
@@ -673,6 +715,7 @@ async function stateFixtures(browser, w, h) {
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
     if (run('imeFlow')) await imeFlow(browser, w, h);
+    if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
   }
