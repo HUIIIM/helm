@@ -138,3 +138,11 @@
 - A count the snapshot does not carry (null or missing) renders as "—", never 0: goals total / named, activity buckets, staleness, fleet health (phone overview and Wall). Values the snapshot does carry are unchanged; a null bucket draws an empty bar.
 - Tests: `tests/live/inbox.live.js` adds an honest-states flow (held-back fetch, failed fetch, no URL, null counts) at both widths. Against the previous code the same flow fails 10 checks; with this change 412 assertions pass, 0 failures, zero PAGEERROR. `node tests/node-check.js` PASS (CSP hash refreshed), `node tests/contract-check.js` 0 failures.
 - Service worker: helm-shell-v16 in both sw.js (SW_VERSION = 'v16') and index.html (SHELL_VERSION = 'v16').
+
+## Resource bounds (#18 ARCH-4) (2026-11-29)
+
+- The snapshot fetch gives up after 10 s (`SNAP_FETCH_TIMEOUT_MS`) and says so ("超时（10 秒未返回）") instead of showing "loading" forever.
+- A snapshot body over 512 KB (`SNAP_MAX_BYTES`, checked on `Content-Length` and on the bytes actually read) is refused with its size and the limit; the last good snapshot and its cache stay.
+- A cache write that fails (storage quota) is reported in the Me view ("快照缓存写入失败…") instead of being swallowed; the live snapshot still renders.
+- Tests: `boundsFlow` in `tests/live/inbox.live.js` (both widths). Against the previous code the same flow fails 4 checks (endless loading, oversized snapshot #99 shown, silent quota failure).
+- Service worker: helm-shell-v19.
