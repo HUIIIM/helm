@@ -509,6 +509,40 @@ async function realtimeFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function epochFlow(browser, w, h) {
+  console.log(`\n== event ids with epochs (ADR-0003) @ ${w}x${h}`);
+  const plan = [
+    { status: 200, body: 'id: e0:8\ndata: {}\n\nid: e0:8\ndata: {"dup":true}\n\nid: e0:10\ndata: {}\n\n' },
+    { status: 200, body: 'id: e1:1\ndata: {}\n\nid: e1:2\ndata: {}\n\nevent: reset\ndata: {}\n\n' },
+    { status: 401 },
+  ];
+  const log = { exchange: [], stream: [] };
+  let snapFetches = 0;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => {
+    await outlet(page, plan, log);
+    await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+      snapFetches++;
+      const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+      body.stream_position = 'e0:7';
+      await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) });
+    });
+  } });
+  const p = r.page;
+  await p.locator('nav button[data-v="v-me"]').click();
+  await p.locator('#rtStreamUrl').fill(OUT + '/stream'); await p.locator('#rtExchangeUrl').fill(OUT + '/token'); await p.locator('#rtSaveUrls').click();
+  const snap0 = snapFetches;
+  await p.locator('#rtCode').fill('GOOD1'); await p.locator('#rtConnectCode').click();
+  await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('401'), null, { timeout: 15000 });
+  const ids = log.stream.map(x => x.lastEventId);
+  ok(log.stream.length === 3 && ids[0] === 'e0:7' && ids[1] === 'e0:10' && ids[2] === 'e1:2', 'Last-Event-ID: seeded from the snapshot stream_position (e0:7), then e0:10, then e1:2 after the epoch change', ids);
+  const detail = await p.locator('#rtDetail').textContent();
+  ok(detail.includes('已收 5 条 · 断档 1 次 · 纪元切换 2 次'), 'same-epoch duplicate dropped, gap counted, epoch change and reset event both counted as resets', detail);
+  ok(snapFetches - snap0 === 2, 'one snapshot refetch per burst: the gap burst and the reset burst each refetch once (coalesced, never downgraded)', snapFetches - snap0);
+  ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (epoch flow)');
+  ok(r.errs.filter(e => !/Failed to load resource/.test(e)).length === 0, 'no page errors (epoch flow)', r.errs);
+  await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -642,6 +676,7 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
+    if (run('epochFlow')) await epochFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
   }
