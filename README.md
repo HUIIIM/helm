@@ -130,3 +130,9 @@
 - **Exchange protocol assumed by the client** (the outlet is outside this repo): `POST <exchange URL>` with JSON `{"code": "…"}` → JSON `{"token": "…", "expires_at": "<ISO 8601, optional>"}`; stream: `GET <stream URL>` → `text/event-stream`.
 - **CSP**: `connect-src` stays `'self' https:` — narrowing it to the outlet origin (ADR-0002 §4.4 rule 2) needs the outlet's origin, which is not known in this repo yet.
 - Tests: `tests/live/inbox.live.js` adds a realtime flow against a mocked outlet (both widths), and `HELM_ONLY=<flow,…>` / `HELM_WIDTHS=390` let a single flow run. 390 assertions, 0 failures, zero PAGEERROR. Mutation checks: leaking the token into sessionStorage and removing the duplicate-id guard each make the flow fail.
+
+## IME composition guard (#18 INT-7) (2026-11-29)
+
+- While an input-method composition is in progress (`isComposing`, or `keyCode` 229 on older engines), no key acts as a shortcut: `P` no longer jumps to pending, `/` no longer opens the palette, and `Escape` no longer closes the palette, the search overlay, an object detail or the inbox sheet (where it would have interrupted a reason being typed in Chinese). The guard sits at the top of all four `keydown` handlers.
+- Tests: `imeFlow` in `tests/live/inbox.live.js` (both widths), with plain-key controls. Against the previous code the same flow fails 5 checks.
+- Service worker: helm-shell-v18 (v16 and v17 are taken by #28 and #29).
