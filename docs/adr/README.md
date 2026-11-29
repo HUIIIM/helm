@@ -9,14 +9,15 @@ Helm 的架构决定在这里成文：一件一个文件，编号递增，不复
 | 编号 | 标题 | 状态 |
 |---|---|---|
 | [0001](0001-two-ends-and-snapshot-contract.md) | 双端架构与快照数据契约（含与实时层的汇聚缝） | 已接受（2026-11-27，#19） |
+| [0002](0002-realtime-channel-auth.md) | 实时通道鉴权：令牌只在内存、请求头携带、只读作用域 | 已接受（2026-11-29，#24；参数 #23） |
 
 ## ADR-0001 §7 跟进落实
 
 | §7 项 | 落实 |
 |---|---|
 | 1 新鲜度按 `generated_at` 判定 | 已合并：#20（阈值 24 小时，#21 第 6 问） |
-| 2 契约机器化 | `docs/contract/snapshot.v2.schema.json` ＋ `node tests/contract-check.js`（本条随引入它的 PR 合并生效） |
+| 2 契约机器化 | 已合并：#22（`50ed10d`）。`docs/contract/snapshot.v2.schema.json` ＋ `node tests/contract-check.js` |
 | 3 v3 契约草案 | 未开工 |
 | 4 K2 扩枚举 | 已裁定暂不扩（#21 第 2 问） |
-| 5 实时通道鉴权 ADR | 未开工 |
+| 5 实时通道鉴权 ADR | ADR-0002（#24，参数按 #23 裁定）；接通切片未开工 |
 | 6 术语确认 | 已裁定（#21 第 1 问） |
