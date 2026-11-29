@@ -551,6 +551,35 @@ async function honestStatesFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function boundsFlow(browser, w, h) {
+  console.log(`\n== resource bounds (#18 ARCH-4) @ ${w}x${h}`);
+  const status = p => p.locator('#snapshotStatus').textContent();
+  const top = p => p.locator('#topSignalText').textContent();
+  // 1. a fetch that never answers gives up after 10 s
+  let r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', () => {}); } });
+  ok((await top(r.page)).startsWith('正在加载'), 'hung fetch: loading at first');
+  await r.page.waitForFunction(() => !document.getElementById('topSignalText').textContent.startsWith('正在加载'), null, { timeout: 13000 }).catch(() => {});
+  ok((await status(r.page)).includes('超时（10 秒未返回）') && (await top(r.page)).startsWith('未连接'), 'hung fetch: gives up after 10 s and says so', await status(r.page));
+  ok(r.errs.length === 0, 'zero page errors (timeout)', r.errs); await r.ctx.close();
+  // 2. an oversized snapshot is refused; the last good one stays
+  let big = false;
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+    if (big) { body.generation_seq = 99; body.padding = 'x'.repeat(600 * 1024); }
+    await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) }); }); } });
+  ok((await top(r.page)).includes('#46'), 'normal snapshot loads (generation 46)');
+  big = true; await r.page.reload(); await r.page.waitForTimeout(1200);
+  ok((await status(r.page)).includes('快照过大') && (await status(r.page)).includes('上限 512 KB'), 'oversized body refused with the size and the limit', await status(r.page));
+  ok((await top(r.page)).includes('#46') && !(await top(r.page)).includes('#99'), 'the last good snapshot (46) stays; the oversized one (99) is never shown', await top(r.page));
+  const cached = await r.page.evaluate(() => (localStorage.getItem('fit.snapshot.cache.v1') || '').length);
+  ok(cached > 0 && cached < 512 * 1024, 'cache still holds the good snapshot, not the oversized body', cached);
+  ok(r.errs.length === 0, 'zero page errors (oversized)', r.errs); await r.ctx.close();
+  // 3. a cache write that fails (quota) is reported, the live snapshot still renders
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit.snapshot.cache.v1') throw new DOMException('quota', 'QuotaExceededError'); return orig.call(this, k, v); }; }); } });
+  ok((await top(r.page)).startsWith('已连接') && (await status(r.page)).includes('快照缓存写入失败'), 'quota: snapshot shown, cache failure reported', await status(r.page));
+  ok(r.errs.length === 0, 'zero page errors (quota)', r.errs); await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -684,6 +713,7 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
+    if (run('boundsFlow')) await boundsFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
