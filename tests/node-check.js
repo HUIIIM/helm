@@ -39,4 +39,31 @@ else {
     console.log('CSP FIXED script-src -> ' + want.join(' '));
   } else { failed++; console.log('CSP FAIL script-src hash does not match the inline script; run: node tests/node-check.js --fix-csp\n  have: ' + have.join(' ') + '\n  want: ' + want.join(' ')); }
 }
+// Shortcut registry gate (#18 INT-1): one table, no duplicate binding, every action implemented, every label translated.
+{
+  const m = html.match(/\/\*shortcuts-begin\*\/([\s\S]*?)\/\*shortcuts-end\*\//);
+  if (!m) { failed++; console.log('SHORTCUTS FAIL: registry markers not found'); }
+  else {
+    let reg = null, errs = [];
+    try { reg = JSON.parse(m[1]); } catch (e) { errs.push('registry is not strict JSON: ' + e.message); }
+    if (reg) {
+      const seen = new Set();
+      const acts = ((html.match(/var SC_ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
+      const actNames = new Set(acts.map(x => x.trim().split(':')[0]));
+      for (const r of reg) {
+        if (seen.has(r.keys)) errs.push('duplicate binding: ' + r.keys); seen.add(r.keys);
+        if (r.action !== null && !actNames.has(r.action)) errs.push('action not implemented: ' + r.action + ' (' + r.keys + ')');
+        for (const lc of ["'zh-CN':{", "'en':{"]) {
+          const tables = html.split(lc).slice(1).map(x => x.slice(0, 20000));
+          if (!tables.some(x => new RegExp('[{,]' + r.label + ':').test(x))) errs.push('label ' + r.label + ' missing in ' + lc.slice(1, -3));
+        }
+      }
+      // every hard-coded key comparison in handlers must go through the registry: no stray single-key shortcut checks
+      const stray = html.match(/ev\.key==='[a-zA-Z?\/]'/g) || [];
+      if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry: ' + stray.join(', '));
+    }
+    if (errs.length) { failed++; console.log('SHORTCUTS FAIL\n  ' + errs.join('\n  ')); }
+    else console.log('SHORTCUTS PASS ' + reg.length + ' bindings, unique, all actions implemented, all labels in zh-CN and en');
+  }
+}
 process.exit(failed ? 1 : 0);
