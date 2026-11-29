@@ -130,3 +130,11 @@
 - **Exchange protocol assumed by the client** (the outlet is outside this repo): `POST <exchange URL>` with JSON `{"code": "…"}` → JSON `{"token": "…", "expires_at": "<ISO 8601, optional>"}`; stream: `GET <stream URL>` → `text/event-stream`.
 - **CSP**: `connect-src` stays `'self' https:` — narrowing it to the outlet origin (ADR-0002 §4.4 rule 2) needs the outlet's origin, which is not known in this repo yet.
 - Tests: `tests/live/inbox.live.js` adds a realtime flow against a mocked outlet (both widths), and `HELM_ONLY=<flow,…>` / `HELM_WIDTHS=390` let a single flow run. 390 assertions, 0 failures, zero PAGEERROR. Mutation checks: leaking the token into sessionStorage and removing the duplicate-id guard each make the flow fail.
+
+## Honest loading and missing counts (#18 DES-6 / INT-4) (2026-11-29)
+
+- While a configured snapshot is still loading, the top bar and every overview / Wall panel say "正在加载…" (loading). Before, they said "未连接" (not connected) and "未连接快照 — 本地模式" (local-only), and the phone twin stats showed 0. The loading state is now rendered the moment the fetch starts.
+- A configured snapshot whose fetch failed with no cached copy says "快照未取得…" (not obtained; reason in Me), not "local-only". "Local-only" is shown only when no snapshot URL is configured.
+- A count the snapshot does not carry (null or missing) renders as "—", never 0: goals total / named, activity buckets, staleness, fleet health (phone overview and Wall). Values the snapshot does carry are unchanged; a null bucket draws an empty bar.
+- Tests: `tests/live/inbox.live.js` adds an honest-states flow (held-back fetch, failed fetch, no URL, null counts) at both widths. Against the previous code the same flow fails 10 checks; with this change 412 assertions pass, 0 failures, zero PAGEERROR. `node tests/node-check.js` PASS (CSP hash refreshed), `node tests/contract-check.js` 0 failures.
+- Service worker: helm-shell-v16 in both sw.js (SW_VERSION = 'v16') and index.html (SHELL_VERSION = 'v16').
