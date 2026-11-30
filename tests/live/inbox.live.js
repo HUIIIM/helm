@@ -551,6 +551,36 @@ async function honestStatesFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function imeFlow(browser, w, h) {
+  console.log(`\n== IME composition guard (#18 INT-7) @ ${w}x${h}`);
+  const r = await open(browser, w, h, 'snapshot.queue.json');
+  const p = r.page;
+  const send = (key, composing, target) => p.evaluate(([k, c, sel]) => (sel ? document.querySelector(sel) : document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing: c, keyCode: c ? 229 : 0, bubbles: true, cancelable: true })), [key, composing, target || null]);
+  if (w >= 1024) {
+    const focus = () => p.locator('#wall-focus').textContent();
+    const pal = () => p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'));
+    const f0 = await focus();
+    const act = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ''; });
+    const a0 = await act();
+    await send('P', true); ok((await focus()) === f0 && (await act()) === a0, 'composing P: no jump to pending (focus text and keyboard focus unchanged)', [await focus(), await act()]);
+    await send('/', true); ok(!(await pal()), 'composing /: palette stays closed');
+    await send('k', true); ok(!(await pal()), 'composing k: no shortcut');
+    await send('/', false); ok(await pal(), 'control: plain / opens the palette');
+    await send('Escape', true); ok(await pal(), 'composing Escape: palette stays open (composition owns Escape)');
+    await send('Escape', false); ok(!(await pal()), 'control: plain Escape closes the palette');
+  }
+  const H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
+  if (w < 1024) await H.locator('[data-inbox-more]').click();
+  await H.locator('.inbox-row').first().click();
+  await S.locator('#inboxReason').fill('typing a reason');
+  await send('Escape', true, '#inboxReason');
+  ok(await S.isVisible() && (await S.locator('#inboxReason').inputValue()) === 'typing a reason', 'composing Escape in the reason field: sheet stays open, draft kept');
+  await send('Escape', false, '#inboxReason');
+  ok(!(await S.isVisible()), 'control: plain Escape closes the sheet');
+  ok(r.errs.length === 0, 'zero page errors (IME)', r.errs);
+  await r.ctx.close();
+}
+
 async function epochFlow(browser, w, h) {
   console.log(`\n== event ids with epochs (ADR-0003) @ ${w}x${h}`);
   const plan = [
@@ -563,6 +593,8 @@ async function epochFlow(browser, w, h) {
     // epoch change seen only on a heartbeat, then only on an id-only frame: both force the refetch
     { status: 200, body: 'event: heartbeat\nid: e2:1\ndata: {}\n\n' },
     { status: 200, body: 'id: e3:1\n\n' },
+    // a plain heartbeat (comment line and an id-less heartbeat event): not an event, and must not schedule any refetch
+    { status: 200, body: ': keep-alive\n\nevent: heartbeat\ndata: {}\n\n' },
     { status: 401 },
   ];
   const log = { exchange: [], stream: [] };
@@ -590,13 +622,17 @@ async function epochFlow(browser, w, h) {
   await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('401'), null, { timeout: 60000 });
   await p.waitForTimeout(600);
   const ids = log.stream.map(x => x.lastEventId);
-  const want = ['e0:7', 'e0:10', 'e1:2', 'e1:5', 'e1:3', 'e2:1', 'e3:1'];
+  const want = ['e0:7', 'e0:10', 'e1:2', 'e1:5', 'e1:3', 'e2:1', 'e3:1', 'e3:1'];
   ok(JSON.stringify(ids) === JSON.stringify(want), 'Last-Event-ID: seeded from stream_position (e0:7), then e0:10, e1:2, e1:5, the reset-adopted e1:3, then e2:1 and e3:1 from a heartbeat and an id-only frame', ids);
   const detail = await p.locator('#rtDetail').textContent();
   ok(detail.includes('已收 8 条 · 断档 2 次 · 纪元切换 5 次'), 'duplicate dropped; 2 gaps; 5 resets: epoch change, reset event, reset with a stale id, epoch change on a heartbeat and on an id-only frame', detail);
-  ok(snapFetches - snap0 === 6, 'one snapshot refetch per burst (6 bursts, each with a gap or a reset)', snapFetches - snap0);
+  ok(snapFetches - snap0 === 6, 'one snapshot refetch per burst (6 bursts with a gap or a reset); the plain-heartbeat burst refetches nothing', snapFetches - snap0);
   const rf = await p.evaluate(() => window.__rf.filter(x => x.fired).map(x => x.ms));
   ok(rf.length === 6 && rf.every(ms => ms === 0), 'every refetch that fired was immediate: a pending urgent refetch is never downgraded to the debounced one', rf);
+  // Every refetch timer scheduled, in order (superseded ones included). Burst 1's normal event schedules the only debounced
+  // one (400 ms), which its gap then replaces; the plain-heartbeat burst must add nothing.
+  const sched = await p.evaluate(() => window.__rf.map(x => x.ms));
+  ok(JSON.stringify(sched) === JSON.stringify([400, 0, 0, 0, 0, 0, 0, 0]), 'refetch timers scheduled match the bursts exactly; a plain heartbeat schedules none', sched);
   ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (epoch flow)');
   ok(r.errs.filter(e => !/Failed to load resource/.test(e)).length === 0, 'no page errors (epoch flow)', r.errs);
   await r.ctx.close();
@@ -735,10 +771,11 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
-    if (run('epochFlow')) await epochFlow(browser, w, h);
+    if (run('imeFlow')) await imeFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
+    if (run('epochFlow')) await epochFlow(browser, w, h);
   }
   await browser.close();
   srv.close();

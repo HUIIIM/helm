@@ -4,7 +4,7 @@
 // sessionStorage flag, when a new worker takes control (controllerchange).
 // An old shell therefore survives only as an already-open page, never as
 // a silent fresh load.
-const SW_VERSION = 'v17';
+const SW_VERSION = 'v19';
 const CACHE = 'helm-shell-' + SW_VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/icon.svg'];
 self.addEventListener('install', (e) => {
