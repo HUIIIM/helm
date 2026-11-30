@@ -551,6 +551,36 @@ async function honestStatesFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function imeFlow(browser, w, h) {
+  console.log(`\n== IME composition guard (#18 INT-7) @ ${w}x${h}`);
+  const r = await open(browser, w, h, 'snapshot.queue.json');
+  const p = r.page;
+  const send = (key, composing, target) => p.evaluate(([k, c, sel]) => (sel ? document.querySelector(sel) : document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing: c, keyCode: c ? 229 : 0, bubbles: true, cancelable: true })), [key, composing, target || null]);
+  if (w >= 1024) {
+    const focus = () => p.locator('#wall-focus').textContent();
+    const pal = () => p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'));
+    const f0 = await focus();
+    const act = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ''; });
+    const a0 = await act();
+    await send('P', true); ok((await focus()) === f0 && (await act()) === a0, 'composing P: no jump to pending (focus text and keyboard focus unchanged)', [await focus(), await act()]);
+    await send('/', true); ok(!(await pal()), 'composing /: palette stays closed');
+    await send('k', true); ok(!(await pal()), 'composing k: no shortcut');
+    await send('/', false); ok(await pal(), 'control: plain / opens the palette');
+    await send('Escape', true); ok(await pal(), 'composing Escape: palette stays open (composition owns Escape)');
+    await send('Escape', false); ok(!(await pal()), 'control: plain Escape closes the palette');
+  }
+  const H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
+  if (w < 1024) await H.locator('[data-inbox-more]').click();
+  await H.locator('.inbox-row').first().click();
+  await S.locator('#inboxReason').fill('typing a reason');
+  await send('Escape', true, '#inboxReason');
+  ok(await S.isVisible() && (await S.locator('#inboxReason').inputValue()) === 'typing a reason', 'composing Escape in the reason field: sheet stays open, draft kept');
+  await send('Escape', false, '#inboxReason');
+  ok(!(await S.isVisible()), 'control: plain Escape closes the sheet');
+  ok(r.errs.length === 0, 'zero page errors (IME)', r.errs);
+  await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -684,6 +714,7 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
+    if (run('imeFlow')) await imeFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
