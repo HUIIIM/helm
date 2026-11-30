@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-36pI/9aHG+JSk8SuMD3qvFTm0fJKtRTHPUie3xJO3CU='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WSb27dIbJotuNX77c2fXP+ncDaK7fU9K4N67/hV1PCU='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1287,14 +1287,16 @@ function rtParseId(v){if(typeof v!=='string')return null;var m=/^([A-Za-z0-9_-]{
 function rtDispatch(ev){
   rtLastAt=Date.now();
   var p=rtParseId(ev.id),cur=rtParseId(rtLastIdRaw);
+  var explicit=ev.type==='reset'; /* an explicit reset is unconditional (ADR-0003 §3.2), whatever id it carries */
   var sameEpoch=!!(p&&cur&&p.epoch===cur.epoch);
-  if(sameEpoch&&p.seq<=cur.seq)return; /* already folded in: drop, never re-apply */
-  var gap=sameEpoch&&p.seq>cur.seq+1;
-  var reset=!!(p&&cur&&p.epoch!==cur.epoch)||ev.type==='reset';
+  if(!explicit&&sameEpoch&&p.seq<=cur.seq)return; /* already folded in: drop, never re-apply */
+  var gap=!explicit&&sameEpoch&&p.seq>cur.seq+1;
+  var reset=explicit||!!(p&&cur&&p.epoch!==cur.epoch);
   if(ev.id!==null){rtLastIdRaw=ev.id;rtLastId=p?p.seq:null}
-  if(ev.type==='heartbeat'||ev.type==='ping'){rtRender();return}
-  rtEventCount++;
-  if(reset){rtResetCount++;rtRefetchSoon(true)}else if(gap){rtGapCount++;rtRefetchSoon(true)}else rtRefetchSoon(false);
+  /* heartbeats and id-only frames are not events, but an epoch change or a gap they reveal still forces the refetch */
+  var beat=ev.type==='heartbeat'||ev.type==='ping'||ev.type==='';
+  if(!beat)rtEventCount++;
+  if(reset){rtResetCount++;rtRefetchSoon(true)}else if(gap){rtGapCount++;rtRefetchSoon(true)}else if(!beat)rtRefetchSoon(false);
   rtRender();
 }
 function rtOpen(){
@@ -1316,7 +1318,7 @@ function rtOpen(){
     rtAttempt=0;rtRetryMs=null;rtSetState('live');armIdle();
     var reader=res.body.getReader(),decoder=new TextDecoder(),buf='',ev={type:'message',data:[],id:null,hasId:false};
     var line=function(l){
-      if(l===''){if(ev.data.length){rtDispatch({type:ev.type,data:ev.data.join('\n'),id:ev.hasId?ev.id:null})}else if(ev.hasId){var pp=rtParseId(ev.id);rtLastIdRaw=ev.id;rtLastId=pp?pp.seq:null}ev={type:'message',data:[],id:null,hasId:false};return}
+      if(l===''){if(ev.data.length){rtDispatch({type:ev.type,data:ev.data.join('\n'),id:ev.hasId?ev.id:null})}else if(ev.hasId){rtDispatch({type:'',data:'',id:ev.id})}ev={type:'message',data:[],id:null,hasId:false};return}
       if(l.charAt(0)===':')return;
       var i=l.indexOf(':'),f=i<0?l:l.slice(0,i),v=i<0?'':l.slice(i+1);if(v.charAt(0)===' ')v=v.slice(1);
       if(f==='data')ev.data.push(v);else if(f==='event')ev.type=v||'message';else if(f==='id'){if(v.indexOf('\u0000')<0){ev.id=v;ev.hasId=true}}else if(f==='retry'&&/^\d+$/.test(v)){rtRetryMs=Math.min(60000,Math.max(1000,Number(v)))}

@@ -141,7 +141,10 @@
 
 ## Event ids with epochs (ADR-0003) (2026-11-29)
 
-- ADR-0003 (accepted; decided under the hub's REG-164 rule that this item is not a reserved category) refines ADR-0001 §5.1 rule 2: event ids are `<epoch>:<seq>`, `seq` contiguous per tenant within an epoch; a new epoch announces that the outlet restarted counting. Same epoch: duplicates dropped, gaps refetch immediately. Epoch change or `event: reset`: immediate full refetch and the new position is adopted (nothing is dropped as a duplicate). Bare decimal ids stay the epoch-less legacy form.
+- ADR-0003 (accepted; decided under the hub's REG-164 rule that this item is not a reserved category) refines ADR-0001 §5.1 rule 2: event ids are `<epoch>:<seq>`, `seq` contiguous per tenant within an epoch; a new epoch announces that the outlet restarted counting. Same epoch: duplicates dropped, gaps refetch immediately. Epoch change or `event: reset`: immediate full refetch and the new position is adopted (nothing is dropped as a duplicate). A `reset` is unconditional, even with a stale same-epoch id. Heartbeats and id-only frames are not counted as events, but an epoch change or gap they reveal still forces the refetch. Bare decimal ids stay the epoch-less legacy form.
 - Realtime client: `rtParseId` / `rtDispatch` implement the rule; a pending immediate refetch is never downgraded to the debounced one (one refetch per burst). The Me card counts "纪元切换" (epoch resets) next to gaps.
-- Live test `epochFlow` (both widths): Last-Event-ID seeded from the snapshot's `stream_position` (`e0:7`), then `e0:10`, then `e1:2` after the epoch change; counts 5 events, 1 gap, 2 resets; one refetch per burst. Mutation check: ignoring epochs (comparing seq only) fails it.
+- Live test `epochFlow` (both widths), six bursts:
+  - Last-Event-ID runs `e0:7` (seeded from `stream_position`), `e0:10`, `e1:2`, `e1:5`, `e1:3` (reset with a stale id, adopted), `e2:1` (epoch change on a heartbeat) and `e3:1` (epoch change on an id-only frame).
+  - Counts: 8 events, 2 gaps, 5 resets. One refetch per burst, and every refetch that fired was immediate: a timer probe records each refetch timer's delay.
+  - Mutation checks, one rule removed at a time, each fail it: epochs ignored; urgent-not-downgraded guard removed; duplicate check before `reset`; heartbeat returning early; id-only frame adopted silently.
 - Service worker: helm-shell-v17 (v16 is taken by #28).
