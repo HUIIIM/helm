@@ -142,5 +142,15 @@
 ## IME composition guard (#18 INT-7) (2026-11-29)
 
 - While an input-method composition is in progress (`isComposing`, or `keyCode` 229 on older engines), no key acts as a shortcut: `P` no longer jumps to pending, `/` no longer opens the palette, and `Escape` no longer closes the palette, the search overlay, an object detail or the inbox sheet (where it would have interrupted a reason being typed in Chinese). The guard sits at the top of all four `keydown` handlers.
-- Tests: `imeFlow` in `tests/live/inbox.live.js` (both widths), with plain-key controls. Against the previous code the same flow fails 5 checks.
+- Tests: `imeFlow` in `tests/live/inbox.live.js` (both widths), with plain-key controls. Against the previous code the same flow fails 6 checks (1 at 390, 5 at 1440).
 - Service worker: helm-shell-v18 (v16 and v17 are taken by #28 and #29).
+
+## Event ids with epochs (ADR-0003) (2026-11-29)
+
+- ADR-0003 (accepted; decided under the hub's REG-164 rule that this item is not a reserved category) refines ADR-0001 §5.1 rule 2: event ids are `<epoch>:<seq>`, `seq` contiguous per tenant within an epoch; a new epoch announces that the outlet restarted counting. Same epoch: duplicates dropped, gaps refetch immediately. Epoch change or `event: reset`: immediate full refetch and the new position is adopted (nothing is dropped as a duplicate). A `reset` is unconditional, even with a stale same-epoch id. Heartbeats and id-only frames are not counted as events, but an epoch change or gap they reveal still forces the refetch. Bare decimal ids stay the epoch-less legacy form.
+- Realtime client: `rtParseId` / `rtDispatch` implement the rule; a pending immediate refetch is never downgraded to the debounced one (one refetch per burst). The Me card counts "纪元切换" (epoch resets) next to gaps.
+- Live test `epochFlow` (both widths), seven bursts:
+  - Last-Event-ID runs `e0:7` (seeded from `stream_position`), `e0:10`, `e1:2`, `e1:5`, `e1:3` (reset with a stale id, adopted), `e2:1` (epoch change on a heartbeat) and `e3:1` (epoch change on an id-only frame). A last burst of plain heartbeats (a comment line and an id-less `heartbeat` event) must schedule no refetch; the full sequence of scheduled refetch timers is asserted.
+  - Counts: 8 events, 2 gaps, 5 resets. One refetch per burst, and every refetch that fired was immediate: a timer probe records each refetch timer's delay.
+  - Mutation checks, one rule removed at a time, each fail it: epochs ignored; urgent-not-downgraded guard removed; duplicate check before `reset`; heartbeat returning early; id-only frame adopted silently; a plain heartbeat scheduling a debounced refetch.
+- Service worker: helm-shell-v19 (v18 shipped with #30, so this catch-up moves up from the v17 first used on this branch).
