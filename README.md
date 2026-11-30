@@ -142,7 +142,10 @@
 ## Shortcut registry, ? sheet, G-sequences (#18 INT-1) (2026-11-29)
 
 - One `SHORTCUTS` table (strict JSON between `/*shortcuts-begin*/` and `/*shortcuts-end*/` in `index.html`) drives the key dispatcher, the `?` shortcut sheet and the Wall hint line; the palette also lists the sheet. Bindings: Ctrl/⌘+K and `/` palette, `?` shortcut sheet, `P` pending, `Esc` clear focus, and `G` then `B` / `S` / `T` / `C` / `M` for Briefing / Schedule / Team / Chat / Me (second key within 1.5 s).
-- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc) or during IME composition.
-- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present in zh-CN and en, and no stray hard-coded single-key checks outside the registry. Mutations (a duplicate binding, an unimplemented action) make it fail.
-- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths).
+- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc), during IME composition, or behind the open `?` sheet (there only `?` and Esc act, and both close it).
+- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present in zh-CN and en, and no stray hard-coded single-key checks outside the registry.
+  - Labels are checked against the effective tables `t()` reads: `STR` plus every table merged into `STR[lc]` at load (`INBOX_STR`, `RT_STR`, `SC_STR`). Each table is cut out by its own braces and evaluated, so a label found in one locale never counts for the other.
+  - The stray-key check covers any event variable, either quote style, `.toLowerCase()`/`.toUpperCase()`, `==`/`===`/`!=`/`!==`, and either operand order.
+  - Nine mutants each make it fail: a duplicate binding; an unimplemented action; stray `ev.key==='q'`, `ev.key==="q"` and `e.key.toLowerCase()=='q'`; and a missing label in zh-CN or en, in `STR` or in `SC_STR`.
+- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; and shortcuts blocked behind the open sheet.
 - Service worker: helm-shell-v20.

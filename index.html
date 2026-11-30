@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LqbgQrdSzn9JzpqGTXMGRP045DE6KwreSRScLk5sEis='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OUALMcsXCCEJ+yNNjqOU0ZSuedqXjMJEgbSTn+KpDXE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1448,6 +1448,7 @@ function scDispatch(ev,inField){
   var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));
   if(k==='?')name='?';
   if(!name||ev.altKey)return false;
+  if(scHelpIsOpen()){if(name==='?'){scCloseHelp();ev.preventDefault()}return true}
   if(scPrefix&&Date.now()-scPrefixAt<=SC_SEQ_MS&&!mod&&!inField){var seq=scPrefix+' '+name;scPrefix=null;var hit=SHORTCUTS.filter(function(s){return s.keys===seq&&s.action})[0];if(hit){ev.preventDefault();SC_ACTIONS[hit.action]();return true}return false}
   scPrefix=null;
   if(!mod&&!inField&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;scPrefixAt=Date.now();ev.preventDefault();return true}
@@ -1463,6 +1464,7 @@ function scOpenHelp(){
   el.innerHTML='<div class="sc-box"><div class="sc-head"><h2 id="scHelpTitle">'+esc(t('scTitle'))+'</h2><button type="button" class="btn small" data-sc-close="1">'+esc(t('scClose'))+'</button></div><table class="sc-table"><thead><tr><th scope="col">'+esc(t('scKey'))+'</th><th scope="col">'+esc(t('scDoes'))+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
   el.classList.add('open');var c=el.querySelector('[data-sc-close]');if(c)c.focus();
 }
+function scHelpIsOpen(){var el=document.getElementById('scHelp');return !!(el&&el.classList.contains('open'))}
 function scCloseHelp(){var el=document.getElementById('scHelp');if(el&&el.classList.contains('open')){el.classList.remove('open');return true}return false}
 document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;if(ev.key==='Escape'&&scCloseHelp()){ev.preventDefault();ev.stopImmediatePropagation()}},true);
 var _scWallCmdList=wallCmdList;wallCmdList=function(){var c=_scWallCmdList();c.push({label:t('scHelp')+' (?)',run:scOpenHelp});return c};
