@@ -48,18 +48,40 @@ else {
     try { reg = JSON.parse(m[1]); } catch (e) { errs.push('registry is not strict JSON: ' + e.message); }
     if (reg) {
       const seen = new Set();
+      // Effective string tables, as t() sees them: STR plus every table merged into STR[lc] at load. Each literal is cut out
+      // by its own braces (string-aware) and evaluated, so a label is looked up in exactly one locale's table.
+      const literal = name => {
+        const at = html.search(new RegExp('\\b' + name + '\\s*=\\s*\\{'));
+        if (at < 0) return null;
+        let i = html.indexOf('{', at), d = 0, q = null;
+        for (let j = i; j < html.length; j++) {
+          const c = html[j];
+          if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; }
+          if (c === "'" || c === '"' || c === '`') q = c;
+          else if (c === '{') d++;
+          else if (c === '}' && --d === 0) return html.slice(i, j + 1);
+        }
+        return null;
+      };
+      const eff = {};
+      const merged = ['STR'].concat([...html.matchAll(/for\(var k in (\w+)\[lc\]\)\{STR\[lc\]\[k\]=/g)].map(x => x[1]));
+      for (const name of merged) {
+        const lit = literal(name);
+        let tab = null;
+        try { tab = lit && new Function('return (' + lit + ')')(); } catch (e) { errs.push('string table ' + name + ' does not evaluate: ' + e.message); }
+        if (!tab) { errs.push('string table ' + name + ' not found'); continue; }
+        for (const lc of Object.keys(tab)) eff[lc] = Object.assign(eff[lc] || {}, tab[lc]);
+      }
       const acts = ((html.match(/var SC_ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
       const actNames = new Set(acts.map(x => x.trim().split(':')[0]));
       for (const r of reg) {
         if (seen.has(r.keys)) errs.push('duplicate binding: ' + r.keys); seen.add(r.keys);
         if (r.action !== null && !actNames.has(r.action)) errs.push('action not implemented: ' + r.action + ' (' + r.keys + ')');
-        for (const lc of ["'zh-CN':{", "'en':{"]) {
-          const tables = html.split(lc).slice(1).map(x => x.slice(0, 20000));
-          if (!tables.some(x => new RegExp('[{,]' + r.label + ':').test(x))) errs.push('label ' + r.label + ' missing in ' + lc.slice(1, -3));
-        }
+        for (const lc of ['zh-CN', 'en']) if (!eff[lc] || !Object.prototype.hasOwnProperty.call(eff[lc], r.label)) errs.push('label ' + r.label + ' missing in ' + lc);
       }
       // every hard-coded key comparison in handlers must go through the registry: no stray single-key shortcut checks
-      const stray = html.match(/ev\.key==='[a-zA-Z?\/]'/g) || [];
+      // any event variable, either quote style, optional case folding, == or ===, either operand order
+      const stray = html.match(/\b\w+\.key(?:\.to(?:Lower|Upper)Case\(\))?\s*[!=]==?\s*(['"`])[^'"`\\]\1|(['"`])[^'"`\\]\2\s*[!=]==?\s*\w+\.key\b/g) || [];
       if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry: ' + stray.join(', '));
     }
     if (errs.length) { failed++; console.log('SHORTCUTS FAIL\n  ' + errs.join('\n  ')); }

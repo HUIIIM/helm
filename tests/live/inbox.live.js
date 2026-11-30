@@ -556,19 +556,39 @@ async function shortcutFlow(browser, w, h) {
   const r = await open(browser, w, h, 'snapshot.queue.json');
   const p = r.page;
   const visible = id => p.locator('#' + id).isVisible();
+  // Expected sheet rows, computed here from the registry in index.html (same key-label rules as scKeyLabel).
+  const regM = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8').match(/\/\*shortcuts-begin\*\/([\s\S]*?)\/\*shortcuts-end\*\//);
+  ok(!!regM, 'shortcut registry present in index.html');
+  const reg = regM ? JSON.parse(regM[1]) : [];
+  const keyLabel = k => k.split(' ').map(part => part.split('+').map(x => x === 'mod' ? 'Ctrl/⌘' : x === 'escape' ? 'Esc' : x === 'enter' ? 'Enter' : x.length === 1 ? x.toUpperCase() : x).join('+')).join(' 再按 ');
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', isComposing: true, bubbles: true })));
+  ok((await p.locator('#scHelp.open').count()) === 0, 'composing ? does not open the sheet');
   await p.keyboard.press('Shift+Slash');
-  const rows = await p.locator('#scHelp .sc-table tbody tr').count();
-  const txt = (await p.locator('#scHelp').innerText()).replace(/\s+/g, ' ');
-  ok(await p.locator('#scHelp').isVisible() && rows === 12 && txt.includes('G 再按 T 前往团队') && txt.includes('Ctrl/⌘+K 命令面板'), '? opens the shortcut sheet generated from the registry (12 rows)', [rows, txt.slice(0, 160)]);
+  const opened = (await p.locator('#scHelp').count()) > 0 && await p.locator('#scHelp').isVisible();
+  ok(opened, '? opens the shortcut sheet');
+  if (opened) {
+    const cells = await p.locator('#scHelp .sc-table tbody tr').evaluateAll(trs => trs.map(tr => [...tr.cells].map(c => c.textContent.trim())));
+    const bad = reg.map((r, i) => [r, cells[i]]).filter(([r, c]) => !c || c[0] !== keyLabel(r.keys) || !c[1] || c[1] === r.label);
+    ok(cells.length === reg.length && bad.length === 0, `sheet rows match the registry row by row (${reg.length} rows, no raw label keys)`, bad.slice(0, 3));
+    await p.keyboard.press('g'); await p.keyboard.press('t');
+    ok(!(await visible('v-team')) && await p.locator('#scHelp').isVisible(), 'shortcuts do not fire behind the open sheet (G T ignored, sheet stays)');
+  }
   await p.screenshot({ path: path.join(SHOTS, `shortcuts-${w}.png`) });
   await p.keyboard.press('Escape');
   ok(!(await p.locator('#scHelp').isVisible()), 'Escape closes the sheet');
   await p.keyboard.press('g'); await p.keyboard.press('t');
   ok(await visible('v-team'), 'G then T: Team view');
+  await p.keyboard.press('g'); await p.keyboard.press('s');
+  ok(await visible('v-plan'), 'G then S: Schedule view');
+  await p.keyboard.press('g'); await p.keyboard.press('c');
+  ok(await visible('v-chat'), 'G then C: Chat view');
   await p.keyboard.press('g'); await p.keyboard.press('m');
   ok(await visible('v-me'), 'G then M: Me view');
   await p.locator('#snapshotUrl').focus(); await p.keyboard.press('g'); await p.keyboard.press('b');
   ok(await visible('v-me'), 'inside a text field G B does not navigate');
+  await p.keyboard.press('Control+k');
+  ok(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open')), 'Ctrl+K inside a text field still opens the palette');
+  await p.keyboard.press('Escape');
   await p.locator('#snapshotUrl').blur();
   await p.keyboard.press('g'); await p.waitForTimeout(1700); await p.keyboard.press('b');
   ok(await visible('v-me'), 'G then B after the 1.5 s window: no navigation');
