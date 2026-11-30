@@ -154,3 +154,17 @@
   - Counts: 8 events, 2 gaps, 5 resets. One refetch per burst, and every refetch that fired was immediate: a timer probe records each refetch timer's delay.
   - Mutation checks, one rule removed at a time, each fail it: epochs ignored; urgent-not-downgraded guard removed; duplicate check before `reset`; heartbeat returning early; id-only frame adopted silently; a plain heartbeat scheduling a debounced refetch.
 - Service worker: helm-shell-v19 (v18 shipped with #30, so this catch-up moves up from the v17 first used on this branch).
+
+## Resource bounds (#18 ARCH-4) (2026-11-29)
+
+- The snapshot fetch gives up after 10 s (`SNAP_FETCH_TIMEOUT_MS`) and says so ("超时（10 秒未返回）") instead of showing "loading" forever.
+- A snapshot body over 512 KB (`SNAP_MAX_BYTES`) is refused with its size and the limit; the last good snapshot and its cache stay.
+  - An announced `Content-Length` over the cap is refused at once, before any body is read.
+  - Without a usable `Content-Length`, the body is read as a stream and refused as soon as the bytes read pass the cap, so memory stays bounded too. The total size is then unknown, so the message says how much was read ("已读超过 N KB 仍未结束") instead of giving a size.
+  - Either way the request is aborted and the body cancelled, so a refused upstream does not keep its connection open.
+- A cache write that fails (storage quota) is reported in the Me view ("快照缓存写入失败…") instead of being swallowed; the live snapshot still renders.
+- Tests: `boundsFlow` in `tests/live/inbox.live.js` (both widths).
+  - Two cases stub `fetch` for the snapshot URL with a body stream that never ends, because `page.route()` always delivers a whole body: an announced oversized `Content-Length` with a stalled body, and an endless chunked body with no `Content-Length`. Both must be refused within 2 s, with the body cancelled.
+  - Against the previous code the flow fails 9 checks per width (18 in total).
+  - Mutants, one change at a time, are each caught: timeout disabled; streaming cap check removed; cache failure swallowed; `Content-Length` precheck removed; precheck refusing without closing the connection; whole-body read instead of streaming.
+- Service worker: helm-shell-v20 (v19 shipped with #29; header comment in sw.js now matches).
