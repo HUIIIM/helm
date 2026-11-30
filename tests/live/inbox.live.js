@@ -571,8 +571,8 @@ async function boundsFlow(browser, w, h) {
   big = true; await r.page.reload(); await r.page.waitForTimeout(1200);
   ok((await status(r.page)).includes('快照过大') && (await status(r.page)).includes('上限 512 KB'), 'oversized body refused with the size and the limit', await status(r.page));
   ok((await top(r.page)).includes('#46') && !(await top(r.page)).includes('#99'), 'the last good snapshot (46) stays; the oversized one (99) is never shown', await top(r.page));
-  const cached = await r.page.evaluate(() => (localStorage.getItem('fit.snapshot.cache.v1') || '').length);
-  ok(cached > 0 && cached < 512 * 1024, 'cache still holds the good snapshot, not the oversized body', cached);
+  const cachedSeq = await r.page.evaluate(() => { try { const c = JSON.parse(localStorage.getItem('fit.snapshot.cache.v1')); return c && c.snapshot ? (c.snapshot.generationSeq ?? c.snapshot.generation_seq) : null; } catch (e) { return 'unreadable'; } });
+  ok(cachedSeq === 46, 'cache still holds the good snapshot (generation 46), not the refused one (99)', cachedSeq);
   ok(r.errs.length === 0, 'zero page errors (oversized)', r.errs); await r.ctx.close();
   // 2b. same, but without a usable Content-Length (as a chunked upstream would send): the bytes-read check must refuse it
   r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
@@ -581,6 +581,37 @@ async function boundsFlow(browser, w, h) {
     await q.fulfill({ contentType: 'application/json', headers: { 'content-length': '' }, body: JSON.stringify(freshen(body)) }); }); } });
   ok((await status(r.page)).includes('快照过大') && !(await top(r.page)).includes('#98'), 'oversized body without Content-Length refused by the bytes-read check', [await status(r.page), await top(r.page)]);
   ok(r.errs.length === 0, 'zero page errors (oversized, no length)', r.errs); await r.ctx.close();
+  // 2c. an upstream that announces an oversized Content-Length and then stalls: the precheck refuses it at once (not after
+  // the 10 s timeout) and the body is cancelled, so the connection is not held open. page.route() always delivers a whole
+  // body, so this case stubs fetch for the snapshot URL with a Response whose body stream never ends.
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => {
+    const orig = window.fetch; window.__stallCancelled = false;
+    window.fetch = function (u, o) {
+      if (!String(u).includes('snapshot.queue.json')) return orig.apply(this, arguments);
+      const body = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1024)); }, cancel() { window.__stallCancelled = true; } });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json', 'content-length': String(700 * 1024) } }));
+    };
+  }); } });
+  const t0 = Date.now();
+  await r.page.waitForFunction(() => (document.getElementById('snapshotStatus').textContent || '').includes('快照过大'), null, { timeout: 2000 }).catch(() => {});
+  ok((await status(r.page)).includes('快照过大（700 KB，上限 512 KB）') && Date.now() - t0 < 2000, 'announced oversized Content-Length with a stalled body: refused at once by the precheck, not by the timeout', [await status(r.page), Date.now() - t0]);
+  ok(await r.page.evaluate(() => window.__stallCancelled), 'the refused body is cancelled (connection not held open)');
+  ok(r.errs.length === 0, 'zero page errors (oversized, stalled)', r.errs); await r.ctx.close();
+  // 2d. no Content-Length, body keeps coming past the cap and never ends: the streaming read stops at the cap at once
+  // (reading the whole body first would hold it in memory and only fail at the 10 s timeout).
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => {
+    const orig = window.fetch; window.__flowCancelled = false;
+    window.fetch = function (u, o) {
+      if (!String(u).includes('snapshot.queue.json')) return orig.apply(this, arguments);
+      let sent = 0;
+      const body = new ReadableStream({ pull(c) { if (sent < 600 * 1024) { c.enqueue(new Uint8Array(64 * 1024).fill(32)); sent += 64 * 1024; } else return new Promise(() => {}); }, cancel() { window.__flowCancelled = true; } });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+    };
+  }); } });
+  const t1 = Date.now();
+  await r.page.waitForFunction(() => (document.getElementById('snapshotStatus').textContent || '').includes('快照过大'), null, { timeout: 2000 }).catch(() => {});
+  ok((await status(r.page)).includes('快照过大') && Date.now() - t1 < 2000 && await r.page.evaluate(() => window.__flowCancelled), 'endless chunked body without Content-Length: the streaming read stops at the cap at once and cancels the body', [await status(r.page), Date.now() - t1]);
+  ok(r.errs.length === 0, 'zero page errors (endless chunked)', r.errs); await r.ctx.close();
   // 3. a cache write that fails (quota) is reported, the live snapshot still renders
   r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit.snapshot.cache.v1') throw new DOMException('quota', 'QuotaExceededError'); return orig.call(this, k, v); }; }); } });
   ok((await top(r.page)).startsWith('已连接') && (await status(r.page)).includes('快照缓存写入失败'), 'quota: snapshot shown, cache failure reported', await status(r.page));
