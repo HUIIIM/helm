@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cUuEz48F/W/g805NB0zlCXGzxrOczNfy4e01+r4y5BQ='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RIDLH1bSlzOkME3OrA2beXCG0BAAgm7m6kOxCkYX/F0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -279,7 +279,7 @@ pre.inbox-verbatim{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monosp
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v18';
+var SHELL_VERSION='v19';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -1220,7 +1220,7 @@ rtCodeLabel:"一次性短码",rtTokenLabel:"令牌（后备：粘贴完整令牌
 rtSaveUrls:"保存地址",rtConnectCode:"用短码连接",rtConnectToken:"用令牌连接",rtDisconnect:"断开",
 rtStateOff:"实时通道未连接",rtStateConnecting:"实时通道连接中…",rtStateLive:"实时通道已连接",rtStateReconnecting:"实时通道断线，重连中…",
 rtStateExpired:"令牌已到期，实时通道已断开",rtStateRevoked:"令牌无效或已被吊销（401），实时通道已断开",rtStateForbidden:"令牌无权访问（403），实时通道已断开",rtStateError:"实时通道出错",
-rtExpires:"令牌到期：{when}",rtLastEvent:"最近事件：{when} · 序号 {id}",rtNoEvent:"尚未收到事件",rtEvents:"已收 {n} 条 · 断档 {g} 次",
+rtExpires:"令牌到期：{when}",rtLastEvent:"最近事件：{when} · 序号 {id}",rtNoEvent:"尚未收到事件",rtEvents:"已收 {n} 条 · 断档 {g} 次 · 纪元切换 {r} 次",
 rtNeedStream:"请先保存 https 实时流地址。",rtNeedExchange:"请先保存 https 短码兑换地址。",rtNeedCode:"请输入短码。",rtNeedToken:"请输入令牌。",
 rtUrlInvalid:"地址必须是 https，且不能在查询串或片段里带令牌形态的参数。",rtUrlsSaved:"地址已保存（只保存地址，不保存任何令牌）。",
 rtExchangeFailed:"短码兑换失败（{error}），未连接。",rtExchangeBad:"兑换响应中没有令牌，未连接。",
@@ -1235,7 +1235,7 @@ rtCodeLabel:"One-time short code",rtTokenLabel:"Token (fallback: paste the full 
 rtSaveUrls:"Save URLs",rtConnectCode:"Connect with code",rtConnectToken:"Connect with token",rtDisconnect:"Disconnect",
 rtStateOff:"Realtime channel not connected",rtStateConnecting:"Realtime channel connecting…",rtStateLive:"Realtime channel connected",rtStateReconnecting:"Realtime channel dropped, reconnecting…",
 rtStateExpired:"Token expired; realtime channel disconnected",rtStateRevoked:"Token invalid or revoked (401); realtime channel disconnected",rtStateForbidden:"Token not permitted (403); realtime channel disconnected",rtStateError:"Realtime channel error",
-rtExpires:"Token expires: {when}",rtLastEvent:"Last event: {when} · id {id}",rtNoEvent:"No event received yet",rtEvents:"{n} received · {g} gaps",
+rtExpires:"Token expires: {when}",rtLastEvent:"Last event: {when} · id {id}",rtNoEvent:"No event received yet",rtEvents:"{n} received · {g} gaps · {r} epoch resets",
 rtNeedStream:"Save an https stream URL first.",rtNeedExchange:"Save an https short-code exchange URL first.",rtNeedCode:"Enter the short code.",rtNeedToken:"Enter the token.",
 rtUrlInvalid:"The URL must be https and must not carry token-shaped parameters in its query or fragment.",rtUrlsSaved:"URLs saved (only the URLs; no token is stored).",
 rtExchangeFailed:"Short-code exchange failed ({error}); not connected.",rtExchangeBad:"The exchange response carried no token; not connected.",
@@ -1245,7 +1245,7 @@ rtSeparate:"The realtime channel state is shown separately from the snapshot “
 (function(){for(var lc in RT_STR){if(!STR[lc])continue;for(var k in RT_STR[lc]){STR[lc][k]=RT_STR[lc][k]}}})();
 
 var rtToken=null,rtExpiresAt=0,rtState='off',rtReason='',rtCtrl=null,rtIdleTimer=null,rtRetryTimer=null,rtExpiryTimer=null,rtRefetchTimer=null;
-var rtAttempt=0,rtRetryMs=null,rtLastId=null,rtLastIdRaw=null,rtLastAt=0,rtEventCount=0,rtGapCount=0,rtGen=0,rtMsg='';
+var rtAttempt=0,rtRetryMs=null,rtLastId=null,rtLastIdRaw=null,rtLastAt=0,rtEventCount=0,rtGapCount=0,rtResetCount=0,rtGen=0,rtMsg='';
 function rtGetUrl(key){try{var u=(localStorage.getItem(key)||'').trim();if(u&&!rtUrlOk(u)){localStorage.removeItem(key);return ''}return u}catch(e){return ''}}
 function rtUrlOk(u){return typeof u==='string'&&/^https:\/\//i.test(u)&&!rtTokenLike(u)}
 function rtWhen(ms){try{return new Date(ms).toLocaleString(LOCALE,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch(e){return ''}}
@@ -1261,7 +1261,7 @@ function rtStart(token,expiresAtMs){
   var cap=Date.now()+RT_MAX_TTL_MS;
   rtExpiresAt=(typeof expiresAtMs==='number'&&isFinite(expiresAtMs)&&expiresAtMs<cap)?expiresAtMs:cap;
   rtExpiryTimer=setTimeout(function(){rtDrop('expired','')},Math.max(0,rtExpiresAt-Date.now()));
-  if(rtLastId===null&&snapshot&&snapshot.streamPosition!=null){rtLastIdRaw=String(snapshot.streamPosition);rtLastId=/^\d+$/.test(rtLastIdRaw)?Number(rtLastIdRaw):null}
+  if(rtLastIdRaw===null&&snapshot&&snapshot.streamPosition!=null){rtLastIdRaw=String(snapshot.streamPosition);var sp0=rtParseId(rtLastIdRaw);rtLastId=sp0?sp0.seq:null}
   rtAttempt=0;rtReason='';rtOpen();
 }
 function rtScheduleReconnect(){
@@ -1271,19 +1271,33 @@ function rtScheduleReconnect(){
   rtAttempt++;rtSetState('reconnecting');
   rtRetryTimer=setTimeout(function(){rtRetryTimer=null;rtOpen()},wait);
 }
+/* One refetch per burst of events. A pending immediate refetch (gap, reset) is never downgraded to the debounced one. */
+var rtRefetchUrgent=false;
 function rtRefetchSoon(now){
+  if(rtRefetchTimer&&rtRefetchUrgent&&!now)return;
   if(rtRefetchTimer)clearTimeout(rtRefetchTimer);
-  rtRefetchTimer=setTimeout(function(){rtRefetchTimer=null;fetchSnapshot()},now?0:RT_REFETCH_DEBOUNCE_MS);
+  rtRefetchUrgent=!!now;
+  rtRefetchTimer=setTimeout(function(){rtRefetchTimer=null;rtRefetchUrgent=false;fetchSnapshot()},now?0:RT_REFETCH_DEBOUNCE_MS);
 }
+/* Event ids (ADR-0003): "<epoch>:<seq>" — seq is per-tenant contiguous within an epoch; a new epoch means the outlet
+   could not keep continuity (restart, buffer loss) and restarted at 1. A bare decimal id is the epoch-less legacy form.
+   Same epoch: seq <= last is a duplicate (dropped), seq > last + 1 is a gap (immediate full refetch). Epoch change or an
+   explicit "reset" event: immediate full refetch, and the new position is adopted (nothing is dropped as a duplicate).
+   An id in neither form is kept for Last-Event-ID but not ordered. */
+function rtParseId(v){if(typeof v!=='string')return null;var m=/^([A-Za-z0-9_-]{1,64}):([1-9][0-9]{0,15})$/.exec(v);if(m)return{epoch:m[1],seq:Number(m[2])};if(/^[0-9]{1,16}$/.test(v))return{epoch:'',seq:Number(v)};return null}
 function rtDispatch(ev){
   rtLastAt=Date.now();
-  var idNum=(ev.id!==null&&/^\d+$/.test(ev.id))?Number(ev.id):null;
-  if(idNum!==null&&rtLastId!==null&&idNum<=rtLastId)return; /* already folded in: drop, never re-apply */
-  var gap=(idNum!==null&&rtLastId!==null&&idNum>rtLastId+1);
-  if(ev.id!==null){rtLastIdRaw=ev.id;rtLastId=idNum}
-  if(ev.type==='heartbeat'||ev.type==='ping'){rtRender();return}
-  rtEventCount++;
-  if(gap){rtGapCount++;rtRefetchSoon(true)}else rtRefetchSoon(false);
+  var p=rtParseId(ev.id),cur=rtParseId(rtLastIdRaw);
+  var explicit=ev.type==='reset'; /* an explicit reset is unconditional (ADR-0003 §3.2), whatever id it carries */
+  var sameEpoch=!!(p&&cur&&p.epoch===cur.epoch);
+  if(!explicit&&sameEpoch&&p.seq<=cur.seq)return; /* already folded in: drop, never re-apply */
+  var gap=!explicit&&sameEpoch&&p.seq>cur.seq+1;
+  var reset=explicit||!!(p&&cur&&p.epoch!==cur.epoch);
+  if(ev.id!==null){rtLastIdRaw=ev.id;rtLastId=p?p.seq:null}
+  /* heartbeats and id-only frames are not events, but an epoch change or a gap they reveal still forces the refetch */
+  var beat=ev.type==='heartbeat'||ev.type==='ping'||ev.type==='';
+  if(!beat)rtEventCount++;
+  if(reset){rtResetCount++;rtRefetchSoon(true)}else if(gap){rtGapCount++;rtRefetchSoon(true)}else if(!beat)rtRefetchSoon(false);
   rtRender();
 }
 function rtOpen(){
@@ -1305,7 +1319,7 @@ function rtOpen(){
     rtAttempt=0;rtRetryMs=null;rtSetState('live');armIdle();
     var reader=res.body.getReader(),decoder=new TextDecoder(),buf='',ev={type:'message',data:[],id:null,hasId:false};
     var line=function(l){
-      if(l===''){if(ev.data.length){rtDispatch({type:ev.type,data:ev.data.join('\n'),id:ev.hasId?ev.id:null})}else if(ev.hasId){rtLastIdRaw=ev.id;rtLastId=/^\d+$/.test(ev.id)?Number(ev.id):null}ev={type:'message',data:[],id:null,hasId:false};return}
+      if(l===''){if(ev.data.length){rtDispatch({type:ev.type,data:ev.data.join('\n'),id:ev.hasId?ev.id:null})}else if(ev.hasId){rtDispatch({type:'',data:'',id:ev.id})}ev={type:'message',data:[],id:null,hasId:false};return}
       if(l.charAt(0)===':')return;
       var i=l.indexOf(':'),f=i<0?l:l.slice(0,i),v=i<0?'':l.slice(i+1);if(v.charAt(0)===' ')v=v.slice(1);
       if(f==='data')ev.data.push(v);else if(f==='event')ev.type=v||'message';else if(f==='id'){if(v.indexOf('\u0000')<0){ev.id=v;ev.hasId=true}}else if(f==='retry'&&/^\d+$/.test(v)){rtRetryMs=Math.min(60000,Math.max(1000,Number(v)))}
@@ -1345,7 +1359,7 @@ function rtStatusLine(){
 }
 function rtDetailLine(){
   if(!rtToken&&rtState!=='expired'&&rtState!=='revoked'&&rtState!=='forbidden')return '';
-  var p=[rtLastAt?t('rtLastEvent',{when:rtWhen(rtLastAt),id:rtLastIdRaw===null?'—':rtLastIdRaw}):t('rtNoEvent'),t('rtEvents',{n:rtEventCount,g:rtGapCount})];
+  var p=[rtLastAt?t('rtLastEvent',{when:rtWhen(rtLastAt),id:rtLastIdRaw===null?'—':rtLastIdRaw}):t('rtNoEvent'),t('rtEvents',{n:rtEventCount,g:rtGapCount,r:rtResetCount})];
   return p.join(' · ');
 }
 function rtBuildCard(){

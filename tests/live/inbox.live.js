@@ -581,6 +581,63 @@ async function imeFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function epochFlow(browser, w, h) {
+  console.log(`\n== event ids with epochs (ADR-0003) @ ${w}x${h}`);
+  const plan = [
+    { status: 200, body: 'id: e0:8\ndata: {}\n\nid: e0:8\ndata: {"dup":true}\n\nid: e0:10\ndata: {}\n\n' },
+    { status: 200, body: 'id: e1:1\ndata: {}\n\nid: e1:2\ndata: {}\n\nevent: reset\ndata: {}\n\n' },
+    // gap then a normal event: the pending urgent refetch must not be downgraded to the debounced one
+    { status: 200, body: 'id: e1:4\ndata: {}\n\nid: e1:5\ndata: {}\n\n' },
+    // explicit reset carrying a stale same-epoch id: still a reset (unconditional), position adopted
+    { status: 200, body: 'event: reset\nid: e1:3\ndata: {}\n\n' },
+    // epoch change seen only on a heartbeat, then only on an id-only frame: both force the refetch
+    { status: 200, body: 'event: heartbeat\nid: e2:1\ndata: {}\n\n' },
+    { status: 200, body: 'id: e3:1\n\n' },
+    // a plain heartbeat (comment line and an id-less heartbeat event): not an event, and must not schedule any refetch
+    { status: 200, body: ': keep-alive\n\nevent: heartbeat\ndata: {}\n\n' },
+    { status: 401 },
+  ];
+  const log = { exchange: [], stream: [] };
+  let snapFetches = 0;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => {
+    // Record the delay of every snapshot-refetch timer the realtime block schedules, and whether it fired.
+    await page.addInitScript(() => {
+      window.__rf = []; const st = window.setTimeout, ct = window.clearTimeout;
+      window.setTimeout = function (fn, ms) { const isRf = typeof fn === 'function' && /rtRefetchUrgent=false/.test(String(fn)); let rec; const id = st.call(window, function () { if (rec) rec.fired = true; return fn.apply(this, arguments); }, ms); if (isRf) { rec = { id, ms: ms || 0, fired: false }; window.__rf.push(rec); } return id; };
+      window.clearTimeout = function (id) { return ct.call(window, id); };
+    });
+    await outlet(page, plan, log);
+    await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+      snapFetches++;
+      const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+      body.stream_position = 'e0:7';
+      await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) });
+    });
+  } });
+  const p = r.page;
+  await p.locator('nav button[data-v="v-me"]').click();
+  await p.locator('#rtStreamUrl').fill(OUT + '/stream'); await p.locator('#rtExchangeUrl').fill(OUT + '/token'); await p.locator('#rtSaveUrls').click();
+  const snap0 = snapFetches;
+  await p.locator('#rtCode').fill('GOOD1'); await p.locator('#rtConnectCode').click();
+  await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('401'), null, { timeout: 60000 });
+  await p.waitForTimeout(600);
+  const ids = log.stream.map(x => x.lastEventId);
+  const want = ['e0:7', 'e0:10', 'e1:2', 'e1:5', 'e1:3', 'e2:1', 'e3:1', 'e3:1'];
+  ok(JSON.stringify(ids) === JSON.stringify(want), 'Last-Event-ID: seeded from stream_position (e0:7), then e0:10, e1:2, e1:5, the reset-adopted e1:3, then e2:1 and e3:1 from a heartbeat and an id-only frame', ids);
+  const detail = await p.locator('#rtDetail').textContent();
+  ok(detail.includes('已收 8 条 · 断档 2 次 · 纪元切换 5 次'), 'duplicate dropped; 2 gaps; 5 resets: epoch change, reset event, reset with a stale id, epoch change on a heartbeat and on an id-only frame', detail);
+  ok(snapFetches - snap0 === 6, 'one snapshot refetch per burst (6 bursts with a gap or a reset); the plain-heartbeat burst refetches nothing', snapFetches - snap0);
+  const rf = await p.evaluate(() => window.__rf.filter(x => x.fired).map(x => x.ms));
+  ok(rf.length === 6 && rf.every(ms => ms === 0), 'every refetch that fired was immediate: a pending urgent refetch is never downgraded to the debounced one', rf);
+  // Every refetch timer scheduled, in order (superseded ones included). Burst 1's normal event schedules the only debounced
+  // one (400 ms), which its gap then replaces; the plain-heartbeat burst must add nothing.
+  const sched = await p.evaluate(() => window.__rf.map(x => x.ms));
+  ok(JSON.stringify(sched) === JSON.stringify([400, 0, 0, 0, 0, 0, 0, 0]), 'refetch timers scheduled match the bursts exactly; a plain heartbeat schedules none', sched);
+  ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (epoch flow)');
+  ok(r.errs.filter(e => !/Failed to load resource/.test(e)).length === 0, 'no page errors (epoch flow)', r.errs);
+  await r.ctx.close();
+}
+
 async function cachedFlow(browser, w, h) {
   console.log(`\n== offline / cached snapshot @ ${w}x${h}`);
   let down = false;
@@ -718,6 +775,7 @@ async function stateFixtures(browser, w, h) {
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
+    if (run('epochFlow')) await epochFlow(browser, w, h);
   }
   await browser.close();
   srv.close();
