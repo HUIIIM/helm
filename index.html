@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hiUbM0LHpAxzjsPLloTrqvxhzZGwv2iB7QATjgx2e04='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/k4cTGs0Z6KGjzM0HLLl00MqXOB+oT6V0INbReTKk5Y='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1496,7 +1496,7 @@ function scDispatch(ev,inField){
   if(!mod&&!inField&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;scPrefixAt=Date.now();ev.preventDefault();return true}
   var s=SHORTCUTS.filter(function(x){return x.keys===name&&x.action})[0];
   if(!s||(inField&&!s.field))return false;
-  var done=SC_ACTIONS[s.action]();if(done&&name!=='escape')ev.preventDefault();return done;
+  var done=SC_ACTIONS[s.action]();if(done&&k!=='Escape')ev.preventDefault();return done;
 }
 function scOpenHelp(){
   var el=document.getElementById('scHelp');

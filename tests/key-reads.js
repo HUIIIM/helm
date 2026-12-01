@@ -9,25 +9,26 @@
 //      - Keyboard sources: the handler of addEventListener('keydown'|'keyup'|'keypress', h) (an event type that is not a
 //        literal counts as keyboard); x.onkey*/x['onkey*'] = h; { onkey*: h } (e.g. Object.assign); the global
 //        event/window.event. h may be a function literal or a function name. A handler the gate cannot resolve (a member
-//        reference, a listener object with handleEvent, a computed handler) is itself reported, and so is
-//        setAttribute('onkey*', '...'), whose code is a string.
+//        reference, a listener object with handleEvent, a computed handler, spread arguments) is itself reported, and so
+//        are addEventListener reached any other way than a direct call (x['addEventListener'](...), .call, a stored
+//        reference) and setAttribute('onkey*', '...'), whose code is a string.
 //      - Flow: events resolve lexically (a closure sees the outer event, a parameter of the same name shadows it), through
 //        var/let/const aliases and calls to page functions (direct, .call, .apply). Any other use of an event (stored,
 //        wrapped, returned, passed to an unknown function, a default parameter value) is an escape. So are `arguments` in a
 //        function that receives an event, and a computed property read such as ev[P] or ev['ke'+'y'].
-//      - Reads of key/code/keyCode/which: outside scDispatch, only a direct comparison with a named key of two or more
-//        characters (a `code` must not name a printable key), or keyCode/which against the IME 229 guard. Inside
-//        scDispatch, every name derived from a key read is tainted; none may be compared with a one-character literal or a
-//        key number, or go through a regex, charCodeAt/match/search, switch, indexOf/includes on a literal, or a literal
-//        lookup.
+//      - Reads of key/code/keyCode/which outside scDispatch: only a direct comparison with a named key of two or more
+//        characters (a `code` must not name a printable key), or keyCode/which against the IME 229 guard.
+//      - Inside scDispatch: an allow-list for every key-derived value (see the section below).
 //      - Destructuring a key property out of an event, or in the parameter of a function that receives one, is reported.
 //   2. patternLayer(): the #32 text patterns, unchanged, so the token layer can only add coverage.
 //
 // selfTest() runs every case in CASES (analyze) and PAGE_CASES (checkPage). Each case names the report kind it expects, so
-// disabling any single rule above, either layer, or the block scan fails at least one case.
+// disabling any single rule above, widening any allow-list entry, or dropping either layer or the block scan fails at
+// least one case. Every case embeds a dispatcher of the production shape, so over-tightening fails too.
 //
-// Known limit: the flow does not follow an event through object properties or returned closures. Those uses are reported
-// as escapes, so they fail closed, not open.
+// Known limits: the flow does not follow an event through object properties or returned closures; those uses are
+// reported as escapes, so they fail closed. Property names built at run time ('add'+'EventListener', 'on'+'keydown') are
+// not recognised.
 'use strict';
 const PROPS = new Set(['key', 'code', 'keyCode', 'which']);
 const CMP = new Set(['==', '===', '!=', '!==']);
@@ -169,11 +170,14 @@ function analyze(src) {
   const markParam = (f, idx) => { if (idx >= f.params.length) return false; const n = f.params[idx]; if (n === null) { if (!f.evPattern) { f.evPattern = true; return true; } return false; } if (!f.ev.has(n)) { f.ev.add(n); return true; } return false; };
   // ---- keyboard listener roots ----
   const roots = [];
-  for (let k = 0; k < toks.length - 3; k++) {
-    if (toks[k].v === 'addEventListener' && isP(k + 1, '(')) {
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].v === 'addEventListener' && (toks[k].t === 'str' || (toks[k].t === 'id' && !isP(k + 1, '(')))) {
+      // x['addEventListener'](...), EventTarget.prototype.addEventListener.call(...), var f = x.addEventListener, ...
+      errs.push('keyboard listener the gate cannot follow (addEventListener reached indirectly): ' + at(k));
+    } else if (toks[k].v === 'addEventListener' && isP(k + 1, '(')) {
       const c = closer(toks, k + 1); let comma = -1, d = 0;
       for (let j = k + 2; j < c; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d--; else if (d === 0 && isP(j, ',')) { comma = j; break; } }
-      if (comma < 0) continue;
+      if (comma < 0) { errs.push('keyboard listener the gate cannot follow (arguments it cannot read): ' + at(k)); continue; }
       const typeIsLiteral = comma === k + 3 && toks[k + 2].t === 'str';
       if (typeIsLiteral && !/^key/.test(toks[k + 2].v)) continue; // a non-keyboard event such as 'storage' or 'input'
       const hs = handlerFns(comma + 1);                              // 'keydown' etc., or a type the gate cannot read
@@ -273,41 +277,155 @@ function analyze(src) {
     if (lit.t !== 'str' || [...lit.v].length < 2) return false;
     return !(prop === 'code' && PRINTABLE_CODE.test(lit.v));
   };
-  const singleCharOrNumber = lit => lit && ((lit.t === 'str' && [...lit.v].length === 1) || (lit.t === 'num' && lit.v !== '229'));
 
   for (const r of reads) {
     const lit = comparedWith(r.s, r.e);
-    if (inDisp(r.s)) {
-      if (singleCharOrNumber(lit) || (r.prop === 'code' && lit && lit.t === 'str' && PRINTABLE_CODE.test(lit.v))) errs.push('dispatcher tests a key itself: ' + at(r.s));
-      continue;
-    }
+    if (inDisp(r.s)) continue; // checked by the allow-list below
     if (!named(r.prop, lit)) errs.push('stray key read outside the registry dispatcher: ' + at(r.s));
   }
 
-  // ---- inside the dispatcher: every name derived from a key read is tainted; none may be tested against a key ----
-  const taint = new Set();
-  if (disp) {
-    const readStarts = new Set(reads.filter(r => inDisp(r.s)).map(r => r.s));
-    for (let changed = true; changed;) {
-      changed = false;
-      for (let k = disp.body[0] + 1; k < disp.body[1]; k++) {
-        if (!(isP(k, '=') && isId(k - 1) && !isP(k - 2, '.'))) continue;
-        let d = 0, hit = false;
-        for (let j = k + 1; j < disp.body[1]; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && t.t === 'p' && [';', ','].includes(t.v)) break; if (readStarts.has(j) || (isId(j) && taint.has(t.v) && !isP(j - 1, '.'))) hit = true; }
-        if (hit && !taint.has(toks[k - 1].v)) { taint.add(toks[k - 1].v); changed = true; }
+  // ---- key-derived values: an allow-list (#35) ----
+  // Seeds are the key reads inside scDispatch (only `key` may be read there). A name assigned from a seed or from another
+  // derived name is derived too, in its own lexical scope, wherever it is: a global such as scPrefix is followed into every
+  // function. A derived name is raw when every assignment to it is one read or raw name, optionally through
+  // toLowerCase()/toUpperCase() or `|| ''`; otherwise (a concatenation, a ternary, ...) it is built. Every use of a read or
+  // derived name must be one of:
+  //   - .length;
+  //   - a statement-level assignment to a plain name, possibly through ternary branches and concatenation with string
+  //     literals and other derived values;
+  //   - a truthiness test: !v, v && ..., v ? ... : ..., if (v);
+  //   - a comparison with a registry entry's keys (x.keys, x a parameter of a SHORTCUTS.some/filter/find/... callback),
+  //     or, for a raw name or a read only, with a named key of two or more characters (Escape, ArrowDown);
+  //   - the argument of a registry entry's keys.indexOf().
+  // Anything else is reported: a one-character or numeric comparison, a range comparison, a regex, switch, charCodeAt,
+  // startsWith, v[0], `in`, hasOwnProperty, a lookup, String(), a template, a helper call, return, a property or object
+  // store, a concatenation or ternary compared with a literal.
+  const declTok = new Set();
+  fns.forEach((f, i) => { f.idx = i; f.vars = new Set(f.params.filter(Boolean)); });
+  for (let j = 0; j < toks.length; j++) {
+    if (!(isId(j) && ['var', 'let', 'const'].includes(toks[j].v))) continue;
+    let d = 0;
+    for (let m = j + 1; m < toks.length; m++) {
+      const t = toks[m];
+      if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++;
+      else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; }
+      else if (d === 0 && isP(m, ';')) break;
+      else if (d === 0 && isId(m) && (m === j + 1 || isP(m - 1, ',')) && (!toks[m + 1] || ['=', ',', ';', 'in', 'of'].includes(toks[m + 1].v))) {
+        declTok.add(m); const f = containing(m)[0]; if (f) f.vars.add(t.v);
       }
     }
-    for (let k = disp.body[0] + 1; k < disp.body[1]; k++) {
-      if (!isId(k) || !taint.has(toks[k].v) || isP(k - 1, '.') || (isP(k + 1, '=') )) continue;
-      const lit = comparedWith(k, k), a = after(k);
-      const bad = singleCharOrNumber(lit)
-        || (isP(a, '.') && toks[a + 1] && /^(?:charCodeAt|codePointAt|match|matchAll|search)$/.test(toks[a + 1].v))
-        || (isP(k - 1, '(') && toks[k - 2] && /^(?:test|exec)$/.test(toks[k - 2].v) && isP(k - 3, '.'))
-        || (isP(k - 1, '(') && toks[k - 2] && toks[k - 2].v === 'switch')
-        || (isP(k - 1, '(') && toks[k - 2] && /^(?:indexOf|includes)$/.test(toks[k - 2].v) && isP(k - 3, '.') && toks[k - 4] && toks[k - 4].t === 'str')
-        || (isP(k - 1, '[') && isP(k + 1, ']') && (isP(k - 2, '}') || isP(k - 2, ')')));
-      if (bad) errs.push('dispatcher tests a key itself: ' + at(k));
+  }
+  const scopeKey = k => { const n = toks[k].v; for (const f of containing(k)) if (f.vars.has(n)) return f.idx + ':' + n; return 'g:' + n; };
+  const dispReads = disp ? reads.filter(r => inDisp(r.s)) : [];
+  const readAt = new Map(dispReads.map(r => [r.s, r])), readEndAt = new Map(dispReads.map(r => [r.e, r]));
+  const fnStartAt = new Map(fns.map(f => [f.start, f]));
+  const taint = new Set(), built = new Set(), taintNames = new Set();
+  const isDerived = j => isId(j) && taintNames.has(toks[j].v) && !isP(j - 1, '.') && !isP(j - 1, '?.') && !inParams.has(j) && taint.has(scopeKey(j));
+  const ext = e => { for (;;) { if (isP(e + 1, '.') && toks[e + 2] && /^to(?:Lower|Upper)Case$/.test(toks[e + 2].v) && isP(e + 3, '(') && isP(e + 4, ')')) e += 4; else if (isP(e + 1, '||') && toks[e + 2] && toks[e + 2].t === 'str' && toks[e + 2].v === '') e += 2; else return e; } };
+  // the derived operand starting at j (a read in scDispatch or a derived name) with its extension: [end, raw], or null
+  const operand = j => { const r = readAt.get(j); if (r) return [ext(r.e), true]; return isDerived(j) ? [ext(j), !built.has(scopeKey(j))] : null; };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let k = 1; k < toks.length; k++) {
+      if (!(isP(k, '=') && isId(k - 1) && !isP(k - 2, '.') && !isP(k - 2, '?.'))) continue;
+      let d = 0, hit = false, j = k + 1;
+      for (; j < toks.length; j++) {
+        const f = fnStartAt.get(j);
+        if (f) { j = (f.arrow && !isP(f.body[0], '{')) ? f.body[1] - 1 : f.body[1]; continue; } // a callback's own uses are checked where they are
+        const t = toks[j];
+        if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++;
+        else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; }
+        else if (d === 0 && t.t === 'p' && [';', ','].includes(t.v)) break;
+        if (readAt.has(j) || isDerived(j)) hit = true;
+      }
+      if (!hit) continue;
+      const key = scopeKey(k - 1), op = operand(k + 1), raw = !!op && op[0] === j - 1 && op[1];
+      if (!taint.has(key)) { taint.add(key); taintNames.add(toks[k - 1].v); changed = true; }
+      if (!raw && !built.has(key)) { built.add(key); changed = true; }
     }
+  }
+  const NAMED_LIT = /^[A-Za-z][A-Za-z0-9]+$/;
+  const REG_METHOD = /^(?:some|filter|find|findIndex|findLast|findLastIndex|every|forEach)$/;
+  const regEntry = j => { // `x.keys` at j..j+2, x a parameter of a SHORTCUTS.<method>(callback)
+    if (!(isId(j) && !isP(j - 1, '.') && !isP(j - 1, '?.') && isP(j + 1, '.') && toks[j + 2] && toks[j + 2].v === 'keys')) return false;
+    const f = containing(j).find(g => g.vars.has(toks[j].v));
+    return !!f && f.params.includes(toks[j].v) && isP(f.start - 1, '(') && !!toks[f.start - 2] && REG_METHOD.test(toks[f.start - 2].v) && isP(f.start - 3, '.') && !!toks[f.start - 4] && toks[f.start - 4].v === 'SHORTCUTS' && !isP(f.start - 5, '.');
+  };
+  const termAt = j => !toks[j] || (toks[j].t === 'p' && ['&&', '||', '?', ':', ')', ';', ',', '}', ']'].includes(toks[j].v));
+  const leadAt = j => !toks[j] || (toks[j].t === 'p' && ['(', '&&', '||', '?', ':', ';', ',', '{', '}', '='].includes(toks[j].v)) || (isId(j) && toks[j].v === 'return');
+  const stmtStart = j => { // the assignment target at j starts a statement or a declaration
+    if (!toks[j - 1]) return true;
+    if (isId(j - 1) && ['var', 'let', 'const', 'else'].includes(toks[j - 1].v)) return true;
+    if (toks[j - 1].t === 'p' && [';', '{', '}'].includes(toks[j - 1].v)) return true;
+    if (isP(j - 1, ')')) { const o = opener(toks, j - 1); return o > 0 && isId(o - 1) && ['if', 'for', 'while'].includes(toks[o - 1].v); }
+    if (isP(j - 1, ',')) { let d = 0; for (let m = j - 2; m >= 0; m--) { const t = toks[m]; if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d++; else if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) { if (d === 0) return false; d--; } else if (d === 0 && isP(m, ';')) return false; else if (d === 0 && isId(m) && ['var', 'let', 'const'].includes(t.v)) return true; } }
+    return false;
+  };
+  const ternaryColon = c => { // the ':' at c closes a `? :` (not an object key or a case label)
+    let d = 0, n = 0;
+    for (let m = c - 1; m >= 0; m--) {
+      const t = toks[m];
+      if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d++;
+      else if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) { if (d === 0) return false; d--; }
+      else if (d === 0 && isP(m, ':')) n++;
+      else if (d === 0 && isP(m, '?')) { if (n === 0) return true; n--; }
+      else if (d === 0 && (isP(m, ',') || isP(m, ';'))) return false;
+    }
+    return false;
+  };
+  const conditional = (s, e) => { // the whole conditional expression around a branch [s, e]
+    let L = s - 1, R = e + 1, d = 0;
+    for (; L >= 0; L--) { const t = toks[L]; if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d++; else if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && ((t.t === 'p' && [',', ';', '=', '=>', '+=', '-=', '||=', '&&=', '??='].includes(t.v)) || (t.t === 'id' && ['return', 'case', 'throw', 'yield'].includes(t.v)))) break; }
+    for (d = 0; R < toks.length; R++) { const t = toks[R]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && t.t === 'p' && [',', ';'].includes(t.v)) break; }
+    return [L + 1, R - 1];
+  };
+  const leftOperand = j => { // start of a string literal or derived operand ending at j, or -1
+    if (toks[j] && toks[j].t === 'str') return j;
+    let b = j;
+    for (;;) {
+      if (isP(b, ')') && isP(b - 1, '(') && toks[b - 2] && /^to(?:Lower|Upper)Case$/.test(toks[b - 2].v) && isP(b - 3, '.')) b -= 4;
+      else if (toks[b] && toks[b].t === 'str' && toks[b].v === '' && isP(b - 1, '||')) b -= 2;
+      else break;
+    }
+    const r = readEndAt.get(b), st = r ? r.s : (isDerived(b) ? b : -1);
+    if (st < 0) return -1;
+    const op = operand(st);
+    return op && op[0] === j ? st : -1;
+  };
+  const allowed = (s, e, raw) => {
+    if (isP(e + 1, '.') && toks[e + 2] && toks[e + 2].v === 'length' && !isP(e + 3, '(')) return true;
+    let concat = false;
+    for (;;) {
+      for (;;) { // concatenation with string literals and other derived values
+        if (isP(s - 1, '+')) { const l = leftOperand(s - 2); if (l < 0) return false; s = l; concat = true; continue; }
+        if (isP(e + 1, '+')) { const j = e + 2; if (toks[j] && toks[j].t === 'str') { e = j; concat = true; continue; } const op = operand(j); if (!op) return false; e = op[0]; concat = true; continue; }
+        break;
+      }
+      const p = s - 1, q = e + 1;
+      if (toks[q] && toks[q].t === 'p' && CMP.has(toks[q].v)) return !concat && (regEntry(q + 1) ? termAt(q + 4) : (raw && !!toks[q + 1] && toks[q + 1].t === 'str' && NAMED_LIT.test(toks[q + 1].v) && termAt(q + 2)));
+      if (toks[p] && toks[p].t === 'p' && CMP.has(toks[p].v)) return !concat && (regEntry(p - 3) ? leadAt(p - 4) : (raw && !!toks[p - 1] && toks[p - 1].t === 'str' && NAMED_LIT.test(toks[p - 1].v) && leadAt(p - 2)));
+      if (isP(p, '!') || isP(q, '&&') || isP(q, '?')) return true;
+      if (isP(p, '(') && isP(q, ')')) {
+        if (isId(p - 1) && ['if', 'while'].includes(toks[p - 1].v)) return true;
+        if (toks[p - 1] && toks[p - 1].v === 'indexOf' && isP(p - 2, '.') && toks[p - 3] && toks[p - 3].v === 'keys' && isP(p - 4, '.') && regEntry(p - 5)) return true;
+        if (isId(p - 1) || isP(p - 1, ')') || isP(p - 1, ']')) return false; // a call
+        s = p; e = q; continue;                                             // grouping parentheses
+      }
+      // stmtStart() also rules out a property or element target: the token before it would be '.', '?.' or an index
+      if (isP(p, '=') && stmtStart(p - 1) && (!toks[q] || [';', ',', '}'].includes(toks[q].v))) return true;
+      if (isP(p, '?') || (isP(p, ':') && ternaryColon(p))) { [s, e] = conditional(s, e); raw = false; continue; }
+      return false;
+    }
+  };
+  const uses = dispReads.map(r => [r.s, r.e, true, r.prop]);
+  for (let k = 0; k < toks.length; k++) {
+    if (!isDerived(k) || declTok.has(k) || isP(k + 1, '=') || (isId(k - 1) && toks[k - 1].v === 'function')) continue;
+    if (isP(k + 1, ':') && (isP(k - 1, '{') || isP(k - 1, ','))) continue; // an object key, not a use
+    uses.push([k, k, !built.has(scopeKey(k)), null]);
+  }
+  for (const [s, e, raw, prop] of uses) {
+    if (prop && prop !== 'key') errs.push('dispatcher tests a key itself (only `key` may be read in scDispatch): ' + at(s));
+    else if (!allowed(s, ext(e), raw)) errs.push('dispatcher tests a key itself (a key-derived value outside the allow-list): ' + at(s));
   }
 
   // ---- destructuring a key property out of an event, or as a parameter of a function that receives one ----
@@ -325,7 +443,7 @@ function analyze(src) {
     }
   }
   const events = new Set(['event', ...globalEv]); for (const f of fns) for (const n of f.ev) events.add(n);
-  return { errs: [...new Set(errs)], reads: reads.length, aliases: [...taint], events: [...events], roots: roots.length, tokens: toks.length };
+  return { errs: [...new Set(errs)], reads: reads.length, aliases: [...taint].map(x => x.replace(/^[^:]*:/, '')), events: [...events], roots: roots.length, tokens: toks.length };
 }
 
 // Second layer: the #32 text patterns, kept as they were and run over the same source. The union of both layers is
@@ -362,10 +480,11 @@ function checkPage(blocks) {
 // X = key property destructured, U = listener the gate cannot follow, I = inline handler attribute, A = arguments,
 // C = computed property read, P = pattern layer (page cases only), '' = no report. Each case pins one rule: disabling that rule changes the kind or
 // removes the report, so the case fails.
-const DISP = "function scDispatch(ev,inField){var k=ev.key||'';var mod=ev.ctrlKey;var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));return name}";
+const DISP = "var scPrefix=null;function scDispatch(ev,inField){var k=ev.key||'';var mod=ev.ctrlKey;var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));if(!name||ev.altKey)return false;if(scPrefix&&!mod){var seq=scPrefix+' '+name;scPrefix=null;var hit=SHORTCUTS.filter(function(s){return s.keys===seq})[0];return !!hit}if(!mod&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;return true}var s=SHORTCUTS.filter(function(x){return x.keys===name&&x.action})[0];if(!s||(inField&&!s.field))return false;if(k!=='Escape')ev.preventDefault();return true}";
 const LISTEN = body => "document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;scDispatch(ev,false);" + body + "});";
 const H = (body, disp) => (disp || DISP) + LISTEN(body);
 const D = edit => DISP.replace('var mod', edit + 'var mod');
+const T = edit => DISP.replace('ev.preventDefault();return true}', 'ev.preventDefault();' + edit + 'return true}');
 const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/, U: /^keyboard listener the gate cannot follow/, I: /^inline keyboard handler attribute/, A: /^keyboard event read through arguments/, C: /^computed property read on a keyboard event/, P: /^pattern layer:/ };
 const CASES = [
   // [name, source, expected kinds (every listed kind must appear, and no other kind)]
@@ -393,7 +512,7 @@ const CASES = [
   ['#35-7 dispatcher alias compared with one character', H('', D("if(k==='q'){}")), 'D'],
   ['dispatcher read compared with one character', H('', D("if(ev.key==='q'){}")), 'D'],
   ['#36 dispatcher alias run through charCodeAt', H('', D("if(k.charCodeAt(0)===113){}")), 'D'],
-  ['#36 dispatcher derived name compared with one character', H('', DISP.replace('return name}', "if(name==='q'){}return name}")), 'D'],
+  ['#36 dispatcher derived name compared with one character', H('', T("if(name==='q'){}")), 'D'],
   ['helper function handed the event', "function sneak(x){return x.key==='q'}" + H("sneak(ev);"), 'S'],
   ['destructured parameter of a helper', "function sneak({key}){return key==='q'}" + H("sneak(ev);"), 'X'],
   ['global event assigned to a name', H('') + "function f(){var e2=window.event;if(e2.key==='q'){}}", 'S'],
@@ -408,10 +527,10 @@ const CASES = [
   ['#36 event wrapped in an object', "function qq(o){return o}" + H("qq({e:ev});"), 'E'],
   ['#36 event passed to an unknown method', H("console.log(ev);"), 'E'],
   ['#36 nested non-key listener reading the outer event', H("document.body.addEventListener('input',function(){if(ev.key==='q'){}});"), 'S'],
-  ['dispatcher switch on a derived name', H('', DISP.replace('return name}', "switch(name){case 'q':break}return name}")), 'D'],
-  ['dispatcher regex test on a derived name', H('', DISP.replace('return name}', "if(/^q$/.test(name)){}return name}")), 'D'],
-  ['dispatcher regex exec on a derived name', H('', DISP.replace('return name}', "if(/^q$/.exec(name)){}return name}")), 'D'],
-  ['dispatcher literal lookup on a derived name', H('', DISP.replace('return name}', "({q:1})[name];return name}")), 'D'],
+  ['dispatcher switch on a derived name', H('', T("switch(name){case 'q':break}")), 'D'],
+  ['dispatcher regex test on a derived name', H('', T("if(/^q$/.test(name)){}")), 'D'],
+  ['dispatcher regex exec on a derived name', H('', T("if(/^q$/.exec(name)){}")), 'D'],
+  ['dispatcher literal lookup on a derived name', H('', T("({q:1})[name];")), 'D'],
   ['member-reference listener', H('') + "var HQ={h:function(e){if(/^q$/.test(e.key)){}}};document.addEventListener('keydown',HQ.h);", 'U'],
   ['listeners registered from an array', H('') + "[['keydown',function(e){if(e['key']==='q'){}}]].forEach(function(x){document.addEventListener(x[0],x[1])});", 'U'],
   ['handleEvent listener object', H('') + "document.addEventListener('keydown',{handleEvent:function(e){if(e.key==='q'){}}});", 'U'],
@@ -422,6 +541,50 @@ const CASES = [
   ['default parameter holding the event', "function dq(x=ev){return x}" + H("var dq2=function(x=ev){return x.key==='q'};dq2();"), 'E'],
   ['computed property name from a variable', H("var P='key';if(ev[P]==='q'){}"), 'C'],
   ['computed property name built from parts', H("if(ev['ke'+'y']==='q'){}"), 'C'],
+  ['#36 IVV-3 dispatcher indexOf on a literal with a derived name', H('', T("if('qw'.indexOf(name)>=0){}")), 'D'],
+  ['#36 IVV-3 member-reference onkeydown handler', H('') + "var HQ2={h:function(e){if(/^q$/.test(e.key)){}}};document.onkeydown=HQ2.h;", 'U'],
+  ['#36 IVV-3 optional-chain key read', H("if(/^q$/.test(ev?.key)){}"), 'S'],
+  ['addEventListener called by bracket name', H('') + "document['addEventListener']('keydown',function(e){if(e.key==='q'){}});", 'U'],
+  ['addEventListener through .call', H('') + "EventTarget.prototype.addEventListener.call(document,'keydown',function(e){if(e.key==='q'){}});", 'U'],
+  ['addEventListener with spread arguments', H('') + "var A=['keydown',function(e){if(e.key==='q'){}}];document.addEventListener(...A);", 'U'],
+  ['named key on the left passes', H('', T("if('Escape'===k){}")), ''],
+  ['dispatcher one character on the left', H('', T("if('q'===k){}")), 'D'],
+  ['dispatcher startsWith', H('', T("if(name.startsWith('q')){}")), 'D'],
+  ['dispatcher first character', H('', T("if(name[0]==='q'){}")), 'D'],
+  ['dispatcher literal array includes', H('', T("if(['q'].includes(name)){}")), 'D'],
+  ['dispatcher in operator', H('', T("if(name in {q:1}){}")), 'D'],
+  ['dispatcher hasOwnProperty', H('', T("if(({q:1}).hasOwnProperty(name)){}")), 'D'],
+  ['dispatcher range comparison', H('', T("if(k>='a'&&k<='z'){}")), 'D'],
+  ['dispatcher String() conversion', H('', T("if(String(k)==='q'){}")), 'D'],
+  ['dispatcher template conversion', H('', T("if(`${k}`==='q'){}")), 'D'],
+  ['dispatcher helper call', "function isQ(x){return x==='q'}" + H('', T("if(isQ(name)){}")), 'D'],
+  ['dispatcher returns the name', H('', T("if(mod)return name;")), 'D'],
+  ['dispatcher stores the key on an object property', H('', T("window.LASTK=k;")), 'D'],
+  ['dispatcher stores the key in an object literal', H('', T("var o={v:k};")), 'D'],
+  ['dispatcher hard-coded combination', H('', T("if(name==='mod+q'){}")), 'D'],
+  ['dispatcher compares with a variable', "var Q='q';" + H('', T("if(name===Q){}")), 'D'],
+  ['dispatcher compares with an entry outside the registry', H('', T("[{keys:'q'}].some(function(s){return s.keys===name});")), 'D'],
+  ['dispatcher indexOf on keys outside the registry', H('', T("if(({keys:'q'}).keys.indexOf(name)===0){}")), 'D'],
+  ['key carried out through a global', "var LASTK=null;" + H('', T("LASTK=k;")) + "function later(){if(LASTK==='q'){}}", 'D'],
+  ['key carried out through a global and an alias', "var LASTK=null;" + H('', T("LASTK=k;")) + "function later(){var z=LASTK;if(z==='q'){}}", 'D'],
+  ['dispatcher read run through a regex', H('', D("if(/^q$/.test(ev.key)){}")), 'D'],
+  ['dispatcher reads code', H('', D("if(ev.code){}")), 'D'],
+  ['dispatcher assignment expression compared', H('', T("var z;if((z=k)==='q'){}")), 'D'],
+  ['dispatcher ternary compared', H('', T("if((mod?k:'')==='q'){}")), 'D'],
+  ['dispatcher fallback compared', H('', T("if((k||'x')==='q'){}")), 'D'],
+  ['dispatcher concatenation compared with a named literal', H('', T("if('Escap'+k==='Escape'){}")), 'D'],
+  ['dispatcher built name compared with a named literal', H('', T("var z='Escap'+k;if(z==='Escape'){}")), 'D'],
+  ['dispatcher ternary with a literal branch compared', H('', T("if((mod?'Escape':k)==='Escape'){}")), 'D'],
+  ['dispatcher concatenation with a non-derived value (left)', "var Q='x';" + H('', T("if((Q+k)==='xq'){}")), 'D'],
+  ['dispatcher concatenation with a non-derived value (right)', "var Q='x';" + H('', T("if((k+Q)==='qx'){}")), 'D'],
+  ['dispatcher named literal reduced to one character', H('', T("if(k==='Qq'.charAt(0)){}")), 'D'],
+  ['dispatcher concatenated literal on the left', H('', T("if('x'+'Qq'===k){}")), 'D'],
+  ['dispatcher built name compared with a named literal on the left', H('', T("var z='Escap'+k;if('Escape'===z){}")), 'D'],
+  ['dispatcher concatenation compared on the right of a named literal', H('', T("if('Escape'==='Escap'+k){}")), 'D'],
+  ['dispatcher helper result compared with a named literal', "function isQ(x){return x==='q'?'Yes':'No'}" + H('', T("if(isQ(k)==='Yes'){}")), 'D'],
+  ['dispatcher returns an assignment of the key', H('', T("var z;if(mod)return z=k;")), 'D'],
+  ['dispatcher assignment of a test on the key', H('', T("var z=k.startsWith('q');if(z){}")), 'D'],
+  ['dispatcher stores the key in an array element', H('', T("var o=[];o[0]=k;")), 'D'],
 ];
 // Page cases run checkPage, i.e. both layers over every inline block: they pin the block scan and the union of the layers.
 const PAGE_CASES = [
