@@ -20,6 +20,8 @@
 //        characters (a `code` must not name a printable key), or keyCode/which against the IME 229 guard.
 //      - Inside scDispatch: an allow-list for every key-derived value (see the section below).
 //      - Destructuring a key property out of an event, or in the parameter of a function that receives one, is reported.
+//      - The registry is frozen at load: rebinding SHORTCUTS, SC_ACTIONS or scFreeze (assignment, window property,
+//        redeclaration, a parameter, a string naming it) or replacing Object.freeze is reported.
 //   2. patternLayer(): the #32 text patterns, unchanged, so the token layer can only add coverage.
 //
 // selfTest() runs every case in CASES (analyze) and PAGE_CASES (checkPage). Each case names the report kind it expects, so
@@ -476,6 +478,33 @@ function analyze(src) {
     }
   }
 
+  // ---- the registry is frozen at load (scFreeze) and may not be rebound (#36) ----
+  // With SHORTCUTS and SC_ACTIONS deep-frozen, a later script can only change them by rebinding a name: assigning to it
+  // (directly or as a window property), redeclaring it, shadowing it with a parameter, naming it in a string (bracket or
+  // reflective access), declaring a second scFreeze or reassigning it, or replacing Object.freeze. Each is reported.
+  const REG_NAMES = new Set(['SHORTCUTS', 'SC_ACTIONS', 'scFreeze']);
+  const ASSIGN_OP = t => t && t.t === 'p' && /^(?:=|[-+*/%&|^]=|\*\*=|<<=|>>>?=|&&=|\|\|=|\?\?=)$/.test(t.v);
+  const regDecl = { SHORTCUTS: 0, SC_ACTIONS: 0, scFreeze: 0 };
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if ((t.t === 'str' && (REG_NAMES.has(t.v) || t.v === 'freeze')) || (t.t === 'id' && t.v === 'freeze' && isP(k - 1, '.') && ASSIGN_OP(toks[k + 1]))) { errs.push('registry rebinding (a registry name in a string, or Object.freeze replaced): ' + at(k)); continue; }
+    if (t.t !== 'id' || !REG_NAMES.has(t.v)) continue;
+    const prev = toks[k - 1];
+    if (prev && prev.t === 'id' && ['var', 'let', 'const', 'function', 'class'].includes(prev.v)) {
+      const ok = prev.v === 'function' ? t.v === 'scFreeze' : (t.v !== 'scFreeze' && prev.v === 'var' && isP(k + 1, '=') && toks[k + 2] && toks[k + 2].v === 'scFreeze' && isP(k + 3, '('));
+      if (!ok || ++regDecl[t.v] > 1) errs.push('registry rebinding (declared twice, or without scFreeze): ' + at(k));
+      continue;
+    }
+    if (inParams.has(k) || ASSIGN_OP(toks[k + 1])) errs.push('registry rebinding (assigned or shadowed): ' + at(k));
+    // a write through the frozen registry (a no-op at run time, reported so it cannot pass as a binding): x.a = ...,
+    // x[i].keys = ..., x.push(...), delete x.a
+    if (isP(k - 1, '.') || isP(k - 1, '?.')) continue;
+    let e = k;
+    for (;;) { if ((isP(e + 1, '.') || isP(e + 1, '?.')) && isId(e + 2)) e += 2; else if (isP(e + 1, '[')) { const c = closer(toks, e + 1); if (c < 0) break; e = c; } else break; }
+    const mutator = e > k && isId(e) && isP(e - 1, '.') && /^(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)$/.test(toks[e].v) && isP(e + 1, '(');
+    if (e > k && (ASSIGN_OP(toks[e + 1]) || isP(e + 1, '++') || isP(e + 1, '--') || (isId(k - 1) && toks[k - 1].v === 'delete') || mutator)) errs.push('registry rebinding (a write through the frozen registry): ' + at(k));
+  }
+
   // ---- destructuring a key property out of an event, or as a parameter of a function that receives one ----
   for (let k = 0; k < toks.length; k++) {
     if (!isP(k, '{')) continue;
@@ -526,14 +555,14 @@ function checkPage(blocks) {
 // Self-test: each known evasion must produce the named kind of report, and each legitimate form must produce none.
 // Run by tests/node-check.js. Kinds: D = dispatcher tests a key itself, S = stray key read, E = event escapes,
 // X = key property destructured, U = listener the gate cannot follow, I = inline handler attribute, A = arguments,
-// C = computed property read, P = pattern layer (page cases only), '' = no report. Each case pins one rule: disabling that rule changes the kind or
+// C = computed property read, P = pattern layer (page cases only), R = registry rebinding, '' = no report. Each case pins one rule: disabling that rule changes the kind or
 // removes the report, so the case fails.
 const DISP = "var scPrefix=null;function scDispatch(ev,inField){var k=ev.key||'';var mod=ev.ctrlKey;var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));if(!name||ev.altKey)return false;if(scPrefix&&!mod){var seq=scPrefix+' '+name;scPrefix=null;var hit=SHORTCUTS.filter(function(s){return s.keys===seq})[0];return !!hit}if(!mod&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;return true}var s=SHORTCUTS.filter(function(x){return x.keys===name&&x.action})[0];if(!s||(inField&&!s.field))return false;if(k!=='Escape')ev.preventDefault();return true}";
 const LISTEN = body => "document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;scDispatch(ev,false);" + body + "});";
 const H = (body, disp) => (disp || DISP) + LISTEN(body);
 const D = edit => DISP.replace('var mod', edit + 'var mod');
 const T = edit => DISP.replace('ev.preventDefault();return true}', 'ev.preventDefault();' + edit + 'return true}');
-const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/, U: /^keyboard listener the gate cannot follow/, I: /^inline keyboard handler attribute/, A: /^keyboard event read through arguments/, C: /^computed property read on a keyboard event/, P: /^pattern layer:/ };
+const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/, U: /^keyboard listener the gate cannot follow/, I: /^inline keyboard handler attribute/, A: /^keyboard event read through arguments/, C: /^computed property read on a keyboard event/, P: /^pattern layer:/, R: /^registry rebinding/ };
 const CASES = [
   // [name, source, expected kinds (every listed kind must appear, and no other kind)]
   ['named keys, 229 guard and dispatcher normalisation pass', H("if(ev.key==='Escape'){}if('Enter'===ev.key){}var n=ev.key==='ArrowDown'?1:0;"), ''],
@@ -653,6 +682,27 @@ const CASES = [
   ['entry outside the registry, outside scDispatch (through scPrefix)', "var Q=[{}];" + H('') + "function later(){return Q.some(function(s){return s.keys===scPrefix})}", 'D'],
   ['keys read through arguments in a registry callback', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&arguments[0].keys==='p'});")), 'D'],
   ['selected entry in a global, keys read in another function', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF&&HF.keys==='p'){}}", 'D'],
+  ['#36 IVV-6 selected entry aliased then handed to a helper', H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});var h2=hf;if(chk(h2)){}")), 'D'],
+  ['#36 IVV-6 selected entry aliased then stored in a global', "var Q2=null;" + H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});var h2=hf;Q2=h2;")), 'D'],
+  ['#36 IVV-6 selected entry compared with a registry index', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF===SHORTCUTS[3]){}}", 'D'],
+  ['frozen registry declarations pass', "function scFreeze(o){return Object.freeze(o)}var SHORTCUTS=scFreeze([]);var SC_ACTIONS=scFreeze({});" + H(''), ''],
+  ['registry rebound', H('') + "SHORTCUTS=[{keys:'q',action:'help'}];", 'R'],
+  ['registry rebound as a window property', H('') + "window.SHORTCUTS=[];", 'R'],
+  ['registry named in a string', H('') + "window['SHORTCUTS']=[];", 'R'],
+  ['actions table rebound', H('') + "SC_ACTIONS={help:function(){}};", 'R'],
+  ['registry declared without the freezer', H('') + "var SHORTCUTS=[];", 'R'],
+  ['registry declared twice', "function scFreeze(o){return Object.freeze(o)}var SHORTCUTS=scFreeze([]);" + H('') + "var SHORTCUTS=scFreeze([]);", 'R'],
+  ['freezer declared twice', "function scFreeze(o){return Object.freeze(o)}" + H('') + "function scFreeze(o){return o}", 'R'],
+  ['freezer reassigned', "function scFreeze(o){return Object.freeze(o)}" + H('') + "scFreeze=function(o){return o};", 'R'],
+  ['Object.freeze replaced', H('') + "Object.freeze=function(o){return o};", 'R'],
+  ['Object.freeze replaced by name', H('') + "Object['freeze']=function(o){return o};", 'R'],
+  ['registry redeclared as a function', H('') + "function SHORTCUTS(){}", 'R'],
+  ['actions table rebound by compound assignment', H('') + "SC_ACTIONS&&=null;", 'R'],
+  ['registry entry pushed', H('') + "SHORTCUTS.push({keys:'q',action:'help'});", 'R'],
+  ['registry entry key rewritten', H('') + "SHORTCUTS[3].keys='q';", 'R'],
+  ['action rewritten', H('') + "SC_ACTIONS.help=function(){return true};", 'R'],
+  ['action deleted', H('') + "delete SC_ACTIONS.help;", 'R'],
+  ['registry shadowed by a parameter', H('') + "function f(SHORTCUTS){return SHORTCUTS.length}", 'R'],
   ['registry entry on the right of the comparison passes', H('', T("if(SHORTCUTS.some(function(s){return name===s.keys})){}")), ''],
 ];
 // Page cases run checkPage, i.e. both layers over every inline block: they pin the block scan and the union of the layers.

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/k4cTGs0Z6KGjzM0HLLl00MqXOB+oT6V0INbReTKk5Y='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DKBrHCEBIiGWRXorw/plHDEFP2lZUae5rLaIOoHENok='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1453,7 +1453,10 @@ rtRender();
    Kept as strict JSON between the markers so tests/node-check.js can verify it statically: unique keys, every action
    implemented in SC_ACTIONS. Keys: "mod+k" = Ctrl/Cmd+K; "g b" = G then B within SC_SEQ_MS; display-only rows have
    action null. Shortcuts never fire inside text fields (except mod+k and escape) or during IME composition. */
-var SHORTCUTS=/*shortcuts-begin*/[
+/* The registry and its actions are frozen (deeply) at load, so no later script can add, rebind or rewrite a shortcut at
+   run time; tests/key-reads.js reports any rebinding of these names, and the live suite checks the freeze. */
+function scFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.keys(o).forEach(function(k){scFreeze(o[k])});Object.freeze(o)}return o}
+var SHORTCUTS=scFreeze(/*shortcuts-begin*/[
 {"keys":"mod+k","action":"palette","label":"cmdPalette","field":true},
 {"keys":"/","action":"palette","label":"cmdPalette"},
 {"keys":"?","action":"help","label":"scHelp"},
@@ -1466,9 +1469,9 @@ var SHORTCUTS=/*shortcuts-begin*/[
 {"keys":"g m","action":"goMe","label":"goMe"},
 {"keys":"↑↓","action":null,"label":"scMove"},
 {"keys":"enter","action":null,"label":"scSetFocus"}
-]/*shortcuts-end*/;
+]/*shortcuts-end*/);
 var SC_SEQ_MS=1500;
-var SC_ACTIONS={
+var SC_ACTIONS=scFreeze({
   palette:function(){wallOpenPalette();return true},
   help:function(){scOpenHelp();return true},
   pending:function(){wallJumpPending();return true},
@@ -1478,7 +1481,7 @@ var SC_ACTIONS={
   goTeam:function(){showView('v-team');return true},
   goChat:function(){showView('v-chat');return true},
   goMe:function(){showView('v-me');return true}
-};
+});
 var SC_STR={'zh-CN':{scHelp:'快捷键一览',scMove:'在面板与条目间移动',scSetFocus:'设为焦点',scTitle:'快捷键',scKey:'按键',scDoes:'作用',scClose:'关闭',scThen:'再按'},
 'en':{scHelp:'Shortcut list',scMove:'Move between panels and items',scSetFocus:'Set focus',scTitle:'Keyboard shortcuts',scKey:'Keys',scDoes:'Does',scClose:'Close',scThen:'then'}};
 (function(){for(var lc in SC_STR){if(!STR[lc])continue;for(var k in SC_STR[lc]){STR[lc][k]=SC_STR[lc][k]}}})();
