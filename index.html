@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-abWMITnfZXMytkH3dYk6NuzgnAtFy0EIKi9cfc2o4xo='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OtVO46CgL+w30e41sHM11UQfi0Gqw7/ct/8ledZ3CXs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -289,7 +289,7 @@ pre.inbox-verbatim{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monosp
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v21';
+var SHELL_VERSION='v22';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -1453,7 +1453,11 @@ rtRender();
    Kept as strict JSON between the markers so tests/node-check.js can verify it statically: unique keys, every action
    implemented in SC_ACTIONS. Keys: "mod+k" = Ctrl/Cmd+K; "g b" = G then B within SC_SEQ_MS; display-only rows have
    action null. Shortcuts never fire inside text fields (except mod+k and escape) or during IME composition. */
-var SHORTCUTS=/*shortcuts-begin*/[
+/* The registry and its actions are frozen (deeply) at load, so no later script can add, rebind or rewrite a shortcut at
+   run time. tests/key-reads.js reports any use of these names other than a read, and any rewrite of a builtin;
+   tests/node-check.js pins scFreeze's source and runs it on the registry; the live suite checks the sheet against the registry. */
+function scFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.keys(o).forEach(function(k){scFreeze(o[k])});Object.freeze(o)}return o}
+var SHORTCUTS=scFreeze(/*shortcuts-begin*/[
 {"keys":"mod+k","action":"palette","label":"cmdPalette","field":true},
 {"keys":"/","action":"palette","label":"cmdPalette"},
 {"keys":"?","action":"help","label":"scHelp"},
@@ -1466,9 +1470,9 @@ var SHORTCUTS=/*shortcuts-begin*/[
 {"keys":"g m","action":"goMe","label":"goMe"},
 {"keys":"↑↓","action":null,"label":"scMove"},
 {"keys":"enter","action":null,"label":"scSetFocus"}
-]/*shortcuts-end*/;
+]/*shortcuts-end*/);
 var SC_SEQ_MS=1500;
-var SC_ACTIONS={
+var SC_ACTIONS=scFreeze({
   palette:function(){wallOpenPalette();return true},
   help:function(){scOpenHelp();return true},
   pending:function(){wallJumpPending();return true},
@@ -1478,7 +1482,7 @@ var SC_ACTIONS={
   goTeam:function(){showView('v-team');return true},
   goChat:function(){showView('v-chat');return true},
   goMe:function(){showView('v-me');return true}
-};
+});
 var SC_STR={'zh-CN':{scHelp:'快捷键一览',scMove:'在面板与条目间移动',scSetFocus:'设为焦点',scTitle:'快捷键',scKey:'按键',scDoes:'作用',scClose:'关闭',scThen:'再按'},
 'en':{scHelp:'Shortcut list',scMove:'Move between panels and items',scSetFocus:'Set focus',scTitle:'Keyboard shortcuts',scKey:'Keys',scDoes:'Does',scClose:'Close',scThen:'then'}};
 (function(){for(var lc in SC_STR){if(!STR[lc])continue;for(var k in SC_STR[lc]){STR[lc][k]=SC_STR[lc][k]}}})();
@@ -1488,16 +1492,15 @@ function scHintLine(){if(!SHORTCUTS)return t('kbdHints');return SHORTCUTS.filter
 function scDispatch(ev,inField){
   var k=ev.key||'';var mod=ev.ctrlKey||ev.metaKey;
   var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));
-  if(k==='?')name='?';
   if(!name||ev.altKey)return false;
   /* behind the open sheet every shortcut is swallowed, browser default included (Ctrl/⌘+K would otherwise reach the browser) */
-  if(scHelpIsOpen()){if(name==='?')scCloseHelp();ev.preventDefault();return true}
+  if(scHelpIsOpen()){if(SHORTCUTS.some(function(s){return s.keys===name&&s.action==='help'}))scCloseHelp();ev.preventDefault();return true}
   if(scPrefix&&Date.now()-scPrefixAt<=SC_SEQ_MS&&!mod&&!inField){var seq=scPrefix+' '+name;scPrefix=null;var hit=SHORTCUTS.filter(function(s){return s.keys===seq&&s.action})[0];if(hit){ev.preventDefault();SC_ACTIONS[hit.action]();return true}return false}
   scPrefix=null;
   if(!mod&&!inField&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;scPrefixAt=Date.now();ev.preventDefault();return true}
   var s=SHORTCUTS.filter(function(x){return x.keys===name&&x.action})[0];
   if(!s||(inField&&!s.field))return false;
-  var done=SC_ACTIONS[s.action]();if(done&&name!=='escape')ev.preventDefault();return done;
+  var done=SC_ACTIONS[s.action]();if(done&&k!=='Escape')ev.preventDefault();return done;
 }
 function scOpenHelp(){
   var el=document.getElementById('scHelp');

@@ -72,7 +72,7 @@ else {
         if (!tab) { errs.push('string table ' + name + ' not found'); continue; }
         for (const lc of Object.keys(tab)) eff[lc] = Object.assign(eff[lc] || {}, tab[lc]);
       }
-      const acts = ((html.match(/var SC_ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
+      const acts = ((html.match(/var SC_ACTIONS=scFreeze\(\{([\s\S]*?)\n\}\);/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
       const actNames = new Set(acts.map(x => x.trim().split(':')[0]));
       for (const r of reg) {
         if (seen.has(r.keys)) errs.push('duplicate binding: ' + r.keys); seen.add(r.keys);
@@ -83,31 +83,32 @@ else {
           else if (typeof eff[lc][r.label] !== 'string' || !eff[lc][r.label].trim()) errs.push('label ' + r.label + ' is empty in ' + lc);
         }
       }
-      // every hard-coded key comparison in handlers must go through the registry: no stray single-key shortcut checks.
-      // The whole page is scanned, scDispatch included. Only when collecting key aliases is the dispatcher's own body left
-      // out: its `var k = ev.key` and the registry lookups on k are the one sanctioned place keys are read.
-      const scan = html;
-      let aliasScan = html;
-      const di = html.indexOf('function scDispatch(');
-      if (di >= 0) { const body = (() => { let d = 0, q = null, i = html.indexOf('{', di); for (let j = i; j < html.length; j++) { const c = html[j]; if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if (c === '{') d++; else if (c === '}' && --d === 0) return html.slice(di, j + 1); } return ''; })(); aliasScan = html.replace(body, ''); }
-      const ONE = `(['"\`])[^'"\`\\\\]\\1`;
-      // names that hold a key value: `var k = ev.key` (followed by ; , || or ) so `ev.key==='x'?…` is not an alias)
-      const aliases = [...aliasScan.matchAll(/(?:\b(?:var|let|const)\s+|,\s*)(\w+)\s*=\s*\w+\.key\b(?!\s*[!=]=)/g)].map(m => m[1]);
-      const keyExpr = '(?:\\b(?:\\w+\\.)+key\\b' + (aliases.length ? '|\\b(?:' + aliases.join('|') + ')\\b' : '') + ')(?:\\.to(?:Lower|Upper)Case\\(\\))?';
-      const strayPats = [
-        new RegExp(keyExpr + '\\s*[!=]==?\\s*' + ONE, 'g'),                                   // ev.key / alias === 'q' (any quote, case folding)
-        new RegExp(ONE + '\\s*[!=]==?\\s*' + keyExpr, 'g'),                                // 'q' === ev.key
-        /\b\w+\.(?:keyCode|which)\s*[!=]==?\s*(?!229\b)\d+/g,                                // keyCode / which, except the IME 229 guard
-        /\b\d+\s*[!=]==?\s*\w+\.(?:keyCode|which)\b/g,
-        /\b\w+\.code\s*[!=]==?\s*(['"`])(?:Key[A-Z]|Digit\d|Slash|Period|Comma|Semicolon|Quote|Backquote|Backslash|Minus|Equal|Bracket(?:Left|Right))\1/g,
-        new RegExp('switch\\s*\\(\\s*(?:' + keyExpr + '|\\b\\w+\\.(?:code|keyCode|which))\\s*\\)', 'g'),  // switch on a key value
-        new RegExp('\\.(?:indexOf|includes)\\(\\s*' + keyExpr + '\\s*\\)', 'g'),                 // 'qwe'.indexOf(ev.key)
-      ];
-      const stray = strayPats.flatMap(re => scan.match(re) || []);
-      if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry: ' + stray.join(', '));
+      // every key read must go through the registry: token-level key-read gate plus the #32 pattern layer, over every
+      // inline block (tests/key-reads.js, #35/#36)
+      let stray = [];
+      stray = require('./key-reads.js').checkPage(blocks);
+      const st = require('./key-reads.js').selfTest();
+      if (st.fails.length) errs.push('key-read gate self-test failed:\n    ' + st.fails.join('\n    '));
+      else console.log('KEY-READS self-test PASS ' + st.cases + ' cases');
+      if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry:\n    ' + stray.join('\n    '));
+      // The registry and its actions are frozen at load (#36): both declarations go through scFreeze, and the page's own
+      // scFreeze, run here on the real registry, leaves no way to add an entry, rewrite a key or replace an action.
+      if (!/var SHORTCUTS=scFreeze\(\/\*shortcuts-begin\*\//.test(html)) errs.push('registry is not declared as var SHORTCUTS=scFreeze(/*shortcuts-begin*/...)');
+      const fzSrc = (html.match(/^function scFreeze\(o\)\{.*\}$/m) || [])[0];
+      const FZ_PINNED = "function scFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.keys(o).forEach(function(k){scFreeze(o[k])});Object.freeze(o)}return o}";
+      if (!fzSrc) errs.push('scFreeze not found');
+      else if (fzSrc !== FZ_PINNED) errs.push('scFreeze differs from its pinned source (it must deep-freeze, unconditionally)');
+      else {
+        const fz = new Function('"use strict";' + fzSrc + ';return scFreeze;')();
+        const r2 = fz(JSON.parse(m[1])), a2 = fz({ help: function () {} }), k0 = r2[0] && r2[0].keys, n0 = r2.length;
+        const tryW = f => { try { f(); } catch (e) { /* a frozen object refuses the write */ } };
+        tryW(() => r2.push({ keys: 'q' })); tryW(() => { r2[0].keys = 'q'; }); tryW(() => { a2.help = null; }); tryW(() => { delete a2.help; });
+        const deep = o => Object.isFrozen(o) && Object.keys(o).every(x => typeof o[x] !== 'object' || o[x] === null || deep(o[x]));
+        if (!(deep(r2) && deep(a2) && r2.length === n0 && r2[0].keys === k0 && typeof a2.help === 'function')) errs.push('scFreeze does not deep-freeze the registry and the actions table');
+      }
     }
     if (errs.length) { failed++; console.log('SHORTCUTS FAIL\n  ' + errs.join('\n  ')); }
-    else console.log('SHORTCUTS PASS ' + reg.length + ' bindings, unique, all actions implemented, all labels in zh-CN and en');
+    else console.log('SHORTCUTS PASS ' + reg.length + ' bindings, unique, all actions implemented, all labels in zh-CN and en, registry and actions frozen');
   }
 }
 process.exit(failed ? 1 : 0);
