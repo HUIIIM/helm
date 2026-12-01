@@ -295,7 +295,9 @@ function analyze(src) {
   //     literals and other derived values;
   //   - a truthiness test: !v, v && ..., v ? ... : ..., if (v);
   //   - a comparison with a registry entry's keys (x.keys, x the first parameter of a SHORTCUTS.some/filter/find/...
-//     callback; inside scDispatch that entry's keys may be used for nothing else),
+//     callback; inside scDispatch that entry's keys may be used for nothing else, every other `keys` read is reported,
+//     and SHORTCUTS may only be called with a callback literal: a find/filter result may only be truth-tested, have
+//     properties other than keys read, or be assigned to a plain name held to the same rule),
   //     or, for a raw name or a read only, with a named key of two or more characters (Escape, ArrowDown);
   //   - the argument of a registry entry's keys.indexOf().
   // Anything else is reported: a one-character or numeric comparison, a range comparison, a regex, switch, charCodeAt,
@@ -442,6 +444,35 @@ function analyze(src) {
       if (containing(j).find(g => g.vars.has(n)) !== f) continue;
       if (isP(j + 1, '.') && isId(j + 2) && toks[j + 2].v !== 'keys' && !isP(j + 3, '(')) continue;
       if (!regOk.has(j)) errs.push("dispatcher tests a key itself (a registry entry's keys outside the allow-list): " + at(j));
+    }
+  }
+  if (disp && dispReads.length) {
+    const truthy = (s, e) => isP(s - 1, '!') || isP(e + 1, '&&') || isP(e + 1, '?') || (isP(s - 1, '(') && isP(e + 1, ')') && isId(s - 2) && ['if', 'while'].includes(toks[s - 2].v));
+    // every `keys` read inside scDispatch is one an allowed use consumed (x.keys of a registry callback entry)
+    for (let j = disp.body[0] + 1; j < disp.body[1]; j++) {
+      if (toks[j].v !== 'keys' || !(toks[j].t === 'id' || toks[j].t === 'str')) continue;
+      if (toks[j].t === 'id' && (isP(j - 1, '.') || isP(j - 1, '?.')) && regOk.has(j - 2)) continue;
+      errs.push("dispatcher tests a key itself (a registry entry's keys outside the allow-list): " + at(j));
+    }
+    // SHORTCUTS inside scDispatch: only SHORTCUTS.<method>(callback literal). A find/filter result (an entry selected by the
+    // key) may only be truth-tested or assigned at statement level to a plain name, whose uses are held to the same rule
+    // plus reads of properties other than keys.
+    const selected = new Set();
+    for (let j = disp.body[0] + 1; j < disp.body[1]; j++) {
+      if (toks[j].v !== 'SHORTCUTS' || !isId(j) || isP(j - 1, '.')) continue;
+      if (!(isP(j + 1, '.') && toks[j + 2] && REG_METHOD.test(toks[j + 2].v) && isP(j + 3, '(') && fnStartAt.has(j + 4))) { errs.push('dispatcher tests a key itself (SHORTCUTS used other than through a callback literal): ' + at(j)); continue; }
+      if (!/^(?:find|findLast|filter)$/.test(toks[j + 2].v)) continue; // some/every/findIndex/forEach give no entry
+      let e = closer(toks, j + 3);
+      if (isP(e + 1, '[') && toks[e + 2] && toks[e + 2].t === 'num' && isP(e + 3, ']')) e += 3;
+      if (truthy(j, e)) continue;
+      if (isP(j - 1, '=') && isId(j - 2) && stmtStart(j - 2) && (!toks[e + 1] || [';', ','].includes(toks[e + 1].v))) { selected.add(scopeKey(j - 2)); continue; }
+      errs.push('dispatcher tests a key itself (a selected registry entry used outside the allow-list): ' + at(j));
+    }
+    for (let j = 0; j < toks.length; j++) {
+      if (!isId(j) || isP(j - 1, '.') || isP(j - 1, '?.') || inParams.has(j) || declTok.has(j) || isP(j + 1, '=') || !selected.has(scopeKey(j))) continue;
+      if (isP(j + 1, '.') && isId(j + 2) && toks[j + 2].v !== 'keys' && !isP(j + 3, '(')) continue;
+      if (truthy(j, j)) continue;
+      errs.push('dispatcher tests a key itself (a selected registry entry used outside the allow-list): ' + at(j));
     }
   }
 
@@ -608,6 +639,21 @@ const CASES = [
   ['registry entry keys aliased', H('', T("SHORTCUTS.some(function(s){var kk=s.keys;return kk==='p'});")), 'D'],
   ['registry entry handed to a helper', H('', T("SHORTCUTS.some(function(s){return chk(s)});")), 'D'],
   ['registry callback array parameter is not an entry', H('', T("SHORTCUTS.some(function(s,i,a){return a.keys===name});")), 'D'],
+  ['#36 IVV-5 entry method call (valueOf().keys)', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&s.valueOf().keys==='p'});")), 'D'],
+  ['#36 IVV-5 entry method call with a computed property', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&s.valueOf()['ke'+'ys']==='p'});")), 'D'],
+  ['#36 IVV-5 entry keys in a nested callback', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&[1].some(function(){return s.keys==='p'})});")), 'D'],
+  ['#36 IVV-5 entry handed to a helper in a nested callback', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&[1].some(function(){return chk(s)})});")), 'D'],
+  ['registry entry keys by bracket', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&s['keys']==='p'});")), 'D'],
+  ['#36 IVV-5 selected entry keys compared with a literal', H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});if(hf&&hf.keys==='p'){}")), 'D'],
+  ['filter result keys compared with a literal', H('', T("if(SHORTCUTS.filter(function(s){return s.keys===name})[0].keys==='p'){}")), 'D'],
+  ['selected entry handed to a helper', H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});chk(hf);")), 'D'],
+  ['find result handed to a helper', H('', T("chk(SHORTCUTS.find(function(s){return s.keys===name}));")), 'D'],
+  ['SHORTCUTS with a callback reference', "function cbq(s){return s.keys==='p'}" + H('', T("SHORTCUTS.some(cbq);")), 'D'],
+  ['registry method outside the list, outside scDispatch (through scPrefix)', "var Q={};" + H('') + "function later(){return SHORTCUTS.reduce(function(e){return e.keys===scPrefix?1:0},Q)===1}", 'D'],
+  ['entry outside the registry, outside scDispatch (through scPrefix)', "var Q=[{}];" + H('') + "function later(){return Q.some(function(s){return s.keys===scPrefix})}", 'D'],
+  ['keys read through arguments in a registry callback', H('', T("SHORTCUTS.some(function(s){return s.keys===name&&arguments[0].keys==='p'});")), 'D'],
+  ['selected entry in a global, keys read in another function', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF&&HF.keys==='p'){}}", 'D'],
+  ['registry entry on the right of the comparison passes', H('', T("if(SHORTCUTS.some(function(s){return name===s.keys})){}")), ''],
 ];
 // Page cases run checkPage, i.e. both layers over every inline block: they pin the block scan and the union of the layers.
 const PAGE_CASES = [
