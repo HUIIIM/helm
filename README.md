@@ -139,13 +139,43 @@
 - Tests: `tests/live/inbox.live.js` adds an honest-states flow (held-back fetch, failed fetch, no URL, null counts) at both widths. Against the previous code the same flow fails 10 checks; with this change 412 assertions pass, 0 failures, zero PAGEERROR. `node tests/node-check.js` PASS (CSP hash refreshed), `node tests/contract-check.js` 0 failures.
 - Service worker: helm-shell-v16 in both sw.js (SW_VERSION = 'v16') and index.html (SHELL_VERSION = 'v16').
 
+## IME composition guard (#18 INT-7) (2026-11-29)
+
+- While an input-method composition is in progress (`isComposing`, or `keyCode` 229 on older engines), no key acts as a shortcut: `P` no longer jumps to pending, `/` no longer opens the palette, and `Escape` no longer closes the palette, the search overlay, an object detail or the inbox sheet (where it would have interrupted a reason being typed in Chinese). The guard sits at the top of all four `keydown` handlers.
+- Tests: `imeFlow` in `tests/live/inbox.live.js` (both widths), with plain-key controls. Against the previous code the same flow fails 6 checks (1 at 390, 5 at 1440).
+- Service worker: helm-shell-v18 (v16 and v17 are taken by #28 and #29).
+
+## Event ids with epochs (ADR-0003) (2026-11-29)
+
+- ADR-0003 (accepted; decided under the hub's REG-164 rule that this item is not a reserved category) refines ADR-0001 §5.1 rule 2: event ids are `<epoch>:<seq>`, `seq` contiguous per tenant within an epoch; a new epoch announces that the outlet restarted counting. Same epoch: duplicates dropped, gaps refetch immediately. Epoch change or `event: reset`: immediate full refetch and the new position is adopted (nothing is dropped as a duplicate). A `reset` is unconditional, even with a stale same-epoch id. Heartbeats and id-only frames are not counted as events, but an epoch change or gap they reveal still forces the refetch. Bare decimal ids stay the epoch-less legacy form.
+- Realtime client: `rtParseId` / `rtDispatch` implement the rule; a pending immediate refetch is never downgraded to the debounced one (one refetch per burst). The Me card counts "纪元切换" (epoch resets) next to gaps.
+- Live test `epochFlow` (both widths), seven bursts:
+  - Last-Event-ID runs `e0:7` (seeded from `stream_position`), `e0:10`, `e1:2`, `e1:5`, `e1:3` (reset with a stale id, adopted), `e2:1` (epoch change on a heartbeat) and `e3:1` (epoch change on an id-only frame). A last burst of plain heartbeats (a comment line and an id-less `heartbeat` event) must schedule no refetch; the full sequence of scheduled refetch timers is asserted.
+  - Counts: 8 events, 2 gaps, 5 resets. One refetch per burst, and every refetch that fired was immediate: a timer probe records each refetch timer's delay.
+  - Mutation checks, one rule removed at a time, each fail it: epochs ignored; urgent-not-downgraded guard removed; duplicate check before `reset`; heartbeat returning early; id-only frame adopted silently; a plain heartbeat scheduling a debounced refetch.
+- Service worker: helm-shell-v19 (v18 shipped with #30, so this catch-up moves up from the v17 first used on this branch).
+
+## Resource bounds (#18 ARCH-4) (2026-11-29)
+
+- The snapshot fetch gives up after 10 s (`SNAP_FETCH_TIMEOUT_MS`) and says so ("超时（10 秒未返回）") instead of showing "loading" forever.
+- A snapshot body over 512 KB (`SNAP_MAX_BYTES`) is refused with its size and the limit; the last good snapshot and its cache stay.
+  - An announced `Content-Length` over the cap is refused at once, before any body is read.
+  - Without a usable `Content-Length`, the body is read as a stream and refused as soon as the bytes read pass the cap, so memory stays bounded too. The total size is then unknown, so the message says how much was read ("已读超过 N KB 仍未结束") instead of giving a size.
+  - Either way the request is aborted and the body cancelled, so a refused upstream does not keep its connection open.
+- A cache write that fails (storage quota) is reported in the Me view ("快照缓存写入失败…") instead of being swallowed; the live snapshot still renders.
+- Tests: `boundsFlow` in `tests/live/inbox.live.js` (both widths).
+  - Two cases stub `fetch` for the snapshot URL with a body stream that never ends, because `page.route()` always delivers a whole body: an announced oversized `Content-Length` with a stalled body, and an endless chunked body with no `Content-Length`. Both must be refused within 2 s, with the body cancelled.
+  - Against the previous code the flow fails 9 checks per width (18 in total).
+  - Mutants, one change at a time, are each caught: timeout disabled; streaming cap check removed; cache failure swallowed; `Content-Length` precheck removed; precheck refusing without closing the connection; whole-body read instead of streaming.
+- Service worker: helm-shell-v20 (v19 shipped with #29; header comment in sw.js now matches).
+
 ## Shortcut registry, ? sheet, G-sequences (#18 INT-1) (2026-11-29)
 
 - One `SHORTCUTS` table (strict JSON between `/*shortcuts-begin*/` and `/*shortcuts-end*/` in `index.html`) drives the key dispatcher, the `?` shortcut sheet and the Wall hint line; the palette also lists the sheet. Bindings: Ctrl/⌘+K and `/` palette, `?` shortcut sheet, `P` pending, `Esc` clear focus, and `G` then `B` / `S` / `T` / `C` / `M` for Briefing / Schedule / Team / Chat / Me (second key within 1.5 s).
-- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc), during IME composition, or behind the open `?` sheet (there only `?` and Esc act, and both close it).
-- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present in zh-CN and en, and no stray hard-coded single-key checks outside the registry.
+- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc), during IME composition, or behind the open `?` sheet (there only `?` and Esc act, and both close it; every other shortcut key, Ctrl/⌘+K included, is swallowed with its browser default prevented).
+- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present and non-empty in zh-CN and en (an empty registry label is rejected too), and no stray hard-coded single-key checks outside the registry.
   - Labels are checked against the effective tables `t()` reads: `STR` plus every table merged into `STR[lc]` at load (`INBOX_STR`, `RT_STR`, `SC_STR`). Each table is cut out by its own braces and evaluated, so a label found in one locale never counts for the other.
-  - The stray-key check covers any event variable, either quote style, `.toLowerCase()`/`.toUpperCase()`, `==`/`===`/`!=`/`!==`, and either operand order.
-  - Nine mutants each make it fail: a duplicate binding; an unimplemented action; stray `ev.key==='q'`, `ev.key==="q"` and `e.key.toLowerCase()=='q'`; and a missing label in zh-CN or en, in `STR` or in `SC_STR`.
-- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; and shortcuts blocked behind the open sheet.
-- Service worker: helm-shell-v20.
+  - The stray-key check scans the whole page, the dispatcher `scDispatch` included. It covers any event variable or dotted chain, either quote style, `.toLowerCase()`/`.toUpperCase()`, `==`/`===`/`!=`/`!==`, either operand order, names that hold a key value (`var k = ev.key`, found everywhere except the dispatcher's own variable), `keyCode`/`which` other than the IME 229 guard, `code` values such as `KeyQ`, `switch` on a key value, and `indexOf`/`includes` on a key value.
+  - Seventeen mutants each make it fail: a duplicate binding; an unimplemented action; stray `ev.key==='q'`, `ev.key==="q"`, `e.key.toLowerCase()=='q'`, `"q"===ev.key`, an aliased `kk==='q'`, `keyCode===81`, `code==='KeyQ'`, `switch(ev.key)` and `'qw'.indexOf(ev.key)`; a missing label in zh-CN or en, in `STR` or in `SC_STR`; an empty registry label; and an empty label value.
+- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
+- Service worker: helm-shell-v21 (v20 shipped with #31).

@@ -77,11 +77,33 @@ else {
       for (const r of reg) {
         if (seen.has(r.keys)) errs.push('duplicate binding: ' + r.keys); seen.add(r.keys);
         if (r.action !== null && !actNames.has(r.action)) errs.push('action not implemented: ' + r.action + ' (' + r.keys + ')');
-        for (const lc of ['zh-CN', 'en']) if (!eff[lc] || !Object.prototype.hasOwnProperty.call(eff[lc], r.label)) errs.push('label ' + r.label + ' missing in ' + lc);
+        if (typeof r.label !== 'string' || !r.label.trim()) { errs.push('empty label for binding: ' + r.keys); continue; }
+        for (const lc of ['zh-CN', 'en']) {
+          if (!eff[lc] || !Object.prototype.hasOwnProperty.call(eff[lc], r.label)) errs.push('label ' + r.label + ' missing in ' + lc);
+          else if (typeof eff[lc][r.label] !== 'string' || !eff[lc][r.label].trim()) errs.push('label ' + r.label + ' is empty in ' + lc);
+        }
       }
-      // every hard-coded key comparison in handlers must go through the registry: no stray single-key shortcut checks
-      // any event variable, either quote style, optional case folding, == or ===, either operand order
-      const stray = html.match(/\b\w+\.key(?:\.to(?:Lower|Upper)Case\(\))?\s*[!=]==?\s*(['"`])[^'"`\\]\1|(['"`])[^'"`\\]\2\s*[!=]==?\s*\w+\.key\b/g) || [];
+      // every hard-coded key comparison in handlers must go through the registry: no stray single-key shortcut checks.
+      // The whole page is scanned, scDispatch included. Only when collecting key aliases is the dispatcher's own body left
+      // out: its `var k = ev.key` and the registry lookups on k are the one sanctioned place keys are read.
+      const scan = html;
+      let aliasScan = html;
+      const di = html.indexOf('function scDispatch(');
+      if (di >= 0) { const body = (() => { let d = 0, q = null, i = html.indexOf('{', di); for (let j = i; j < html.length; j++) { const c = html[j]; if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if (c === '{') d++; else if (c === '}' && --d === 0) return html.slice(di, j + 1); } return ''; })(); aliasScan = html.replace(body, ''); }
+      const ONE = `(['"\`])[^'"\`\\\\]\\1`;
+      // names that hold a key value: `var k = ev.key` (followed by ; , || or ) so `ev.key==='x'?…` is not an alias)
+      const aliases = [...aliasScan.matchAll(/(?:\b(?:var|let|const)\s+|,\s*)(\w+)\s*=\s*\w+\.key\b(?!\s*[!=]=)/g)].map(m => m[1]);
+      const keyExpr = '(?:\\b(?:\\w+\\.)+key\\b' + (aliases.length ? '|\\b(?:' + aliases.join('|') + ')\\b' : '') + ')(?:\\.to(?:Lower|Upper)Case\\(\\))?';
+      const strayPats = [
+        new RegExp(keyExpr + '\\s*[!=]==?\\s*' + ONE, 'g'),                                   // ev.key / alias === 'q' (any quote, case folding)
+        new RegExp(ONE + '\\s*[!=]==?\\s*' + keyExpr, 'g'),                                // 'q' === ev.key
+        /\b\w+\.(?:keyCode|which)\s*[!=]==?\s*(?!229\b)\d+/g,                                // keyCode / which, except the IME 229 guard
+        /\b\d+\s*[!=]==?\s*\w+\.(?:keyCode|which)\b/g,
+        /\b\w+\.code\s*[!=]==?\s*(['"`])(?:Key[A-Z]|Digit\d|Slash|Period|Comma|Semicolon|Quote|Backquote|Backslash|Minus|Equal|Bracket(?:Left|Right))\1/g,
+        new RegExp('switch\\s*\\(\\s*(?:' + keyExpr + '|\\b\\w+\\.(?:code|keyCode|which))\\s*\\)', 'g'),  // switch on a key value
+        new RegExp('\\.(?:indexOf|includes)\\(\\s*' + keyExpr + '\\s*\\)', 'g'),                 // 'qwe'.indexOf(ev.key)
+      ];
+      const stray = strayPats.flatMap(re => scan.match(re) || []);
       if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry: ' + stray.join(', '));
     }
     if (errs.length) { failed++; console.log('SHORTCUTS FAIL\n  ' + errs.join('\n  ')); }

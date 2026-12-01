@@ -551,6 +551,160 @@ async function honestStatesFlow(browser, w, h) {
   await r.ctx.close();
 }
 
+async function imeFlow(browser, w, h) {
+  console.log(`\n== IME composition guard (#18 INT-7) @ ${w}x${h}`);
+  const r = await open(browser, w, h, 'snapshot.queue.json');
+  const p = r.page;
+  const send = (key, composing, target) => p.evaluate(([k, c, sel]) => (sel ? document.querySelector(sel) : document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing: c, keyCode: c ? 229 : 0, bubbles: true, cancelable: true })), [key, composing, target || null]);
+  if (w >= 1024) {
+    const focus = () => p.locator('#wall-focus').textContent();
+    const pal = () => p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'));
+    const f0 = await focus();
+    const act = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ''; });
+    const a0 = await act();
+    await send('P', true); ok((await focus()) === f0 && (await act()) === a0, 'composing P: no jump to pending (focus text and keyboard focus unchanged)', [await focus(), await act()]);
+    await send('/', true); ok(!(await pal()), 'composing /: palette stays closed');
+    await send('k', true); ok(!(await pal()), 'composing k: no shortcut');
+    await send('/', false); ok(await pal(), 'control: plain / opens the palette');
+    await send('Escape', true); ok(await pal(), 'composing Escape: palette stays open (composition owns Escape)');
+    await send('Escape', false); ok(!(await pal()), 'control: plain Escape closes the palette');
+  }
+  const H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
+  if (w < 1024) await H.locator('[data-inbox-more]').click();
+  await H.locator('.inbox-row').first().click();
+  await S.locator('#inboxReason').fill('typing a reason');
+  await send('Escape', true, '#inboxReason');
+  ok(await S.isVisible() && (await S.locator('#inboxReason').inputValue()) === 'typing a reason', 'composing Escape in the reason field: sheet stays open, draft kept');
+  await send('Escape', false, '#inboxReason');
+  ok(!(await S.isVisible()), 'control: plain Escape closes the sheet');
+  ok(r.errs.length === 0, 'zero page errors (IME)', r.errs);
+  await r.ctx.close();
+}
+
+async function epochFlow(browser, w, h) {
+  console.log(`\n== event ids with epochs (ADR-0003) @ ${w}x${h}`);
+  const plan = [
+    { status: 200, body: 'id: e0:8\ndata: {}\n\nid: e0:8\ndata: {"dup":true}\n\nid: e0:10\ndata: {}\n\n' },
+    { status: 200, body: 'id: e1:1\ndata: {}\n\nid: e1:2\ndata: {}\n\nevent: reset\ndata: {}\n\n' },
+    // gap then a normal event: the pending urgent refetch must not be downgraded to the debounced one
+    { status: 200, body: 'id: e1:4\ndata: {}\n\nid: e1:5\ndata: {}\n\n' },
+    // explicit reset carrying a stale same-epoch id: still a reset (unconditional), position adopted
+    { status: 200, body: 'event: reset\nid: e1:3\ndata: {}\n\n' },
+    // epoch change seen only on a heartbeat, then only on an id-only frame: both force the refetch
+    { status: 200, body: 'event: heartbeat\nid: e2:1\ndata: {}\n\n' },
+    { status: 200, body: 'id: e3:1\n\n' },
+    // a plain heartbeat (comment line and an id-less heartbeat event): not an event, and must not schedule any refetch
+    { status: 200, body: ': keep-alive\n\nevent: heartbeat\ndata: {}\n\n' },
+    { status: 401 },
+  ];
+  const log = { exchange: [], stream: [] };
+  let snapFetches = 0;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => {
+    // Record the delay of every snapshot-refetch timer the realtime block schedules, and whether it fired.
+    await page.addInitScript(() => {
+      window.__rf = []; const st = window.setTimeout, ct = window.clearTimeout;
+      window.setTimeout = function (fn, ms) { const isRf = typeof fn === 'function' && /rtRefetchUrgent=false/.test(String(fn)); let rec; const id = st.call(window, function () { if (rec) rec.fired = true; return fn.apply(this, arguments); }, ms); if (isRf) { rec = { id, ms: ms || 0, fired: false }; window.__rf.push(rec); } return id; };
+      window.clearTimeout = function (id) { return ct.call(window, id); };
+    });
+    await outlet(page, plan, log);
+    await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+      snapFetches++;
+      const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+      body.stream_position = 'e0:7';
+      await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) });
+    });
+  } });
+  const p = r.page;
+  await p.locator('nav button[data-v="v-me"]').click();
+  await p.locator('#rtStreamUrl').fill(OUT + '/stream'); await p.locator('#rtExchangeUrl').fill(OUT + '/token'); await p.locator('#rtSaveUrls').click();
+  const snap0 = snapFetches;
+  await p.locator('#rtCode').fill('GOOD1'); await p.locator('#rtConnectCode').click();
+  await p.waitForFunction(() => document.getElementById('rtState').textContent.includes('401'), null, { timeout: 60000 });
+  await p.waitForTimeout(600);
+  const ids = log.stream.map(x => x.lastEventId);
+  const want = ['e0:7', 'e0:10', 'e1:2', 'e1:5', 'e1:3', 'e2:1', 'e3:1', 'e3:1'];
+  ok(JSON.stringify(ids) === JSON.stringify(want), 'Last-Event-ID: seeded from stream_position (e0:7), then e0:10, e1:2, e1:5, the reset-adopted e1:3, then e2:1 and e3:1 from a heartbeat and an id-only frame', ids);
+  const detail = await p.locator('#rtDetail').textContent();
+  ok(detail.includes('已收 8 条 · 断档 2 次 · 纪元切换 5 次'), 'duplicate dropped; 2 gaps; 5 resets: epoch change, reset event, reset with a stale id, epoch change on a heartbeat and on an id-only frame', detail);
+  ok(snapFetches - snap0 === 6, 'one snapshot refetch per burst (6 bursts with a gap or a reset); the plain-heartbeat burst refetches nothing', snapFetches - snap0);
+  const rf = await p.evaluate(() => window.__rf.filter(x => x.fired).map(x => x.ms));
+  ok(rf.length === 6 && rf.every(ms => ms === 0), 'every refetch that fired was immediate: a pending urgent refetch is never downgraded to the debounced one', rf);
+  // Every refetch timer scheduled, in order (superseded ones included). Burst 1's normal event schedules the only debounced
+  // one (400 ms), which its gap then replaces; the plain-heartbeat burst must add nothing.
+  const sched = await p.evaluate(() => window.__rf.map(x => x.ms));
+  ok(JSON.stringify(sched) === JSON.stringify([400, 0, 0, 0, 0, 0, 0, 0]), 'refetch timers scheduled match the bursts exactly; a plain heartbeat schedules none', sched);
+  ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (epoch flow)');
+  ok(r.errs.filter(e => !/Failed to load resource/.test(e)).length === 0, 'no page errors (epoch flow)', r.errs);
+  await r.ctx.close();
+}
+
+async function boundsFlow(browser, w, h) {
+  console.log(`\n== resource bounds (#18 ARCH-4) @ ${w}x${h}`);
+  const status = p => p.locator('#snapshotStatus').textContent();
+  const top = p => p.locator('#topSignalText').textContent();
+  // 1. a fetch that never answers gives up after 10 s
+  let r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', () => {}); } });
+  ok((await top(r.page)).startsWith('正在加载'), 'hung fetch: loading at first');
+  await r.page.waitForFunction(() => !document.getElementById('topSignalText').textContent.startsWith('正在加载'), null, { timeout: 13000 }).catch(() => {});
+  ok((await status(r.page)).includes('超时（10 秒未返回）') && (await top(r.page)).startsWith('未连接'), 'hung fetch: gives up after 10 s and says so', await status(r.page));
+  ok(r.errs.length === 0, 'zero page errors (timeout)', r.errs); await r.ctx.close();
+  // 2. an oversized snapshot is refused; the last good one stays
+  let big = false;
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+    if (big) { body.generation_seq = 99; body.padding = 'x'.repeat(600 * 1024); }
+    await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) }); }); } });
+  ok((await top(r.page)).includes('#46'), 'normal snapshot loads (generation 46)');
+  big = true; await r.page.reload(); await r.page.waitForTimeout(1200);
+  ok((await status(r.page)).includes('快照过大') && (await status(r.page)).includes('上限 512 KB'), 'oversized body refused with the size and the limit', await status(r.page));
+  ok((await top(r.page)).includes('#46') && !(await top(r.page)).includes('#99'), 'the last good snapshot (46) stays; the oversized one (99) is never shown', await top(r.page));
+  const cachedSeq = await r.page.evaluate(() => { try { const c = JSON.parse(localStorage.getItem('fit.snapshot.cache.v1')); return c && c.snapshot ? (c.snapshot.generationSeq ?? c.snapshot.generation_seq) : null; } catch (e) { return 'unreadable'; } });
+  ok(cachedSeq === 46, 'cache still holds the good snapshot (generation 46), not the refused one (99)', cachedSeq);
+  ok(r.errs.length === 0, 'zero page errors (oversized)', r.errs); await r.ctx.close();
+  // 2b. same, but without a usable Content-Length (as a chunked upstream would send): the bytes-read check must refuse it
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
+    body.generation_seq = 98; body.padding = 'x'.repeat(600 * 1024);
+    await q.fulfill({ contentType: 'application/json', headers: { 'content-length': '' }, body: JSON.stringify(freshen(body)) }); }); } });
+  ok((await status(r.page)).includes('已读超过') && (await status(r.page)).includes('上限 512 KB') && !(await top(r.page)).includes('#98'), 'oversized body without Content-Length refused by the bytes-read check, worded as bytes read (total unknown)', [await status(r.page), await top(r.page)]);
+  ok(r.errs.length === 0, 'zero page errors (oversized, no length)', r.errs); await r.ctx.close();
+  // 2c. an upstream that announces an oversized Content-Length and then stalls: the precheck refuses it at once (not after
+  // the 10 s timeout) and the body is cancelled, so the connection is not held open. page.route() always delivers a whole
+  // body, so this case stubs fetch for the snapshot URL with a Response whose body stream never ends.
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => {
+    const orig = window.fetch; window.__stallCancelled = false;
+    window.fetch = function (u, o) {
+      if (!String(u).includes('snapshot.queue.json')) return orig.apply(this, arguments);
+      const body = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1024)); }, cancel() { window.__stallCancelled = true; } });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json', 'content-length': String(700 * 1024) } }));
+    };
+  }); } });
+  const t0 = Date.now();
+  await r.page.waitForFunction(() => (document.getElementById('snapshotStatus').textContent || '').includes('快照过大'), null, { timeout: 2000 }).catch(() => {});
+  ok((await status(r.page)).includes('快照过大（700 KB，上限 512 KB）') && !(await status(r.page)).includes('已读超过') && Date.now() - t0 < 2000, 'announced oversized Content-Length with a stalled body: refused at once by the precheck, not by the timeout', [await status(r.page), Date.now() - t0]);
+  ok(await r.page.evaluate(() => window.__stallCancelled), 'the refused body is cancelled (connection not held open)');
+  ok(r.errs.length === 0, 'zero page errors (oversized, stalled)', r.errs); await r.ctx.close();
+  // 2d. no Content-Length, body keeps coming past the cap and never ends: the streaming read stops at the cap at once
+  // (reading the whole body first would hold it in memory and only fail at the 10 s timeout).
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => {
+    const orig = window.fetch; window.__flowCancelled = false;
+    window.fetch = function (u, o) {
+      if (!String(u).includes('snapshot.queue.json')) return orig.apply(this, arguments);
+      let sent = 0;
+      const body = new ReadableStream({ pull(c) { if (sent < 600 * 1024) { c.enqueue(new Uint8Array(64 * 1024).fill(32)); sent += 64 * 1024; } else return new Promise(() => {}); }, cancel() { window.__flowCancelled = true; } });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+    };
+  }); } });
+  const t1 = Date.now();
+  await r.page.waitForFunction(() => (document.getElementById('snapshotStatus').textContent || '').includes('快照过大'), null, { timeout: 2000 }).catch(() => {});
+  ok((await status(r.page)).includes('已读超过') && Date.now() - t1 < 2000 && await r.page.evaluate(() => window.__flowCancelled), 'endless chunked body without Content-Length: the streaming read stops at the cap at once and cancels the body', [await status(r.page), Date.now() - t1]);
+  ok(r.errs.length === 0, 'zero page errors (endless chunked)', r.errs); await r.ctx.close();
+  // 3. a cache write that fails (quota) is reported, the live snapshot still renders
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.addInitScript(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit.snapshot.cache.v1') throw new DOMException('quota', 'QuotaExceededError'); return orig.call(this, k, v); }; }); } });
+  ok((await top(r.page)).startsWith('已连接') && (await status(r.page)).includes('快照缓存写入失败'), 'quota: snapshot shown, cache failure reported', await status(r.page));
+  ok(r.errs.length === 0, 'zero page errors (quota)', r.errs); await r.ctx.close();
+}
+
 async function shortcutFlow(browser, w, h) {
   console.log(`\n== shortcut registry, ? sheet, G-sequences (#18 INT-1) @ ${w}x${h}`);
   const r = await open(browser, w, h, 'snapshot.queue.json');
@@ -572,6 +726,10 @@ async function shortcutFlow(browser, w, h) {
     ok(cells.length === reg.length && bad.length === 0, `sheet rows match the registry row by row (${reg.length} rows, no raw label keys)`, bad.slice(0, 3));
     await p.keyboard.press('g'); await p.keyboard.press('t');
     ok(!(await visible('v-team')) && await p.locator('#scHelp').isVisible(), 'shortcuts do not fire behind the open sheet (G T ignored, sheet stays)');
+    // Ctrl/⌘+K behind the sheet: swallowed (no palette) and its browser default is prevented too
+    await p.evaluate(() => { window.__kdp = null; window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') window.__kdp = e.defaultPrevented; }); });
+    await p.keyboard.press('Control+k');
+    ok(await p.locator('#scHelp').isVisible() && !(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'))) && (await p.evaluate(() => window.__kdp)) === true, 'Ctrl+K behind the open sheet: no palette, sheet stays, browser default prevented', await p.evaluate(() => window.__kdp));
   }
   await p.screenshot({ path: path.join(SHOTS, `shortcuts-${w}.png`) });
   await p.keyboard.press('Escape');
@@ -739,10 +897,13 @@ async function stateFixtures(browser, w, h) {
     if (run('freshnessFlow')) await freshnessFlow(browser, w, h);
     if (run('cspFlow')) await cspFlow(browser, w, h);
     if (run('realtimeFlow')) await realtimeFlow(browser, w, h);
-    if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
+    if (run('imeFlow')) await imeFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
+    if (run('epochFlow')) await epochFlow(browser, w, h);
+    if (run('boundsFlow')) await boundsFlow(browser, w, h);
+    if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
   await browser.close();
   srv.close();
