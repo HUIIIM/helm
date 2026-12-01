@@ -168,3 +168,14 @@
   - Against the previous code the flow fails 9 checks per width (18 in total).
   - Mutants, one change at a time, are each caught: timeout disabled; streaming cap check removed; cache failure swallowed; `Content-Length` precheck removed; precheck refusing without closing the connection; whole-body read instead of streaming.
 - Service worker: helm-shell-v20 (v19 shipped with #29; header comment in sw.js now matches).
+
+## Shortcut registry, ? sheet, G-sequences (#18 INT-1) (2026-11-29)
+
+- One `SHORTCUTS` table (strict JSON between `/*shortcuts-begin*/` and `/*shortcuts-end*/` in `index.html`) drives the key dispatcher, the `?` shortcut sheet and the Wall hint line; the palette also lists the sheet. Bindings: Ctrl/⌘+K and `/` palette, `?` shortcut sheet, `P` pending, `Esc` clear focus, and `G` then `B` / `S` / `T` / `C` / `M` for Briefing / Schedule / Team / Chat / Me (second key within 1.5 s).
+- Shortcuts never fire inside text fields (except Ctrl/⌘+K and Esc), during IME composition, or behind the open `?` sheet (there only `?` and Esc act, and both close it; every other shortcut key, Ctrl/⌘+K included, is swallowed with its browser default prevented).
+- `node tests/node-check.js` gains a registry gate: no duplicate binding, every action implemented in `SC_ACTIONS`, every label present and non-empty in zh-CN and en (an empty registry label is rejected too), and no stray hard-coded single-key checks outside the registry.
+  - Labels are checked against the effective tables `t()` reads: `STR` plus every table merged into `STR[lc]` at load (`INBOX_STR`, `RT_STR`, `SC_STR`). Each table is cut out by its own braces and evaluated, so a label found in one locale never counts for the other.
+  - The stray-key check scans the whole page, the dispatcher `scDispatch` included. It covers any event variable or dotted chain, either quote style, `.toLowerCase()`/`.toUpperCase()`, `==`/`===`/`!=`/`!==`, either operand order, names that hold a key value (`var k = ev.key`, found everywhere except the dispatcher's own variable), `keyCode`/`which` other than the IME 229 guard, `code` values such as `KeyQ`, `switch` on a key value, and `indexOf`/`includes` on a key value.
+  - Seventeen mutants each make it fail: a duplicate binding; an unimplemented action; stray `ev.key==='q'`, `ev.key==="q"`, `e.key.toLowerCase()=='q'`, `"q"===ev.key`, an aliased `kk==='q'`, `keyCode===81`, `code==='KeyQ'`, `switch(ev.key)` and `'qw'.indexOf(ev.key)`; a missing label in zh-CN or en, in `STR` or in `SC_STR`; an empty registry label; and an empty label value.
+- Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
+- Service worker: helm-shell-v21 (v20 shipped with #31).
