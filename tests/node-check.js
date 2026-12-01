@@ -72,7 +72,7 @@ else {
         if (!tab) { errs.push('string table ' + name + ' not found'); continue; }
         for (const lc of Object.keys(tab)) eff[lc] = Object.assign(eff[lc] || {}, tab[lc]);
       }
-      const acts = ((html.match(/var SC_ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
+      const acts = ((html.match(/var SC_ACTIONS=scFreeze\(\{([\s\S]*?)\n\}\);/) || [])[1] || '').match(/^\s*(\w+):function/gm) || [];
       const actNames = new Set(acts.map(x => x.trim().split(':')[0]));
       for (const r of reg) {
         if (seen.has(r.keys)) errs.push('duplicate binding: ' + r.keys); seen.add(r.keys);
@@ -91,9 +91,22 @@ else {
       if (st.fails.length) errs.push('key-read gate self-test failed:\n    ' + st.fails.join('\n    '));
       else console.log('KEY-READS self-test PASS ' + st.cases + ' cases');
       if (stray.length) errs.push('stray hard-coded shortcut checks outside the registry:\n    ' + stray.join('\n    '));
+      // The registry and its actions are frozen at load (#36): both declarations go through scFreeze, and the page's own
+      // scFreeze, run here on the real registry, leaves no way to add an entry, rewrite a key or replace an action.
+      if (!/var SHORTCUTS=scFreeze\(\/\*shortcuts-begin\*\//.test(html)) errs.push('registry is not declared as var SHORTCUTS=scFreeze(/*shortcuts-begin*/...)');
+      const fzSrc = (html.match(/^function scFreeze\(o\)\{.*\}$/m) || [])[0];
+      if (!fzSrc) errs.push('scFreeze not found');
+      else {
+        const fz = new Function('"use strict";' + fzSrc + ';return scFreeze;')();
+        const r2 = fz(JSON.parse(m[1])), a2 = fz({ help: function () {} }), k0 = r2[0] && r2[0].keys, n0 = r2.length;
+        const tryW = f => { try { f(); } catch (e) { /* a frozen object refuses the write */ } };
+        tryW(() => r2.push({ keys: 'q' })); tryW(() => { r2[0].keys = 'q'; }); tryW(() => { a2.help = null; }); tryW(() => { delete a2.help; });
+        const deep = o => Object.isFrozen(o) && Object.keys(o).every(x => typeof o[x] !== 'object' || o[x] === null || deep(o[x]));
+        if (!(deep(r2) && deep(a2) && r2.length === n0 && r2[0].keys === k0 && typeof a2.help === 'function')) errs.push('scFreeze does not deep-freeze the registry and the actions table');
+      }
     }
     if (errs.length) { failed++; console.log('SHORTCUTS FAIL\n  ' + errs.join('\n  ')); }
-    else console.log('SHORTCUTS PASS ' + reg.length + ' bindings, unique, all actions implemented, all labels in zh-CN and en');
+    else console.log('SHORTCUTS PASS ' + reg.length + ' bindings, unique, all actions implemented, all labels in zh-CN and en, registry and actions frozen');
   }
 }
 process.exit(failed ? 1 : 0);
