@@ -1,21 +1,33 @@
-// Key-read gate for the shortcut registry (#18 INT-1, #35). Dependency-free: the repo has no package manifest, so instead of
-// a parser this tokenizes the inline script (strings, template literals, comments and regex literals are recognised, so
-// their contents are never mistaken for code) and checks every read of a keyboard-event key property.
+// Key-read gate for the shortcut registry (#18 INT-1, #35, #36). Dependency-free (the repo has no package manifest): it
+// tokenizes the code instead of parsing it. Strings, template text, comments and regex literals are recognised, so their
+// contents are never read as code.
 //
-// A "key read" is `<ev>.key`, `.code`, `.keyCode` or `.which`, written with a dot or as `<ev>['key']`, where <ev> holds a
-// keyboard event. Event names are found by data flow, not by convention: the first parameter of every keydown/keyup/keypress
-// listener and the global `event`, then any name assigned from one of those (`var e = ev`, `x = ev`), then the matching
-// parameter of any page function called with one as an argument (`scDispatch(ev, ...)`), repeated until nothing changes.
-// Reads of other objects (seat data with a `key` field) are not key reads.
-//   - Inside the registry dispatcher (function scDispatch) reads are allowed, but neither a read nor a name that holds one
-//     (an alias such as `var k = ev.key`) may be compared with a one-character literal, compared with a key number, run
-//     through a regex, or turned into a char code: the dispatcher must map keys to registry names, never test them itself.
-//   - Inside listeners for non-keyboard events (e.g. `storage`, whose StorageEvent also has a `key`) reads are not checked.
-//   - Everywhere else a read is allowed only when it is directly compared (==, ===, !=, !==, either operand order,
-//     optionally after .toLowerCase()/.toUpperCase()) with a named key of two or more characters ('Escape', 'ArrowDown',
-//     'Enter', 'Tab'), or, for keyCode/which, with the IME composition code 229. A `.code` literal must not name a
-//     printable key (KeyQ, Digit1, Slash...). Any other use (alias, switch, indexOf, map lookup, regex, charCodeAt, passing
-//     it on) is a stray shortcut check. Destructuring a key property out of an object is reported wherever it appears.
+// Two layers, run by checkPage() over every inline <script> block (joined), with the union of their reports returned:
+//   1. analyze(): token-level data flow.
+//      - Function literals: declarations, function expressions and arrows (block or expression bodies) are modelled with
+//        their parameters, body range and the name they are bound to.
+//      - Keyboard sources: the handler of addEventListener('keydown'|'keyup'|'keypress', h) (an event type that is not a
+//        literal counts as keyboard); x.onkey*/x['onkey*'] = h; { onkey*: h } (e.g. Object.assign); the global
+//        event/window.event. h may be a function literal or a function name. A handler the gate cannot resolve (a member
+//        reference, a listener object with handleEvent, a computed handler) is itself reported, and so is
+//        setAttribute('onkey*', '...'), whose code is a string.
+//      - Flow: events resolve lexically (a closure sees the outer event, a parameter of the same name shadows it), through
+//        var/let/const aliases and calls to page functions (direct, .call, .apply). Any other use of an event (stored,
+//        wrapped, returned, passed to an unknown function, a default parameter value) is an escape. So are `arguments` in a
+//        function that receives an event, and a computed property read such as ev[P] or ev['ke'+'y'].
+//      - Reads of key/code/keyCode/which: outside scDispatch, only a direct comparison with a named key of two or more
+//        characters (a `code` must not name a printable key), or keyCode/which against the IME 229 guard. Inside
+//        scDispatch, every name derived from a key read is tainted; none may be compared with a one-character literal or a
+//        key number, or go through a regex, charCodeAt/match/search, switch, indexOf/includes on a literal, or a literal
+//        lookup.
+//      - Destructuring a key property out of an event, or in the parameter of a function that receives one, is reported.
+//   2. patternLayer(): the #32 text patterns, unchanged, so the token layer can only add coverage.
+//
+// selfTest() runs every case in CASES (analyze) and PAGE_CASES (checkPage). Each case names the report kind it expects, so
+// disabling any single rule above, either layer, or the block scan fails at least one case.
+//
+// Known limit: the flow does not follow an event through object properties or returned closures. Those uses are reported
+// as escapes, so they fail closed, not open.
 'use strict';
 const PROPS = new Set(['key', 'code', 'keyCode', 'which']);
 const CMP = new Set(['==', '===', '!=', '!==']);
@@ -133,7 +145,7 @@ function analyze(src) {
       let body;
       if (isP(k + 1, '{')) body = [k + 1, closer(toks, k + 1)];
       else { let d = 0, e = k + 1; for (; e < toks.length; e++) { const t = toks[e]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && t.t === 'p' && [',', ';'].includes(t.v)) break; } body = [k, e]; }
-      fns.push({ params: ps, body, name: bindingName(s), start: s });
+      fns.push({ params: ps, body, name: bindingName(s), start: s, arrow: true });
     }
   }
   const byName = new Map();
@@ -142,14 +154,16 @@ function analyze(src) {
   const inside = (f, k) => k > f.body[0] && k < f.body[1];
   const containing = k => fns.filter(f => inside(f, k)).sort((x, y) => (x.body[1] - x.body[0]) - (y.body[1] - y.body[0]));
   for (const f of fns) { f.ev = new Set(); f.decl = new Set(f.params.filter(Boolean)); f.evPattern = false; }
-  const inParams = new Set(); for (const f of fns) for (let j = f.start; j <= f.body[0]; j++) inParams.add(j);
+  // parameter declarations are not uses; default-value expressions inside the parameter list are
+  const inParams = new Set();
+  for (const f of fns) { let d = 0, dflt = false; for (let j = f.start; j <= f.body[0]; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d--; if (d === 1 && isP(j, '=')) dflt = true; else if (d <= 1 && (isP(j, ',') || isP(j, ')'))) dflt = false; if (!dflt) inParams.add(j); } }
   const globalEv = new Set();
 
   // the function literal (or named functions) a handler expression starting at token h denotes
   const handlerFns = h => {
     const direct = fns.filter(f => f.start === h);
     if (direct.length) return direct;
-    if (isId(h) && (isP(h + 1, ')') || isP(h + 1, ',') || isP(h + 1, ';'))) return byName.get(toks[h].v) || [];
+    if (isId(h) && (isP(h + 1, ')') || isP(h + 1, ',') || isP(h + 1, ';') || isP(h + 1, '}'))) return byName.get(toks[h].v) || [];
     return [];
   };
   const markParam = (f, idx) => { if (idx >= f.params.length) return false; const n = f.params[idx]; if (n === null) { if (!f.evPattern) { f.evPattern = true; return true; } return false; } if (!f.ev.has(n)) { f.ev.add(n); return true; } return false; };
@@ -162,9 +176,16 @@ function analyze(src) {
       if (comma < 0) continue;
       const typeIsLiteral = comma === k + 3 && toks[k + 2].t === 'str';
       if (typeIsLiteral && !/^key/.test(toks[k + 2].v)) continue; // a non-keyboard event such as 'storage' or 'input'
-      roots.push(...handlerFns(comma + 1));                          // 'keydown' etc., or a type the gate cannot read
-    } else if (toks[k].t === 'id' && /^onkey(?:down|up|press)$/.test(toks[k].v) && isP(k + 1, '=') ) {
-      roots.push(...handlerFns(k + 2));
+      const hs = handlerFns(comma + 1);                              // 'keydown' etc., or a type the gate cannot read
+      if (hs.length) roots.push(...hs); else errs.push('keyboard listener the gate cannot follow (member reference, listener object, computed handler): ' + at(comma + 1));
+    } else if ((toks[k].t === 'id' || toks[k].t === 'str') && /^onkey(?:down|up|press)$/.test(toks[k].v) && (isP(k + 1, '=') || isP(k + 1, ':') || (isP(k + 1, ']') && isP(k + 2, '=')))) {
+      // x.onkeydown = h, x['onkeydown'] = h, { onkeydown: h } (e.g. Object.assign)
+      const h = isP(k + 1, ']') ? k + 3 : k + 2;
+      if (isP(k + 1, ':') && !(isP(k - 1, '{') || isP(k - 1, ','))) continue;
+      const hs = handlerFns(h);
+      if (hs.length) roots.push(...hs); else errs.push('keyboard listener the gate cannot follow (member reference, listener object, computed handler): ' + at(h));
+    } else if (toks[k].v === 'setAttribute' && isP(k + 1, '(') && toks[k + 2] && toks[k + 2].t === 'str' && /^onkey/i.test(toks[k + 2].v)) {
+      errs.push('inline keyboard handler attribute (code in a string the gate cannot read): ' + at(k));
     }
   }
   for (const f of roots) markParam(f, 0);
@@ -214,6 +235,10 @@ function analyze(src) {
       escapes.add(k);
     }
   }
+  for (const f of fns) {
+    if (!f.ev.size && !f.evPattern) continue;
+    for (let k = f.body[0] + 1; k < f.body[1]; k++) if (toks[k].v === 'arguments' && isId(k) && !isP(k - 1, '.') && containing(k).filter(g => !g.arrow)[0] === f) errs.push('keyboard event read through arguments: ' + at(k));
+  }
   for (const k of escapes) if (isEvTok(k)) errs.push('keyboard event escapes the gate (stored, wrapped or passed where it cannot be followed): ' + at(k));
 
   // ---- the registry dispatcher ----
@@ -231,6 +256,8 @@ function analyze(src) {
     } else if (isP(k, '[') && toks[k + 1].t === 'str' && PROPS.has(toks[k + 1].v) && isP(k + 2, ']') && isEvTok(k - 1)) {
       let s = k - 1; while (s >= 2 && isP(s - 1, '.') && isId(s - 2)) s -= 2;
       reads.push({ s, prop: toks[k + 1].v, e: k + 2 });
+    } else if (isP(k, '[') && isEvTok(k - 1) && !(toks[k + 1].t === 'str' && isP(k + 2, ']'))) {
+      errs.push('computed property read on a keyboard event: ' + at(k - 1));
     }
   }
   const after = e => (isP(e + 1, '.') && toks[e + 2] && /^to(?:Lower|Upper)Case$/.test(toks[e + 2].v) && isP(e + 3, '(') && isP(e + 4, ')')) ? e + 5 : e + 1;
@@ -332,13 +359,14 @@ function checkPage(blocks) {
 
 // Self-test: each known evasion must produce the named kind of report, and each legitimate form must produce none.
 // Run by tests/node-check.js. Kinds: D = dispatcher tests a key itself, S = stray key read, E = event escapes,
-// X = key property destructured, '' = no report. Each case pins one rule: disabling that rule changes the kind or
+// X = key property destructured, U = listener the gate cannot follow, I = inline handler attribute, A = arguments,
+// C = computed property read, P = pattern layer (page cases only), '' = no report. Each case pins one rule: disabling that rule changes the kind or
 // removes the report, so the case fails.
 const DISP = "function scDispatch(ev,inField){var k=ev.key||'';var mod=ev.ctrlKey;var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));return name}";
 const LISTEN = body => "document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;scDispatch(ev,false);" + body + "});";
 const H = (body, disp) => (disp || DISP) + LISTEN(body);
 const D = edit => DISP.replace('var mod', edit + 'var mod');
-const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/ };
+const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/, U: /^keyboard listener the gate cannot follow/, I: /^inline keyboard handler attribute/, A: /^keyboard event read through arguments/, C: /^computed property read on a keyboard event/, P: /^pattern layer:/ };
 const CASES = [
   // [name, source, expected kinds (every listed kind must appear, and no other kind)]
   ['named keys, 229 guard and dispatcher normalisation pass', H("if(ev.key==='Escape'){}if('Enter'===ev.key){}var n=ev.key==='ArrowDown'?1:0;"), ''],
@@ -380,6 +408,27 @@ const CASES = [
   ['#36 event wrapped in an object', "function qq(o){return o}" + H("qq({e:ev});"), 'E'],
   ['#36 event passed to an unknown method', H("console.log(ev);"), 'E'],
   ['#36 nested non-key listener reading the outer event', H("document.body.addEventListener('input',function(){if(ev.key==='q'){}});"), 'S'],
+  ['dispatcher switch on a derived name', H('', DISP.replace('return name}', "switch(name){case 'q':break}return name}")), 'D'],
+  ['dispatcher regex test on a derived name', H('', DISP.replace('return name}', "if(/^q$/.test(name)){}return name}")), 'D'],
+  ['dispatcher regex exec on a derived name', H('', DISP.replace('return name}', "if(/^q$/.exec(name)){}return name}")), 'D'],
+  ['dispatcher literal lookup on a derived name', H('', DISP.replace('return name}', "({q:1})[name];return name}")), 'D'],
+  ['member-reference listener', H('') + "var HQ={h:function(e){if(/^q$/.test(e.key)){}}};document.addEventListener('keydown',HQ.h);", 'U'],
+  ['listeners registered from an array', H('') + "[['keydown',function(e){if(e['key']==='q'){}}]].forEach(function(x){document.addEventListener(x[0],x[1])});", 'U'],
+  ['handleEvent listener object', H('') + "document.addEventListener('keydown',{handleEvent:function(e){if(e.key==='q'){}}});", 'U'],
+  ["window['onkeydown'] handler", H('') + "window['onkeydown']=function(e){({q:1})[e.key]};", 'S'],
+  ['Object.assign onkeydown handler', H('') + "Object.assign(document,{onkeydown:function(e){if(/^q$/.test(e.key)){}}});", 'S'],
+  ['setAttribute onkeydown string handler', H('') + "document.body.setAttribute('onkeydown','if(event.key===\\'q\\'){}');", 'I'],
+  ['arguments[0] inside a listener', H("var a=arguments[0];if(/^q$/.test(a.key)){}"), 'A'],
+  ['default parameter holding the event', "function dq(x=ev){return x}" + H("var dq2=function(x=ev){return x.key==='q'};dq2();"), 'E'],
+  ['computed property name from a variable', H("var P='key';if(ev[P]==='q'){}"), 'C'],
+  ['computed property name built from parts', H("if(ev['ke'+'y']==='q'){}"), 'C'],
+];
+// Page cases run checkPage, i.e. both layers over every inline block: they pin the block scan and the union of the layers.
+const PAGE_CASES = [
+  ['clean page in two blocks', [H(''), "document.body.addEventListener('click',function(e){e.preventDefault();});"], ''],
+  ['stray read in a second inline block (block scan)', [H(''), "document.addEventListener('keydown',function(ev){if(ev.key==='q'){}});"], 'SP'],
+  ['route only the pattern layer sees (pattern layer kept)', [H(''), "document.body.addEventListener('click',function(e){if(e.key==='q'){}});"], 'P'],
+  ['route only the token layer sees (token layer kept)', [H('', D("if(k==='q'){}"))], 'D'],
 ];
 function selfTest() {
   const fails = [];
@@ -390,7 +439,13 @@ function selfTest() {
     const other = errs.filter(e => !Object.values(KIND).some(re => re.test(e)));
     if (got !== expect || other.length) fails.push(name + ': expected ' + (expect || 'no report') + ', got ' + (got || 'none') + (other.length ? ' + ' + other.join('; ') : ''));
   }
-  return { cases: CASES.length, fails };
+  for (const [name, blocks, expect] of PAGE_CASES) {
+    const errs = checkPage(blocks);
+    const got = Object.keys(KIND).filter(k => errs.some(e => KIND[k].test(e))).join('');
+    const other = errs.filter(e => !Object.values(KIND).some(re => re.test(e)));
+    if (got !== expect || other.length) fails.push('page: ' + name + ': expected ' + (expect || 'no report') + ', got ' + (got || 'none') + (other.length ? ' + ' + other.join('; ') : ''));
+  }
+  return { cases: CASES.length + PAGE_CASES.length, fails };
 }
 
 module.exports = { tokenize, analyze, patternLayer, checkPage, selfTest };
