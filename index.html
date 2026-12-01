@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/GTwAJb8hqRW7aKHsBpdp/mcOLnWhCVyvYHblLgXhO4='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hiUbM0LHpAxzjsPLloTrqvxhzZGwv2iB7QATjgx2e04='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1490,7 +1490,7 @@ function scDispatch(ev,inField){
   var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));
   if(!name||ev.altKey)return false;
   /* behind the open sheet every shortcut is swallowed, browser default included (Ctrl/⌘+K would otherwise reach the browser) */
-  if(scHelpIsOpen()){if(name==='?')scCloseHelp();ev.preventDefault();return true}
+  if(scHelpIsOpen()){if(SHORTCUTS.some(function(s){return s.keys===name&&s.action==='help'}))scCloseHelp();ev.preventDefault();return true}
   if(scPrefix&&Date.now()-scPrefixAt<=SC_SEQ_MS&&!mod&&!inField){var seq=scPrefix+' '+name;scPrefix=null;var hit=SHORTCUTS.filter(function(s){return s.keys===seq&&s.action})[0];if(hit){ev.preventDefault();SC_ACTIONS[hit.action]();return true}return false}
   scPrefix=null;
   if(!mod&&!inField&&SHORTCUTS.some(function(s){return s.keys.indexOf(name+' ')===0})){scPrefix=name;scPrefixAt=Date.now();ev.preventDefault();return true}

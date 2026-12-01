@@ -95,83 +95,149 @@ function fnBody(toks, f) {
   return [pc + 1, closer(toks, pc + 1)];
 }
 
+// index of the token that opens the bracket closed at `close`
+function opener(toks, close) {
+  const pair = { ')': '(', ']': '[', '}': '{' }[toks[close].v];
+  let d = 0;
+  for (let k = close; k >= 0; k--) { if (toks[k].t !== 'p') continue; if (toks[k].v === toks[close].v) d++; else if (toks[k].v === pair && --d === 0) return k; }
+  return -1;
+}
+
 function analyze(src) {
   const toks = tokenize(src);
   const errs = [];
   const at = k => src.slice(toks[k].p, toks[k].p + 60).replace(/\s+/g, ' ');
-  // dispatcher body
-  let disp = null;
-  for (let k = 0; k < toks.length - 1; k++) if (toks[k].v === 'function' && toks[k + 1].v === 'scDispatch') { disp = fnBody(toks, k); break; }
-  if (!disp) errs.push('registry dispatcher function scDispatch not found');
-  const inDisp = k => disp && k > disp[0] && k < disp[1];
-  // bodies of listeners for non-keyboard events: addEventListener('<type>', function(...){...}) with a type not key*
-  const exempt = [];
-  for (let k = 0; k < toks.length - 4; k++) {
-    if (toks[k].v === 'addEventListener' && toks[k + 1].v === '(' && toks[k + 2].t === 'str' && !/^key/.test(toks[k + 2].v) && toks[k + 3].v === ',' && toks[k + 4].v === 'function') {
-      const b = fnBody(toks, k + 4); if (b) exempt.push(b);
+  const isP = (k, v) => toks[k] && toks[k].t === 'p' && toks[k].v === v;
+  const isId = k => toks[k] && toks[k].t === 'id';
+
+  // ---- every function literal: declarations, function expressions and arrow functions ----
+  // { params: [name|null], body: [a, b] (exclusive), name: binding name or null }
+  const fns = [];
+  const paramList = (open, close) => { const out = []; let cur = null, d = 0; for (let j = open + 1; j < close; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d--; if (d === 0 && isP(j, ',')) { out.push(cur); cur = null; } else if (d === 0 && cur === null && t.t === 'id') cur = t.v; } out.push(cur); return out; };
+  const bindingName = s => { // name a literal starting at token s is bound to: `NAME =`, `var NAME =`, `.NAME =`, `NAME:`
+    if (isP(s - 1, '=') && isId(s - 2)) return toks[s - 2].v;
+    if (isP(s - 1, ':') && (isId(s - 2) || (toks[s - 2] && toks[s - 2].t === 'str'))) return toks[s - 2].v;
+    return null;
+  };
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].t === 'id' && toks[k].v === 'function') {
+      let o = k + 1; const declName = isId(o) ? toks[o].v : null; if (declName) o++;
+      if (!isP(o, '(')) continue;
+      const c = closer(toks, o); if (c < 0 || !isP(c + 1, '{')) continue;
+      fns.push({ params: paramList(o, c), body: [c + 1, closer(toks, c + 1)], name: declName || bindingName(k), start: k });
+    } else if (isP(k, '=>')) {
+      let ps, s;
+      if (isId(k - 1)) { ps = [toks[k - 1].v]; s = k - 1; }
+      else if (isP(k - 1, ')')) { const o = opener(toks, k - 1); if (o < 0) continue; ps = paramList(o, k - 1); s = o; }
+      else continue;
+      let body;
+      if (isP(k + 1, '{')) body = [k + 1, closer(toks, k + 1)];
+      else { let d = 0, e = k + 1; for (; e < toks.length; e++) { const t = toks[e]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && t.t === 'p' && [',', ';'].includes(t.v)) break; } body = [k, e]; }
+      fns.push({ params: ps, body, name: bindingName(s), start: s });
     }
   }
-  const inExempt = k => exempt.some(([a, b]) => k > a && k < b);
+  const byName = new Map();
+  for (const f of fns) if (f.name) { if (!byName.has(f.name)) byName.set(f.name, []); byName.get(f.name).push(f); }
+  const fnAt = k => fns.filter(f => f.start === k || (f.body[0] === k + 1 && false));
+  const inside = (f, k) => k > f.body[0] && k < f.body[1];
+  const containing = k => fns.filter(f => inside(f, k)).sort((x, y) => (x.body[1] - x.body[0]) - (y.body[1] - y.body[0]));
+  for (const f of fns) { f.ev = new Set(); f.decl = new Set(f.params.filter(Boolean)); f.evPattern = false; }
+  const inParams = new Set(); for (const f of fns) for (let j = f.start; j <= f.body[0]; j++) inParams.add(j);
+  const globalEv = new Set();
 
-  // names that hold a keyboard event, each valid only inside the function body that binds it (see the header)
-  const params = f => { let k = f + 1; while (k < toks.length && toks[k].v !== '(') k++; const c = closer(toks, k); const out = []; let cur = null; for (let j = k + 1; j < c; j++) { if (toks[j].v === ',' && toks[j].t === 'p') { out.push(cur); cur = null; } else if (cur === null && toks[j].t === 'id') cur = toks[j].v; } out.push(cur); return out; };
-  const fnDecl = new Map();
-  for (let k = 0; k < toks.length - 1; k++) if (toks[k].v === 'function' && toks[k + 1].t === 'id') fnDecl.set(toks[k + 1].v, k);
-  const scopes = [];   // { a, b, names: Set }
-  const seen = new Set();
-  const addScope = (f, name, tag) => { if (!name || seen.has(tag + ':' + name)) return; const body = fnBody(toks, f); if (!body) return; seen.add(tag + ':' + name); scopes.push({ a: body[0], b: body[1], names: new Set([name]) }); };
-  for (let k = 0; k < toks.length - 4; k++) if (toks[k].v === 'addEventListener' && toks[k + 1].v === '(' && toks[k + 2].t === 'str' && /^key/.test(toks[k + 2].v) && toks[k + 3].v === ',' && toks[k + 4].v === 'function') addScope(k + 4, params(k + 4)[0], 'L' + k);
-  const notProp = k => !(toks[k - 1] && toks[k - 1].v === '.' && !(toks[k - 2] && toks[k - 2].v === 'window'));
-  // the global event (`event`, `window.event`) assigned to a name binds that name within the innermost enclosing function
-  const bodies = [];
-  for (let k = 0; k < toks.length; k++) if (toks[k].v === 'function') { const b = fnBody(toks, k); if (b) bodies.push(b); }
-  for (let k = 1; k < toks.length - 2; k++) {
-    if (toks[k].v !== '=' || toks[k - 1].t !== 'id') continue;
-    const r0 = toks[k + 1] && toks[k + 1].v === 'window' && toks[k + 2] && toks[k + 2].v === '.' ? k + 3 : k + 1;
-    if (!(toks[r0] && toks[r0].v === 'event' && toks[r0 + 1] && [';', ',', ')', '}', '||', '&&'].includes(toks[r0 + 1].v))) continue;
-    const inner = bodies.filter(([a, b]) => k > a && k < b).sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))[0] || [-1, toks.length];
-    const tag = 'G' + k; if (!seen.has(tag)) { seen.add(tag); scopes.push({ a: inner[0], b: inner[1], names: new Set([toks[k - 1].v]) }); }
+  // the function literal (or named functions) a handler expression starting at token h denotes
+  const handlerFns = h => {
+    const direct = fns.filter(f => f.start === h);
+    if (direct.length) return direct;
+    if (isId(h) && (isP(h + 1, ')') || isP(h + 1, ',') || isP(h + 1, ';'))) return byName.get(toks[h].v) || [];
+    return [];
+  };
+  const markParam = (f, idx) => { if (idx >= f.params.length) return false; const n = f.params[idx]; if (n === null) { if (!f.evPattern) { f.evPattern = true; return true; } return false; } if (!f.ev.has(n)) { f.ev.add(n); return true; } return false; };
+  // ---- keyboard listener roots ----
+  const roots = [];
+  for (let k = 0; k < toks.length - 3; k++) {
+    if (toks[k].v === 'addEventListener' && isP(k + 1, '(')) {
+      const c = closer(toks, k + 1); let comma = -1, d = 0;
+      for (let j = k + 2; j < c; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d--; else if (d === 0 && isP(j, ',')) { comma = j; break; } }
+      if (comma < 0) continue;
+      const typeIsLiteral = comma === k + 3 && toks[k + 2].t === 'str';
+      if (typeIsLiteral && !/^key/.test(toks[k + 2].v)) continue; // a non-keyboard event such as 'storage' or 'input'
+      roots.push(...handlerFns(comma + 1));                          // 'keydown' etc., or a type the gate cannot read
+    } else if (toks[k].t === 'id' && /^onkey(?:down|up|press)$/.test(toks[k].v) && isP(k + 1, '=') ) {
+      roots.push(...handlerFns(k + 2));
+    }
   }
-  const isEvTok = k => toks[k] && toks[k].t === 'id' && notProp(k) && (toks[k].v === 'event' || scopes.some(sc => k > sc.a && k < sc.b && sc.names.has(toks[k].v)));
+  for (const f of roots) markParam(f, 0);
+
+  // is the identifier at k (not a property name) a keyboard event here? resolved lexically
+  const notProp = k => !(isP(k - 1, '.') && !(toks[k - 2] && toks[k - 2].v === 'window'));
+  const isEvTok = k => {
+    if (!isId(k) || !notProp(k) || inParams.has(k)) return false;
+    const n = toks[k].v;
+    for (const f of containing(k)) if (f.decl.has(n)) return f.ev.has(n);
+    return n === 'event' || globalEv.has(n);
+  };
+  const escapes = new Set();
+  // ---- propagate through aliases and calls until nothing changes ----
   for (let changed = true; changed;) {
     changed = false;
-    const before = scopes.length + scopes.reduce((n, sc) => n + sc.names.size, 0);
-    for (const sc of scopes.slice()) {
-      for (let k = sc.a + 1; k < sc.b - 1; k++) {
-        // x = ev  /  var x = ev   (exactly an event name on the right): x holds the event in this scope too
-        if (toks[k].v === '=' && toks[k - 1].t === 'id' && isEvTok(k + 1) && [';', ',', ')', '}'].includes(toks[k + 2].v)) sc.names.add(toks[k - 1].v);
-        // fn(..., ev, ...) -> inside fn, the matching parameter holds the event
-        if (toks[k].t === 'id' && fnDecl.has(toks[k].v) && toks[k + 1].v === '(' && !(toks[k - 1] && toks[k - 1].v === 'function')) {
-          const c = closer(toks, k + 1); let idx = 0, start = k + 2;
-          for (let j = k + 2; j <= c; j++) {
-            if ((toks[j].v === ',' && toks[j].t === 'p') || j === c) { if (j === start + 1 && isEvTok(start)) addScope(fnDecl.get(toks[k].v), params(fnDecl.get(toks[k].v))[idx], 'F' + toks[k].v); idx++; start = j + 1; }
-            else if (['(', '[', '{'].includes(toks[j].v) && toks[j].t === 'p') { j = closer(toks, j); }
-          }
+    for (let k = 0; k < toks.length; k++) {
+      if (!isEvTok(k)) continue;
+      const next = toks[k + 1], prev = toks[k - 1];
+      if (next && next.t === 'p' && (next.v === '.' || next.v === '[' || next.v === '?.')) continue;          // member access: reads are checked below
+      if (isP(k + 1, '=')) continue;                                                                          // an assignment target, not a use
+      // `window.event` is the same global event: classify the whole expression
+      const s0 = (toks[k].v === 'event' && isP(k - 1, '.') && toks[k - 2] && toks[k - 2].v === 'window') ? k - 2 : k;
+      // `{ ..key.. } = ev` is reported as destructuring below
+      if (isP(s0 - 1, '=') && isP(s0 - 2, '}')) continue;
+      // `var/let/const x = ev` declares an alias in the innermost function
+      if (isP(s0 - 1, '=') && isId(s0 - 2) && toks[s0 - 3] && ['var', 'let', 'const'].includes(toks[s0 - 3].v) && next && [';', ',', ')', '}'].includes(next.v)) {
+        const f = containing(k)[0]; const n = toks[s0 - 2].v;
+        if (f) { f.decl.add(n); if (!f.ev.has(n)) { f.ev.add(n); changed = true; } } else if (!globalEv.has(n)) { globalEv.add(n); changed = true; }
+        continue;
+      }
+      // a call argument: fn(..ev..), fn.call(this, ..ev..), fn.apply(this, [..ev..])
+      if (prev && (prev.v === '(' || prev.v === ',' || prev.v === '[') && next && (next.v === ',' || next.v === ')' || next.v === ']')) {
+        let o = k - 1; let idx = 0, d = 0;
+        for (; o >= 0; o--) { const t = toks[o]; if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d++; else if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && isP(o, ',')) idx++; }
+        if (isP(o, '(') && isId(o - 1)) {
+          let callee = o - 1, shift = 0;
+          if ((toks[callee].v === 'call') && isP(callee - 1, '.') && isId(callee - 2)) { callee -= 2; shift = 1; }
+          const targets = isP(callee - 1, '.') ? [] : (byName.get(toks[callee].v) || []);
+          if (targets.length && idx - shift >= 0) { for (const f of targets) if (markParam(f, idx - shift)) changed = true; continue; }
+        }
+        if (isP(o, '[') && isP(o - 1, ',') ) { // fn.apply(this, [ ..ev.. ])
+          const po = (() => { let d2 = 0; for (let q = o - 2; q >= 0; q--) { const t = toks[q]; if (t.t === 'p' && [')', ']', '}'].includes(t.v)) d2++; else if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) { if (d2 === 0) return q; d2--; } } return -1; })();
+          if (po > 2 && toks[po - 1].v === 'apply' && isP(po - 2, '.') && isId(po - 3) && !isP(po - 4, '.')) { const targets = byName.get(toks[po - 3].v) || []; if (targets.length) { for (const f of targets) if (markParam(f, idx)) changed = true; continue; } }
         }
       }
+      escapes.add(k);
     }
-    if (scopes.length + scopes.reduce((n, sc) => n + sc.names.size, 0) !== before) changed = true;
   }
-  const ev = new Set(['event']); for (const sc of scopes) for (const n of sc.names) ev.add(n);
-  // every key read: start token (event name), property, end token
+  for (const k of escapes) if (isEvTok(k)) errs.push('keyboard event escapes the gate (stored, wrapped or passed where it cannot be followed): ' + at(k));
+
+  // ---- the registry dispatcher ----
+  const disp = (byName.get('scDispatch') || [])[0];
+  if (!disp) errs.push('registry dispatcher function scDispatch not found');
+  const inDisp = k => disp && inside(disp, k);
+
+  // ---- every key read: start token (event), property, end token ----
   const reads = [];
   for (let k = 1; k < toks.length - 1; k++) {
     const t = toks[k];
-    if (t.v === '.' && toks[k + 1].t === 'id' && PROPS.has(toks[k + 1].v) && isEvTok(k - 1)) {
-      let s = k - 1; while (s >= 2 && toks[s - 1].v === '.' && toks[s - 2].t === 'id') s -= 2;
+    if ((t.v === '.' || t.v === '?.') && isId(k + 1) && PROPS.has(toks[k + 1].v) && isEvTok(k - 1)) {
+      let s = k - 1; while (s >= 2 && isP(s - 1, '.') && isId(s - 2)) s -= 2;
       reads.push({ s, prop: toks[k + 1].v, e: k + 1 });
-    } else if (t.v === '[' && toks[k + 1].t === 'str' && PROPS.has(toks[k + 1].v) && toks[k + 2] && toks[k + 2].v === ']' && isEvTok(k - 1)) {
-      let s = k - 1; while (s >= 2 && toks[s - 1].v === '.' && toks[s - 2].t === 'id') s -= 2;
+    } else if (isP(k, '[') && toks[k + 1].t === 'str' && PROPS.has(toks[k + 1].v) && isP(k + 2, ']') && isEvTok(k - 1)) {
+      let s = k - 1; while (s >= 2 && isP(s - 1, '.') && isId(s - 2)) s -= 2;
       reads.push({ s, prop: toks[k + 1].v, e: k + 2 });
     }
   }
-  // the token after a read, skipping one .toLowerCase()/.toUpperCase() call
-  const after = e => (toks[e + 1] && toks[e + 1].v === '.' && toks[e + 2] && /^to(?:Lower|Upper)Case$/.test(toks[e + 2].v) && toks[e + 3] && toks[e + 3].v === '(' && toks[e + 4] && toks[e + 4].v === ')') ? e + 5 : e + 1;
-  // literal the read is compared with, or null
+  const after = e => (isP(e + 1, '.') && toks[e + 2] && /^to(?:Lower|Upper)Case$/.test(toks[e + 2].v) && isP(e + 3, '(') && isP(e + 4, ')')) ? e + 5 : e + 1;
   const comparedWith = (s, e) => {
     const a = after(e);
     if (toks[a] && toks[a].t === 'p' && CMP.has(toks[a].v) && toks[a + 1] && (toks[a + 1].t === 'str' || toks[a + 1].t === 'num')) return toks[a + 1];
-    if (toks[s - 1] && toks[s - 1].t === 'p' && CMP.has(toks[s - 1].v) && toks[s - 2] && (toks[s - 2].t === 'str' || toks[s - 2].t === 'num') && !(toks[s - 3] && toks[s - 3].v === '.')) return toks[s - 2];
+    if (toks[s - 1] && toks[s - 1].t === 'p' && CMP.has(toks[s - 1].v) && toks[s - 2] && (toks[s - 2].t === 'str' || toks[s - 2].t === 'num') && !isP(s - 3, '.')) return toks[s - 2];
     return null;
   };
   const named = (prop, lit) => {
@@ -182,12 +248,7 @@ function analyze(src) {
   };
   const singleCharOrNumber = lit => lit && ((lit.t === 'str' && [...lit.v].length === 1) || (lit.t === 'num' && lit.v !== '229'));
 
-  // dispatcher aliases: names assigned (=, not ==) from an expression that starts with a key read
-  const aliases = new Set();
-  for (const r of reads) if (inDisp(r.s) && toks[r.s - 1] && toks[r.s - 1].v === '=' && toks[r.s - 2] && toks[r.s - 2].t === 'id') aliases.add(toks[r.s - 2].v);
-
   for (const r of reads) {
-    if (inExempt(r.s)) continue;
     const lit = comparedWith(r.s, r.e);
     if (inDisp(r.s)) {
       if (singleCharOrNumber(lit) || (r.prop === 'code' && lit && lit.t === 'str' && PRINTABLE_CODE.test(lit.v))) errs.push('dispatcher tests a key itself: ' + at(r.s));
@@ -195,27 +256,40 @@ function analyze(src) {
     }
     if (!named(r.prop, lit)) errs.push('stray key read outside the registry dispatcher: ' + at(r.s));
   }
-  // inside the dispatcher: an alias compared with a one-character literal or a number, run through a regex, or char-coded
+
+  // ---- inside the dispatcher: every name derived from a key read is tainted; none may be tested against a key ----
+  const taint = new Set();
   if (disp) {
-    for (let k = disp[0] + 1; k < disp[1]; k++) {
-      const t = toks[k];
-      if (t.t !== 'id' || !aliases.has(t.v) || (toks[k - 1] && toks[k - 1].v === '.')) continue;
-      if (toks[k + 1] && toks[k + 1].v === '=' ) continue; // the assignment itself
-      const lit = comparedWith(k, k);
-      if (singleCharOrNumber(lit)) errs.push('dispatcher tests a key itself: ' + at(k));
-      const a = after(k);
-      if (toks[a] && toks[a].v === '.' && toks[a + 1] && /^(?:charCodeAt|codePointAt|match|search)$/.test(toks[a + 1].v)) errs.push('dispatcher tests a key itself: ' + at(k));
-      if (toks[k - 1] && toks[k - 1].v === '(' && toks[k - 2] && toks[k - 2].v === 'test' && toks[k - 3] && toks[k - 3].v === '.') errs.push('dispatcher tests a key itself: ' + at(k));
+    const readStarts = new Set(reads.filter(r => inDisp(r.s)).map(r => r.s));
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let k = disp.body[0] + 1; k < disp.body[1]; k++) {
+        if (!(isP(k, '=') && isId(k - 1) && !isP(k - 2, '.'))) continue;
+        let d = 0, hit = false;
+        for (let j = k + 1; j < disp.body[1]; j++) { const t = toks[j]; if (t.t === 'p' && ['(', '[', '{'].includes(t.v)) d++; else if (t.t === 'p' && [')', ']', '}'].includes(t.v)) { if (d === 0) break; d--; } else if (d === 0 && t.t === 'p' && [';', ','].includes(t.v)) break; if (readStarts.has(j) || (isId(j) && taint.has(t.v) && !isP(j - 1, '.'))) hit = true; }
+        if (hit && !taint.has(toks[k - 1].v)) { taint.add(toks[k - 1].v); changed = true; }
+      }
+    }
+    for (let k = disp.body[0] + 1; k < disp.body[1]; k++) {
+      if (!isId(k) || !taint.has(toks[k].v) || isP(k - 1, '.') || (isP(k + 1, '=') )) continue;
+      const lit = comparedWith(k, k), a = after(k);
+      const bad = singleCharOrNumber(lit)
+        || (isP(a, '.') && toks[a + 1] && /^(?:charCodeAt|codePointAt|match|matchAll|search)$/.test(toks[a + 1].v))
+        || (isP(k - 1, '(') && toks[k - 2] && /^(?:test|exec)$/.test(toks[k - 2].v) && isP(k - 3, '.'))
+        || (isP(k - 1, '(') && toks[k - 2] && toks[k - 2].v === 'switch')
+        || (isP(k - 1, '(') && toks[k - 2] && /^(?:indexOf|includes)$/.test(toks[k - 2].v) && isP(k - 3, '.') && toks[k - 4] && toks[k - 4].t === 'str')
+        || (isP(k - 1, '[') && isP(k + 1, ']') && (isP(k - 2, '}') || isP(k - 2, ')')));
+      if (bad) errs.push('dispatcher tests a key itself: ' + at(k));
     }
   }
-  // destructuring a key property: { ..key.. } followed by `=`, or as a parameter pattern
+
+  // ---- destructuring a key property out of an event, or as a parameter of a function that receives one ----
   for (let k = 0; k < toks.length; k++) {
-    if (toks[k].v !== '{' || toks[k].t !== 'p') continue;
-    const c = closer(toks, k);
-    if (c < 0) continue;
-    const next = toks[c + 1], prev = toks[k - 1];
-    const isPattern = (next && next.v === '=' && isEvTok(c + 2)) || (prev && (prev.v === '(' || prev.v === ',') && next && (next.v === ')' || next.v === ',') && (() => { let o = k - 1; let d = 0; for (; o >= 0; o--) { if (toks[o].v === ')') d++; else if (toks[o].v === '(') { if (d === 0) break; d--; } } return o > 0 && (toks[o - 1].v === 'function' || (toks[o - 2] && toks[o - 2].v === 'function')); })());
-    if (!isPattern || inExempt(k)) continue;
+    if (!isP(k, '{')) continue;
+    const c = closer(toks, k); if (c < 0) continue;
+    const fromEvent = isP(c + 1, '=') && isEvTok(c + 2);
+    const asParam = fns.some(f => f.evPattern && k > f.start && k < f.body[0]);
+    if (!fromEvent && !asParam) continue;
     let d = 0;
     for (let j = k + 1; j < c; j++) {
       const v = toks[j].v;
@@ -223,47 +297,100 @@ function analyze(src) {
       if (d === 0 && (toks[j].t === 'id' || toks[j].t === 'str') && PROPS.has(toks[j].v) && [',', '{'].includes(toks[j - 1].v) && toks[j + 1] && [',', '}', ':', '='].includes(toks[j + 1].v)) errs.push('key property destructured: ' + at(k));
     }
   }
-  return { errs, reads: reads.length, aliases: [...aliases], events: [...ev], tokens: toks.length };
+  const events = new Set(['event', ...globalEv]); for (const f of fns) for (const n of f.ev) events.add(n);
+  return { errs: [...new Set(errs)], reads: reads.length, aliases: [...taint], events: [...events], roots: roots.length, tokens: toks.length };
 }
 
-// Self-test: each known evasion must be reported and each legitimate form must not be. Run by tests/node-check.js.
+// Second layer: the #32 text patterns, kept as they were and run over the same source. The union of both layers is
+// reported, so the token-level gate can only add coverage, never lose what the patterns already caught.
+function patternLayer(src) {
+  let aliasScan = src;
+  const di = src.indexOf('function scDispatch(');
+  if (di >= 0) { const body = (() => { let d = 0, q = null, i = src.indexOf('{', di); for (let j = i; j < src.length; j++) { const c = src[j]; if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if (c === '{') d++; else if (c === '}' && --d === 0) return src.slice(di, j + 1); } return ''; })(); aliasScan = src.replace(body, ''); }
+  const ONE = `(['"\`])[^'"\`\\\\]\\1`;
+  const aliases = [...aliasScan.matchAll(/(?:\b(?:var|let|const)\s+|,\s*)(\w+)\s*=\s*\w+\.key\b(?!\s*[!=]=)/g)].map(m => m[1]);
+  const keyExpr = '(?:\\b(?:\\w+\\.)+key\\b' + (aliases.length ? '|\\b(?:' + aliases.join('|') + ')\\b' : '') + ')(?:\\.to(?:Lower|Upper)Case\\(\\))?';
+  const pats = [
+    new RegExp(keyExpr + '\\s*[!=]==?\\s*' + ONE, 'g'),
+    new RegExp(ONE + '\\s*[!=]==?\\s*' + keyExpr, 'g'),
+    /\b\w+\.(?:keyCode|which)\s*[!=]==?\s*(?!229\b)\d+/g,
+    /\b\d+\s*[!=]==?\s*\w+\.(?:keyCode|which)\b/g,
+    /\b\w+\.code\s*[!=]==?\s*(['"`])(?:Key[A-Z]|Digit\d|Slash|Period|Comma|Semicolon|Quote|Backquote|Backslash|Minus|Equal|Bracket(?:Left|Right))\1/g,
+    new RegExp('switch\\s*\\(\\s*(?:' + keyExpr + '|\\b\\w+\\.(?:code|keyCode|which))\\s*\\)', 'g'),
+    new RegExp('\\.(?:indexOf|includes)\\(\\s*' + keyExpr + '\\s*\\)', 'g'),
+  ];
+  return pats.flatMap(re => src.match(re) || []).map(m => 'pattern layer: ' + m);
+}
+
+// Both layers over every inline <script> block of the page (joined, so a handler in one block can reach a function in another).
+function checkPage(blocks) {
+  const src = blocks.join('\n;\n');
+  let errs;
+  try { errs = analyze(src).errs; } catch (e) { errs = ['key-read gate could not tokenize the inline script: ' + e.message]; }
+  return [...errs, ...patternLayer(src)];
+}
+
+// Self-test: each known evasion must produce the named kind of report, and each legitimate form must produce none.
+// Run by tests/node-check.js. Kinds: D = dispatcher tests a key itself, S = stray key read, E = event escapes,
+// X = key property destructured, '' = no report. Each case pins one rule: disabling that rule changes the kind or
+// removes the report, so the case fails.
 const DISP = "function scDispatch(ev,inField){var k=ev.key||'';var mod=ev.ctrlKey;var name=mod?(k.length===1?'mod+'+k.toLowerCase():null):(k==='Escape'?'escape':(k.length===1?k.toLowerCase():null));return name}";
-const H = body => DISP + "document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;" + body + "});";
+const LISTEN = body => "document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;scDispatch(ev,false);" + body + "});";
+const H = (body, disp) => (disp || DISP) + LISTEN(body);
+const D = edit => DISP.replace('var mod', edit + 'var mod');
+const KIND = { D: /^dispatcher tests a key itself/, S: /^stray key read outside/, E: /^keyboard event escapes/, X: /^key property destructured/ };
 const CASES = [
-  // [name, source, expect a report?]
-  ['named keys, 229 guard and dispatcher normalisation pass', H("if(ev.key==='Escape'){}if('Enter'===ev.key){}var n=ev.key==='ArrowDown'?1:0;scDispatch(ev,false);"), false],
-  ['storage listener comparing StorageEvent.key passes', DISP + "window.addEventListener('storage',function(ev){if(ev.key!==SOME_KEY)return;});", false],
-  ['seat data with a key field passes', DISP + "var SEATS=[{key:'dev'}];function seatName(key){for(var i=0;i<SEATS.length;i++){if(SEATS[i].key===key)return i}}", false],
-  ['direct single-key comparison', H("if(ev.key==='q'){}"), true],
-  ['reversed operands', H("if('q'===ev.key){}"), true],
-  ['case folding', H("if(ev.key.toLowerCase()==='q'){}"), true],
-  ['#35-1 alias by plain assignment', H("var kk;kk=ev.key;if(kk==='q'){}"), true],
-  ['alias by declaration', H("var kk=ev.key;if(kk==='q'){}"), true],
-  ['#35-2 destructuring', H("var {key}=ev;if(key==='q'){}"), true],
-  ['#35-2 destructuring with rename', H("const {key:kk}=ev;if(kk==='q'){}"), true],
-  ['#35-3 regex test', H("if(/^q$/.test(ev.key)){}"), true],
-  ['#35-4 bracket access', H("if(ev['key']==='q'){}"), true],
-  ['#35-5 object map', H("({q:function(){}})[ev.key];"), true],
-  ['#35-6 charCodeAt', H("if(ev.key.charCodeAt(0)===113){}"), true],
-  ['#35-7 dispatcher alias compared with one character', DISP.replace("var mod", "if(k==='q'){}var mod") + H("scDispatch(ev,false);"), true],
-  ['keyCode other than 229', H("if(ev.keyCode===81){}"), true],
-  ['code naming a printable key', H("if(ev.code==='KeyQ'){}"), true],
-  ['switch on the key', H("switch(ev.key){case 'q':break}"), true],
-  ['indexOf on the key', H("if('qw'.indexOf(ev.key)>=0){}"), true],
-  ['helper function handed the event', "function sneak(x){return x.key==='q'}" + H("sneak(ev);"), true],
-  ['destructured parameter of a helper', "function sneak({key}){return key==='q'}" + H("sneak(ev);"), true],
-  ['global event assigned to a name', DISP + "function f(){var e2=window.event;if(e2.key==='q'){}}", true],
-  ['key read inside a template substitution', H("var s=`${ev.key}`;"), true],
-  ['regex and comments are not code', H("var r=/ev.key==='q'/;/* ev.key==='q' */// ev.key==='q'\n"), false],
+  // [name, source, expected kinds (every listed kind must appear, and no other kind)]
+  ['named keys, 229 guard and dispatcher normalisation pass', H("if(ev.key==='Escape'){}if('Enter'===ev.key){}var n=ev.key==='ArrowDown'?1:0;"), ''],
+  ['storage listener comparing StorageEvent.key passes', DISP + LISTEN('') + "window.addEventListener('storage',function(ev){if(ev.key!==SOME_KEY)return;});", ''],
+  ['seat data with a key field passes', H('') + "var SEATS=[{key:'dev'}];function seatName(key){for(var i=0;i<SEATS.length;i++){if(SEATS[i].key===key)return i}}", ''],
+  ['non-key listener with its own event passes', H('') + "document.body.addEventListener('input',function(ev){var v=ev.target.value;});", ''],
+  ['click handler with a parameter named event passes', H('') + "document.body.addEventListener('click',function(event){event.preventDefault();});", ''],
+  ['regex and comments are not code', H("var r=/ev.key==='q'/;/* ev.key==='q' */// ev.key==='q'\n"), ''],
+  ['direct single-key comparison', H("if(ev.key==='q'){}"), 'S'],
+  ['reversed operands', H("if('q'===ev.key){}"), 'S'],
+  ['case folding', H("if(ev.key.toLowerCase()==='q'){}"), 'S'],
+  ['keyCode other than 229', H("if(ev.keyCode===81){}"), 'S'],
+  ['code naming a printable key', H("if(ev.code==='KeyQ'){}"), 'S'],
+  ['switch on the key', H("switch(ev.key){case 'q':break}"), 'S'],
+  ['indexOf on the key', H("if('qw'.indexOf(ev.key)>=0){}"), 'S'],
+  ['#35-1 alias by plain assignment', H("var kk;kk=ev.key;if(kk==='q'){}"), 'S'],
+  ['alias by declaration', H("var kk=ev.key;if(kk==='q'){}"), 'S'],
+  ['#35-2 destructuring', H("var {key}=ev;if(key==='q'){}"), 'X'],
+  ['#35-2 destructuring with rename', H("const {key:kk}=ev;if(kk==='q'){}"), 'X'],
+  ['#35-3 regex test', H("if(/^q$/.test(ev.key)){}"), 'S'],
+  ['#35-4 bracket access', H("if(ev['key']==='q'){}"), 'S'],
+  ['#35-5 object map', H("({q:function(){}})[ev.key];"), 'S'],
+  ['#35-6 charCodeAt', H("if(ev.key.charCodeAt(0)===113){}"), 'S'],
+  ['#35-7 dispatcher alias compared with one character', H('', D("if(k==='q'){}")), 'D'],
+  ['dispatcher read compared with one character', H('', D("if(ev.key==='q'){}")), 'D'],
+  ['#36 dispatcher alias run through charCodeAt', H('', D("if(k.charCodeAt(0)===113){}")), 'D'],
+  ['#36 dispatcher derived name compared with one character', H('', DISP.replace('return name}', "if(name==='q'){}return name}")), 'D'],
+  ['helper function handed the event', "function sneak(x){return x.key==='q'}" + H("sneak(ev);"), 'S'],
+  ['destructured parameter of a helper', "function sneak({key}){return key==='q'}" + H("sneak(ev);"), 'X'],
+  ['global event assigned to a name', H('') + "function f(){var e2=window.event;if(e2.key==='q'){}}", 'S'],
+  ['key read inside a template substitution', H("var s=`${ev.key}`;"), 'S'],
+  ['#36 arrow keydown listener', DISP + "document.addEventListener('keydown',ev=>{if(ev.key==='q'){}});", 'S'],
+  ['#36 named listener reference', DISP + "function qh(ev){if(ev.key==='q'){}}document.addEventListener('keydown',qh);", 'S'],
+  ['#36 onkeydown property handler', DISP + "document.onkeydown=function(e){if(e.key==='q'){}};", 'S'],
+  ['#36 event type held in a variable', DISP + "var T='keydown';document.addEventListener(T,function(ev){if(ev.key==='q'){}});", 'S'],
+  ['#36 arrow helper handed the event', "var sneak=x=>x.key==='q';" + H("sneak(ev);"), 'S'],
+  ['#36 function-expression helper via .call', "var qc=function(x){return x.key==='q'};" + H("qc.call(null,ev);"), 'S'],
+  ['#36 helper via .apply', "var qa=function(x){return x.key==='q'};" + H("qa.apply(null,[ev]);"), 'S'],
+  ['#36 event wrapped in an object', "function qq(o){return o}" + H("qq({e:ev});"), 'E'],
+  ['#36 event passed to an unknown method', H("console.log(ev);"), 'E'],
+  ['#36 nested non-key listener reading the outer event', H("document.body.addEventListener('input',function(){if(ev.key==='q'){}});"), 'S'],
 ];
 function selfTest() {
   const fails = [];
   for (const [name, src, expect] of CASES) {
-    let got;
-    try { got = analyze(src).errs.filter(e => !/scDispatch not found/.test(e)).length > 0; } catch (e) { fails.push(name + ': threw ' + e.message); continue; }
-    if (got !== expect) fails.push(name + ': expected ' + (expect ? 'a report' : 'no report') + ', got ' + (got ? 'a report' : 'none'));
+    let errs;
+    try { errs = analyze(src).errs; } catch (e) { fails.push(name + ': threw ' + e.message); continue; }
+    const got = Object.keys(KIND).filter(k => errs.some(e => KIND[k].test(e))).join('');
+    const other = errs.filter(e => !Object.values(KIND).some(re => re.test(e)));
+    if (got !== expect || other.length) fails.push(name + ': expected ' + (expect || 'no report') + ', got ' + (got || 'none') + (other.length ? ' + ' + other.join('; ') : ''));
   }
   return { cases: CASES.length, fails };
 }
 
-module.exports = { tokenize, analyze, selfTest };
+module.exports = { tokenize, analyze, patternLayer, checkPage, selfTest };

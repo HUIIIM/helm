@@ -83,9 +83,10 @@ else {
           else if (typeof eff[lc][r.label] !== 'string' || !eff[lc][r.label].trim()) errs.push('label ' + r.label + ' is empty in ' + lc);
         }
       }
-      // every key read must go through the registry: token-level key-read gate (tests/key-reads.js, #35)
+      // every key read must go through the registry: token-level key-read gate plus the #32 pattern layer, over every
+      // inline block (tests/key-reads.js, #35/#36)
       let stray = [];
-      try { stray = require('./key-reads.js').analyze(blocks[0]).errs; } catch (e) { stray = ['key-read gate could not tokenize the inline script: ' + e.message]; }
+      stray = require('./key-reads.js').checkPage(blocks);
       const st = require('./key-reads.js').selfTest();
       if (st.fails.length) errs.push('key-read gate self-test failed:\n    ' + st.fails.join('\n    '));
       else console.log('KEY-READS self-test PASS ' + st.cases + ' cases');
