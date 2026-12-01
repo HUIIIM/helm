@@ -95,7 +95,9 @@ else {
       // scFreeze, run here on the real registry, leaves no way to add an entry, rewrite a key or replace an action.
       if (!/var SHORTCUTS=scFreeze\(\/\*shortcuts-begin\*\//.test(html)) errs.push('registry is not declared as var SHORTCUTS=scFreeze(/*shortcuts-begin*/...)');
       const fzSrc = (html.match(/^function scFreeze\(o\)\{.*\}$/m) || [])[0];
+      const FZ_PINNED = "function scFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.keys(o).forEach(function(k){scFreeze(o[k])});Object.freeze(o)}return o}";
       if (!fzSrc) errs.push('scFreeze not found');
+      else if (fzSrc !== FZ_PINNED) errs.push('scFreeze differs from its pinned source (it must deep-freeze, unconditionally)');
       else {
         const fz = new Function('"use strict";' + fzSrc + ';return scFreeze;')();
         const r2 = fz(JSON.parse(m[1])), a2 = fz({ help: function () {} }), k0 = r2[0] && r2[0].keys, n0 = r2.length;

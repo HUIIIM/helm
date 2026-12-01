@@ -487,7 +487,7 @@ function analyze(src) {
   const regDecl = { SHORTCUTS: 0, SC_ACTIONS: 0, scFreeze: 0 };
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k];
-    if ((t.t === 'str' && (REG_NAMES.has(t.v) || t.v === 'freeze')) || (t.t === 'id' && t.v === 'freeze' && isP(k - 1, '.') && ASSIGN_OP(toks[k + 1]))) { errs.push('registry rebinding (a registry name in a string, or Object.freeze replaced): ' + at(k)); continue; }
+    if (t.t === 'str' && (REG_NAMES.has(t.v) || t.v === 'freeze')) { errs.push('registry rebinding (a registry name, or freeze, in a string): ' + at(k)); continue; }
     if (t.t !== 'id' || !REG_NAMES.has(t.v)) continue;
     const prev = toks[k - 1];
     if (prev && prev.t === 'id' && ['var', 'let', 'const', 'function', 'class'].includes(prev.v)) {
@@ -495,14 +495,28 @@ function analyze(src) {
       if (!ok || ++regDecl[t.v] > 1) errs.push('registry rebinding (declared twice, or without scFreeze): ' + at(k));
       continue;
     }
-    if (inParams.has(k) || ASSIGN_OP(toks[k + 1])) errs.push('registry rebinding (assigned or shadowed): ' + at(k));
-    // a write through the frozen registry (a no-op at run time, reported so it cannot pass as a binding): x.a = ...,
-    // x[i].keys = ..., x.push(...), delete x.a
-    if (isP(k - 1, '.') || isP(k - 1, '?.')) continue;
+    // Anything but a read-only use is reported (a parameter is never in a read-only position): an assignment, an alias, an argument (Object.assign,
+    // Reflect.set, Array.prototype.push.call), a property of window, a write through it (x.push, x[i].keys=, delete x.a).
+    // Read-only: !SHORTCUTS, SHORTCUTS.<some|filter|find|map|...>(...), SC_ACTIONS[action](...), scFreeze(...).
+    const readOnly = !isP(k - 1, '.') && !isP(k - 1, '?.') && (t.v === 'scFreeze' ? isP(k + 1, '(')
+      : (isP(k - 1, '!') && !isP(k + 1, '.') && !isP(k + 1, '['))
+        || (isP(k + 1, '.') && isId(k + 2) && /^(?:some|every|filter|find|findIndex|findLast|findLastIndex|forEach|map|reduce|reduceRight|indexOf|includes|slice|join)$/.test(toks[k + 2].v) && isP(k + 3, '('))
+        || (t.v === 'SC_ACTIONS' && isP(k + 1, '[') && closer(toks, k + 1) > 0 && isP(closer(toks, k + 1) + 1, '(')));
+    if (!readOnly) errs.push('registry rebinding (used other than read-only: assigned, shadowed, aliased, passed on or written through): ' + at(k));
+  }
+
+  // ---- builtins are not rewritten: that would undo the freeze (Object.freeze, Object.isFrozen) or fake a registry method
+  // (Array.prototype.filter). An assignment, ++/--, or delete through a builtin, and Object.defineProperty / assign /
+  // setPrototypeOf or Reflect.set / defineProperty / setPrototypeOf / deleteProperty aimed at one, are reported. ----
+  const BUILTINS = new Set(['Object', 'Array', 'Function', 'String', 'Number', 'Boolean', 'Symbol', 'Reflect', 'JSON', 'Math', 'Proxy', 'Promise', 'Map', 'Set', 'WeakMap', 'WeakSet', 'RegExp', 'Date', 'Error', 'EventTarget', 'Event', 'KeyboardEvent', 'UIEvent', 'Node', 'Element', 'HTMLElement', 'Document', 'Window']);
+  const builtinAt = j => isId(j) && !isP(j - 1, '.') && !isP(j - 1, '?.') && (BUILTINS.has(toks[j].v) || (['window', 'globalThis', 'self'].includes(toks[j].v) && isP(j + 1, '.') && isId(j + 2) && BUILTINS.has(toks[j + 2].v)));
+  for (let k = 0; k < toks.length; k++) {
+    if (!builtinAt(k)) continue;
     let e = k;
     for (;;) { if ((isP(e + 1, '.') || isP(e + 1, '?.')) && isId(e + 2)) e += 2; else if (isP(e + 1, '[')) { const c = closer(toks, e + 1); if (c < 0) break; e = c; } else break; }
-    const mutator = e > k && isId(e) && isP(e - 1, '.') && /^(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)$/.test(toks[e].v) && isP(e + 1, '(');
-    if (e > k && (ASSIGN_OP(toks[e + 1]) || isP(e + 1, '++') || isP(e + 1, '--') || (isId(k - 1) && toks[k - 1].v === 'delete') || mutator)) errs.push('registry rebinding (a write through the frozen registry): ' + at(k));
+    const write = e > k && (ASSIGN_OP(toks[e + 1]) || isP(e + 1, '++') || isP(e + 1, '--') || (isId(k - 1) && toks[k - 1].v === 'delete'));
+    const reflect = e === k + 2 && isP(e + 1, '(') && ((toks[k].v === 'Object' && /^(?:defineProperty|defineProperties|assign|setPrototypeOf)$/.test(toks[e].v)) || (toks[k].v === 'Reflect' && /^(?:set|defineProperty|setPrototypeOf|deleteProperty)$/.test(toks[e].v))) && builtinAt(e + 2);
+    if (write || reflect) errs.push('registry rebinding (a builtin rewritten): ' + at(k));
   }
 
   // ---- destructuring a key property out of an event, or as a parameter of a function that receives one ----
@@ -684,7 +698,7 @@ const CASES = [
   ['selected entry in a global, keys read in another function', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF&&HF.keys==='p'){}}", 'D'],
   ['#36 IVV-6 selected entry aliased then handed to a helper', H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});var h2=hf;if(chk(h2)){}")), 'D'],
   ['#36 IVV-6 selected entry aliased then stored in a global', "var Q2=null;" + H('', T("var hf=SHORTCUTS.find(function(s){return s.keys===name});var h2=hf;Q2=h2;")), 'D'],
-  ['#36 IVV-6 selected entry compared with a registry index', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF===SHORTCUTS[3]){}}", 'D'],
+  ['#36 IVV-6 selected entry compared with a registry index', "var HF=null;" + H('', T("HF=SHORTCUTS.find(function(s){return s.keys===name});")) + "function later(){if(HF===SHORTCUTS[3]){}}", 'DR'],
   ['frozen registry declarations pass', "function scFreeze(o){return Object.freeze(o)}var SHORTCUTS=scFreeze([]);var SC_ACTIONS=scFreeze({});" + H(''), ''],
   ['registry rebound', H('') + "SHORTCUTS=[{keys:'q',action:'help'}];", 'R'],
   ['registry rebound as a window property', H('') + "window.SHORTCUTS=[];", 'R'],
@@ -702,6 +716,24 @@ const CASES = [
   ['registry entry key rewritten', H('') + "SHORTCUTS[3].keys='q';", 'R'],
   ['action rewritten', H('') + "SC_ACTIONS.help=function(){return true};", 'R'],
   ['action deleted', H('') + "delete SC_ACTIONS.help;", 'R'],
+  ['Object.isFrozen replaced', H('') + "Object.isFrozen=function(){return true};", 'R'],
+  ['Object.freeze redefined through defineProperty with a built name', H('') + "Object.defineProperty(Object,'fr'+'eeze',{value:function(o){return o}});", 'R'],
+  ['Array.prototype.filter replaced', H('') + "Array.prototype.filter=function(){return []};", 'R'],
+  ['builtin rewritten through window', H('') + "window.Array.prototype.some=function(){return true};", 'R'],
+  ['builtin method deleted', H('') + "delete Array.prototype.some;", 'R'],
+  ['Reflect.set on a builtin', H('') + "Reflect.set(Object,'isFrozen',function(){return true});", 'R'],
+  ['Object.assign on a registry entry', H('') + "Object.assign(SHORTCUTS[2],{keys:'q'});", 'R'],
+  ['Reflect.set on a registry entry', H('') + "Reflect.set(SHORTCUTS[2],'keys','q');", 'R'],
+  ['push.call on the registry', H('') + "Array.prototype.push.call(SHORTCUTS,{keys:'q'});", 'R'],
+  ['registry aliased', H('') + "var A=SHORTCUTS;", 'R'],
+  ['registry read as a window property', H('') + "var A=window.SHORTCUTS;", 'R'],
+  ['freezer aliased', H('') + "var f=scFreeze;", 'R'],
+  ['read-only registry uses and ordinary builtin calls pass', "function scFreeze(o){return Object.freeze(o)}var SHORTCUTS=scFreeze([]);var SC_ACTIONS=scFreeze({});" + H('') + "function hint(){if(!SHORTCUTS)return;var a='help';SHORTCUTS.filter(function(s){return s.action}).map(function(s){return s.label});SC_ACTIONS[a]();Object.assign({},{a:1});Object.freeze(o2);}", ''],
+  ['builtin rewritten by compound assignment', H('') + "Array.prototype.filter&&=function(){return []};", 'R'],
+  ['builtin rewritten through a built name', H('') + "Object['fr'+'eeze']=function(o){return o};", 'R'],
+  ['action rewritten through an index', H('') + "var a='help';SC_ACTIONS[a]=function(){return true};", 'R'],
+  ['registry read through window', H('') + "if(window.SHORTCUTS.some(function(s){return s.keys==='q'})){}", 'R'],
+  ['registry element called', H('') + "SHORTCUTS[0]();", 'R'],
   ['registry shadowed by a parameter', H('') + "function f(SHORTCUTS){return SHORTCUTS.length}", 'R'],
   ['registry entry on the right of the comparison passes', H('', T("if(SHORTCUTS.some(function(s){return name===s.keys})){}")), ''],
 ];

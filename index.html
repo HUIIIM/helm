@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DKBrHCEBIiGWRXorw/plHDEFP2lZUae5rLaIOoHENok='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OtVO46CgL+w30e41sHM11UQfi0Gqw7/ct/8ledZ3CXs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Helm · 我的 AI 团队</title>
@@ -1454,7 +1454,8 @@ rtRender();
    implemented in SC_ACTIONS. Keys: "mod+k" = Ctrl/Cmd+K; "g b" = G then B within SC_SEQ_MS; display-only rows have
    action null. Shortcuts never fire inside text fields (except mod+k and escape) or during IME composition. */
 /* The registry and its actions are frozen (deeply) at load, so no later script can add, rebind or rewrite a shortcut at
-   run time; tests/key-reads.js reports any rebinding of these names, and the live suite checks the freeze. */
+   run time. tests/key-reads.js reports any use of these names other than a read, and any rewrite of a builtin;
+   tests/node-check.js pins scFreeze's source and runs it on the registry; the live suite checks the sheet against the registry. */
 function scFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.keys(o).forEach(function(k){scFreeze(o[k])});Object.freeze(o)}return o}
 var SHORTCUTS=scFreeze(/*shortcuts-begin*/[
 {"keys":"mod+k","action":"palette","label":"cmdPalette","field":true},
