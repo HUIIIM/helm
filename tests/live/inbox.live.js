@@ -730,6 +730,10 @@ async function shortcutFlow(browser, w, h) {
     await p.evaluate(() => { window.__kdp = null; window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') window.__kdp = e.defaultPrevented; }); });
     await p.keyboard.press('Control+k');
     ok(await p.locator('#scHelp').isVisible() && !(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'))) && (await p.evaluate(() => window.__kdp)) === true, 'Ctrl+K behind the open sheet: no palette, sheet stays, browser default prevented', await p.evaluate(() => window.__kdp));
+    // ? again closes the sheet (looked up in the registry: the binding whose action is help), and ? reopens it
+    await p.keyboard.press('Shift+Slash');
+    ok(!(await p.locator('#scHelp').isVisible()), '? on the open sheet closes it (registry lookup, not a hard-coded key)');
+    await p.keyboard.press('Shift+Slash');
   }
   await p.screenshot({ path: path.join(SHOTS, `shortcuts-${w}.png`) });
   await p.keyboard.press('Escape');
