@@ -294,7 +294,8 @@ function analyze(src) {
   //   - a statement-level assignment to a plain name, possibly through ternary branches and concatenation with string
   //     literals and other derived values;
   //   - a truthiness test: !v, v && ..., v ? ... : ..., if (v);
-  //   - a comparison with a registry entry's keys (x.keys, x a parameter of a SHORTCUTS.some/filter/find/... callback),
+  //   - a comparison with a registry entry's keys (x.keys, x the first parameter of a SHORTCUTS.some/filter/find/...
+//     callback; inside scDispatch that entry's keys may be used for nothing else),
   //     or, for a raw name or a read only, with a named key of two or more characters (Escape, ArrowDown);
   //   - the argument of a registry entry's keys.indexOf().
   // Anything else is reported: a one-character or numeric comparison, a range comparison, a regex, switch, charCodeAt,
@@ -346,11 +347,15 @@ function analyze(src) {
   }
   const NAMED_LIT = /^[A-Za-z][A-Za-z0-9]+$/;
   const REG_METHOD = /^(?:some|filter|find|findIndex|findLast|findLastIndex|every|forEach)$/;
-  const regEntry = j => { // `x.keys` at j..j+2, x a parameter of a SHORTCUTS.<method>(callback)
+  // a callback passed straight to SHORTCUTS.<some|filter|find|...>, whose first parameter is a registry entry
+  const isRegCallback = f => isP(f.start - 1, '(') && !!toks[f.start - 2] && REG_METHOD.test(toks[f.start - 2].v) && isP(f.start - 3, '.') && !!toks[f.start - 4] && toks[f.start - 4].v === 'SHORTCUTS' && !isP(f.start - 5, '.');
+  const regEntry = j => { // `x.keys` at j..j+2, x the entry parameter of a registry callback
     if (!(isId(j) && !isP(j - 1, '.') && !isP(j - 1, '?.') && isP(j + 1, '.') && toks[j + 2] && toks[j + 2].v === 'keys')) return false;
     const f = containing(j).find(g => g.vars.has(toks[j].v));
-    return !!f && f.params.includes(toks[j].v) && isP(f.start - 1, '(') && !!toks[f.start - 2] && REG_METHOD.test(toks[f.start - 2].v) && isP(f.start - 3, '.') && !!toks[f.start - 4] && toks[f.start - 4].v === 'SHORTCUTS' && !isP(f.start - 5, '.');
+    return !!f && f.params[0] === toks[j].v && isRegCallback(f);
   };
+  const regOk = new Set(); // entry tokens whose `.keys` an allowed use consumed
+  const regUsed = j => { regOk.add(j); return true; };
   const termAt = j => !toks[j] || (toks[j].t === 'p' && ['&&', '||', '?', ':', ')', ';', ',', '}', ']'].includes(toks[j].v));
   const leadAt = j => !toks[j] || (toks[j].t === 'p' && ['(', '&&', '||', '?', ':', ';', ',', '{', '}', '='].includes(toks[j].v)) || (isId(j) && toks[j].v === 'return');
   const stmtStart = j => { // the assignment target at j starts a statement or a declaration
@@ -402,12 +407,12 @@ function analyze(src) {
         break;
       }
       const p = s - 1, q = e + 1;
-      if (toks[q] && toks[q].t === 'p' && CMP.has(toks[q].v)) return !concat && (regEntry(q + 1) ? termAt(q + 4) : (raw && !!toks[q + 1] && toks[q + 1].t === 'str' && NAMED_LIT.test(toks[q + 1].v) && termAt(q + 2)));
-      if (toks[p] && toks[p].t === 'p' && CMP.has(toks[p].v)) return !concat && (regEntry(p - 3) ? leadAt(p - 4) : (raw && !!toks[p - 1] && toks[p - 1].t === 'str' && NAMED_LIT.test(toks[p - 1].v) && leadAt(p - 2)));
+      if (toks[q] && toks[q].t === 'p' && CMP.has(toks[q].v)) return !concat && (regEntry(q + 1) ? (termAt(q + 4) && regUsed(q + 1)) : (raw && !!toks[q + 1] && toks[q + 1].t === 'str' && NAMED_LIT.test(toks[q + 1].v) && termAt(q + 2)));
+      if (toks[p] && toks[p].t === 'p' && CMP.has(toks[p].v)) return !concat && (regEntry(p - 3) ? (leadAt(p - 4) && regUsed(p - 3)) : (raw && !!toks[p - 1] && toks[p - 1].t === 'str' && NAMED_LIT.test(toks[p - 1].v) && leadAt(p - 2)));
       if (isP(p, '!') || isP(q, '&&') || isP(q, '?')) return true;
       if (isP(p, '(') && isP(q, ')')) {
         if (isId(p - 1) && ['if', 'while'].includes(toks[p - 1].v)) return true;
-        if (toks[p - 1] && toks[p - 1].v === 'indexOf' && isP(p - 2, '.') && toks[p - 3] && toks[p - 3].v === 'keys' && isP(p - 4, '.') && regEntry(p - 5)) return true;
+        if (toks[p - 1] && toks[p - 1].v === 'indexOf' && isP(p - 2, '.') && toks[p - 3] && toks[p - 3].v === 'keys' && isP(p - 4, '.') && regEntry(p - 5)) return regUsed(p - 5);
         if (isId(p - 1) || isP(p - 1, ')') || isP(p - 1, ']')) return false; // a call
         s = p; e = q; continue;                                             // grouping parentheses
       }
@@ -426,6 +431,18 @@ function analyze(src) {
   for (const [s, e, raw, prop] of uses) {
     if (prop && prop !== 'key') errs.push('dispatcher tests a key itself (only `key` may be read in scDispatch): ' + at(s));
     else if (!allowed(s, ext(e), raw)) errs.push('dispatcher tests a key itself (a key-derived value outside the allow-list): ' + at(s));
+  }
+  // Inside scDispatch a registry entry may only be read as x.<other property>, or as x.keys in an allowed comparison or
+  // keys.indexOf() with a derived value: in s.keys===name&&s.keys==='p', the second test is a test of the key itself.
+  if (disp && dispReads.length) for (const f of fns) { // only where a key read reaches scDispatch
+    if (!inDisp(f.start) || !f.params[0] || !isRegCallback(f)) continue;
+    const n = f.params[0];
+    for (let j = f.body[0] + 1; j < f.body[1]; j++) {
+      if (!isId(j) || toks[j].v !== n || isP(j - 1, '.') || isP(j - 1, '?.') || inParams.has(j)) continue;
+      if (containing(j).find(g => g.vars.has(n)) !== f) continue;
+      if (isP(j + 1, '.') && isId(j + 2) && toks[j + 2].v !== 'keys' && !isP(j + 3, '(')) continue;
+      if (!regOk.has(j)) errs.push("dispatcher tests a key itself (a registry entry's keys outside the allow-list): " + at(j));
+    }
   }
 
   // ---- destructuring a key property out of an event, or as a parameter of a function that receives one ----
@@ -585,6 +602,12 @@ const CASES = [
   ['dispatcher returns an assignment of the key', H('', T("var z;if(mod)return z=k;")), 'D'],
   ['dispatcher assignment of a test on the key', H('', T("var z=k.startsWith('q');if(z){}")), 'D'],
   ['dispatcher stores the key in an array element', H('', T("var o=[];o[0]=k;")), 'D'],
+  ['#36 IVV-4 registry method outside the list (reduce with a fake entry)', H('', T("if(SHORTCUTS.reduce(function(e){return e.keys===name?1:0},{keys:'q'})===1){}")), 'D'],
+  ['registry entry keys also compared with a literal', H('', T("SHORTCUTS.find(function(s){return s.keys===name&&s.keys==='p'});")), 'D'],
+  ['registry entry keys run through charAt', H('', T("SHORTCUTS.find(function(s){return s.keys===name&&s.keys.charAt(0)==='p'});")), 'D'],
+  ['registry entry keys aliased', H('', T("SHORTCUTS.some(function(s){var kk=s.keys;return kk==='p'});")), 'D'],
+  ['registry entry handed to a helper', H('', T("SHORTCUTS.some(function(s){return chk(s)});")), 'D'],
+  ['registry callback array parameter is not an entry', H('', T("SHORTCUTS.some(function(s,i,a){return a.keys===name});")), 'D'],
 ];
 // Page cases run checkPage, i.e. both layers over every inline block: they pin the block scan and the union of the layers.
 const PAGE_CASES = [
