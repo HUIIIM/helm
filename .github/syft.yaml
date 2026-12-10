@@ -1,0 +1,10 @@
+# Syft configuration for the Helm build SBOM (tool version pinned in
+# .github/workflows/build.yml). Helm is a static PWA with no package
+# manager, so file inventory with digests is what makes the SBOM identify
+# the exact shipped bytes; package catalogers stay enabled so future
+# dependencies are picked up without a pipeline change.
+file:
+  metadata:
+    selection: all
+    digests:
+      - sha256
