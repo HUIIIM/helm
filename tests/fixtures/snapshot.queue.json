@@ -391,7 +391,7 @@
         "actor": "seat-secretary",
         "requested_at": "2026-11-10T00:12:00Z",
         "subject_ref": null,
-        "effect": "Hold all spend above $30 for explicit sign-off",
+        "effect": "Hold every payment, any amount, for explicit sign-off",
         "content_hash": "sha256:35b17d754270fc924bac2fb2caa13101bb1ff92aaaf87acaa1e465ae475dc783",
         "decided_at": null,
         "decided_via": null,
