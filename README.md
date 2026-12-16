@@ -190,6 +190,13 @@
 - Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
 - Service worker: helm-shell-v22. #35/#36: the dispatcher no longer tests `?` itself. `?` reaches the registry like every other key, and the sheet's close-on-`?` looks up the binding whose action is `help`. As a result Ctrl/⌘+`?` no longer opens the sheet: only registry bindings act, and `?` alone still does. The dispatcher's "Esc keeps its browser default" test reads `k!=='Escape'` (the raw key) instead of the built registry name, with the same behaviour.
 
+## Licence
+
+Proprietary — Copyright (c) 2026 VERTCITY LLC. All rights reserved. See
+[LICENSE](LICENSE). This repository is not open source; access is for
+viewing only and grants no licence or right to use any code or asset
+contained herein.
+
 ---
 
 Jiahui Miao — Participates in 3GPP working on 6G core network standards; founder of vertciti, building [N=1 personal AI infrastructure](https://vertciti.com/en/answers/n1-personal-ai/).
