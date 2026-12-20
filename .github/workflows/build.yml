@@ -1,0 +1,81 @@
+name: build
+
+on:
+  push:
+    branches: ["主要"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stage shipped PWA files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/icons
+          cp index.html manifest.webmanifest sw.js dist/
+          cp icons/icon.svg icons/icon-180.png icons/icon-192.png icons/icon-512.png dist/icons/
+          test -s dist/index.html
+          test -s dist/manifest.webmanifest
+          test -s dist/sw.js
+
+      # Helm currently ships no package-manager dependencies. Syft still
+      # inventories every staged file with a SHA-256 digest (see
+      # .github/syft.yaml), so the SBOM identifies the exact shipped bytes
+      # today and picks up real components automatically if a lockfile or
+      # vendored dependency is ever added to the staged output.
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: dist
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          config: .github/syft.yaml
+          syft-version: v1.57.2
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - name: Verify SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, sys
+          p = pathlib.Path("sbom.cdx.json")
+          d = json.loads(p.read_text())
+          assert d.get("bomFormat") == "CycloneDX", d.get("bomFormat")
+          assert d.get("specVersion"), "missing specVersion"
+          comps = d.get("components") or []
+          files = [c for c in comps if c.get("type") == "file"]
+          print(f"CycloneDX {d['specVersion']}: {len(comps)} components, {len(files)} files, {p.stat().st_size} bytes")
+          for c in comps:
+              print(" -", c.get("type"), c.get("name"))
+          if not comps:
+              sys.exit("SBOM has no components; staged-file inventory is missing")
+          PY
+
+      - name: Archive build with SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helm-build-${{ github.sha }}
+          path: |
+            dist/
+            sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 90
