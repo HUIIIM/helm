@@ -2,6 +2,30 @@
 
 董事长 2026-10-06 原令：做一个真实的 app，电脑、手机都能运行；先把 app 壳子、AI 智能体、架子全搭起来，没有功能的用静态模拟。无合约前置（董事长明示签不了合约，按本 chat 指令授权推进）。
 
+*EN:* Helm is a static, installable web app that puts one person's morning briefing, schedule, AI team and pending decisions on phone and desktop.
+
+| | |
+|---|---|
+| 状态 Status | active · early；没有版本标签，外壳版本 `v23`（`sw.js`）；未配置快照地址时只显示本机数据 |
+| 在线地址 Live | [huiiim.github.io/helm](https://huiiim.github.io/helm/)（GitHub Pages，公开静态页，无需登录） |
+| 形态 Form | 静态 PWA：`index.html`、`sw.js`、`manifest.webmanifest`；零依赖、无服务端 |
+| 语言 Languages | 界面简体中文与 English |
+| 许可证 Licence | 专有 Proprietary（[LICENSE](LICENSE)） |
+| 联系 Contact | 安全漏洞：[SECURITY.md](SECURITY.md) · 产品：[vertciti.com](https://vertciti.com) |
+
+[产品一页纸](docs/PRODUCT.md) · [架构](docs/ARCHITECTURE.md) · [运行手册](docs/RUNBOOK.md) · [数据处理](docs/PRIVACY.md) · [变更记录](CHANGELOG.md)
+
+## 快速开始 Quick start
+
+```bash
+git clone https://github.com/HUIIIM/helm && cd helm
+python3 -m http.server 8000        # 打开 http://127.0.0.1:8000
+node tests/node-check.js           # 语法、CSP 哈希、快捷键登记表
+node tests/contract-check.js       # 快照契约与全部 fixture
+```
+
+浏览器级测试 `node tests/live/inbox.live.js` 需要 Playwright 与 Chromium。
+
 ## 登记与验收
 - 登记：跟踪项 goal_c6b9c5d42ad3（FIT app 骨架部署与验收）；本文件为该项标准载体（需求＋红线＋状态日志）。
 - 主人：个人侧聊席 58f79828（J.A.R.V.I.S.）。
@@ -189,6 +213,10 @@
   - A 161-case self-test runs with every `node tests/node-check.js`: 157 `analyze()` cases and 4 page cases through `checkPage()`. Each case names the kind of report it expects, so disabling any single rule, widening any allow-list entry, or dropping either layer or the block scan fails at least one case. Every case embeds a dispatcher of the production shape, so tightening the allow-list past the real page fails too. It covers the seven #35 evasions, the #36 routes and the residual forms found in review, and the legitimate forms that must pass. Those are named keys, the 229 guard, the storage listener, seat data with a `key` field, non-key listeners, a parameter named `event`, and regex or comment text.
 - Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
 - Service worker: helm-shell-v22. #35/#36: the dispatcher no longer tests `?` itself. `?` reaches the registry like every other key, and the sheet's close-on-`?` looks up the binding whose action is `help`. As a result Ctrl/⌘+`?` no longer opens the sheet: only registry bindings act, and `?` alone still does. The dispatcher's "Esc keeps its browser default" test reads `k!=='Escape'` (the raw key) instead of the built registry name, with the same behaviour.
+
+## 安全 Security
+
+漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 issue。数据存在哪里、怎么清除，见 [docs/PRIVACY.md](docs/PRIVACY.md)。
 
 ## Licence
 

@@ -1,0 +1,26 @@
+# Zero-dependency gates on every PR. vertciti standard QA-1.
+# node-check: inline script parses, CSP hash matches, shortcut registry and key-read rules hold.
+# contract-check: snapshot schema, invariants and every fixture's expected violation set.
+# The Playwright suite (tests/live/inbox.live.js) is not run here; run it by hand.
+name: Tests
+on:
+  push:
+    branches: ["主要"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gates:
+    name: node-check, contract-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Gates
+        run: node --test tests/node-check.js tests/contract-check.js
