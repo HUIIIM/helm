@@ -375,5 +375,47 @@
         "display_title": "Order spare hinges for the repair pilot"
       }
     ]
+  },
+  "demo_local": {
+    "plan": [
+      {
+        "display_title": "Compare the two glass sample quotes",
+        "time": "09:30-10:15",
+        "quadrant": "urgent-important",
+        "done": false
+      },
+      {
+        "display_title": "Draft the repair pilot checklist",
+        "time": "14:00-15:00",
+        "quadrant": "not-urgent-important",
+        "done": false
+      }
+    ],
+    "decision_log": [
+      {
+        "log_id": "demo-log-01",
+        "seq": 1,
+        "queue_id": "demo-q-05",
+        "action": "approve",
+        "proposed_state": "approved",
+        "decision_note": "Approve. One studio day is enough, and it can be cancelled free of charge.",
+        "decided_at": "2026-12-30T15:12:00Z",
+        "reviewed_at": "2026-12-30T15:10:00Z",
+        "decided_via": "helm-pwa-local-log",
+        "supersedes": null,
+        "basis": {
+          "content_hash": "sha256:f869d9e1458b3c29155335cd6d22c742f61a29128daa45bb728afef12977885f",
+          "kind": "publish",
+          "state": "pending",
+          "subject_ref": "demo-goal-photos",
+          "requested_at": "2026-12-30T13:10:00Z",
+          "generation_seq": 128,
+          "projection_version": 2,
+          "snapshot_state": "demo",
+          "snapshot_fetched_at": null
+        },
+        "delivery": "local_only"
+      }
+    ]
   }
 }
