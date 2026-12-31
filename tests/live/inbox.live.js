@@ -1,4 +1,4 @@
-// Live test for the pending inbox (Helm slice 3): two widths (390 / 1440), every queue fixture, zero-PAGEERROR gate.
+// Live test for the ontology console and its action queue: two widths (390 / 1440), every queue fixture, zero-PAGEERROR gate.
 // Run from anywhere:  node tests/live/inbox.live.js [shots-dir]
 // Needs: Node 18+ and Playwright with Chromium (require('playwright')). The script serves the repo itself on a free
 // 127.0.0.1 port; nothing is written outside the shots directory (default: <tmp>/helm-live-shots).
@@ -55,13 +55,23 @@ async function open(browser, w, h, fixture, opts) {
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
-  await page.goto(BASE + '/index.html');
+  await page.goto(BASE + '/index.html#/' + (opts.view || 'actions'));
   await page.waitForTimeout(700);
   return { ctx, page, errs, reqs };
 }
 // The demo answers with JSON null: the page then has no snapshot at all and falls back to true local-only.
 const NO_DEMO = { route: page => page.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: 'null' })) };
-const hostSel = w => (w >= 1024 ? '#wp-pending-b' : '#approvalsBlock');
+const HOST = '#actionsHost';
+// Device views sit behind "More" on the phone's bottom bar.
+async function nav(page, v) { const b = page.locator(`nav button[data-v="${v}"]`); if (!(await b.isVisible())) await page.locator('#navMore').click(); await b.click(); }
+async function closeDetail(page) { const b = page.locator('#detail [data-d="close"]'); if (await b.isVisible()) await b.click(); }
+async function closeSheet(page) { const b = page.locator('#inboxSheet [data-inbox-close]').first(); if (await b.isVisible()) await b.click(); await closeDetail(page); }
+// The way to the local decision sheet: select the queue item (first listed without an id), then its Action panel button.
+async function openSheet(page, id) {
+  await closeSheet(page);
+  await page.locator(id ? `${HOST} [data-obj="queue:${id}"]` : `${HOST} [data-obj]`).first().click();
+  await page.locator('#detailBody [data-inbox-open]').click();
+}
 const log = page => page.evaluate(() => { const r = localStorage.getItem('helm.decisions.v1'); return r ? JSON.parse(r) : null; });
 const logLen = async page => { const l = await log(page); return l ? l.entries.length : 0; };
 // Two-step decision: step 1 (choice + reason, "next") never writes; step 2 is a separate confirm button.
@@ -79,20 +89,16 @@ async function decide(page, S, choice, reason) {
 async function mainFlow(browser, w, h) {
   console.log(`\n== main fixture @ ${w}x${h}`);
   const { ctx, page, errs, reqs } = await open(browser, w, h, 'snapshot.queue.json', { dsf: 2 });
-  const host = hostSel(w);
+  const host = HOST;
   const H = page.locator(host);
   ok(await H.isVisible(), 'inbox host visible');
-  const badgeSel = w >= 1024 ? '.pend-badge' : '.ov-badge';
-  ok((await H.locator(badgeSel).first().textContent()) === '31', 'orange capsule shows 31 awaiting decision');
+  const badge = () => page.locator('#navActN').textContent();
+  ok((await badge()) === '31', 'orange capsule shows 31 awaiting decision');
   ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 已记录待封印 0'), 'summary line 40 / 31 / 0');
   ok((await H.locator('.inbox-tab[aria-pressed="true"]').textContent()).startsWith('待决'), 'default tab is pending');
-  const rowsTodo = await H.locator('.inbox-row').count();
-  ok(w >= 1024 ? rowsTodo === 31 : rowsTodo === 6, 'pending rows listed (31 desktop / 6 collapsed on phone)', rowsTodo);
+  const rowsTodo = await H.locator('[data-obj]').count();
+  ok(rowsTodo === 31, 'all 31 pending rows listed', rowsTodo);
   await page.screenshot({ path: path.join(SHOTS, `inbox-list-${w}.png`), fullPage: w < 1024 });
-  if (w < 1024) {
-    await H.locator('[data-inbox-more]').click();
-    ok(await H.locator('.inbox-row').count() === 31, 'phone: show-all expands to 31');
-  }
   const allText = await H.textContent();
   ok(allText.includes('cq18 · ceo_ruling'), 'title fallback "cq18 · ceo_ruling"');
   ok(allText.includes('Tooling budget cap'), 'title_map title shown when present (cq01)');
@@ -100,34 +106,32 @@ async function mainFlow(browser, w, h) {
   ok(allText.includes('actor 未记录'), 'null actor rendered as words');
   ok(allText.includes('提请时间未记录'), 'null requested_at rendered as words');
   // first row is the longest-waiting item
-  const firstId = await H.locator('.inbox-row').first().getAttribute('data-inbox-open');
+  const firstId = await H.locator('[data-obj]').first().getAttribute('data-obj');
   const expectFirst = await page.evaluate(async () => { const d = await (await fetch('/tests/fixtures/snapshot.queue.json')).json(); const p = d.queue.items.filter(i => i.state === 'pending' && i.requested_at).sort((a, b) => a.requested_at < b.requested_at ? -1 : 1); return p[0].queue_id; });
-  ok(firstId === expectFirst, 'pending sorted longest-waiting first', [firstId, expectFirst]);
+  ok(firstId === 'queue:' + expectFirst, 'pending sorted longest-waiting first', [firstId, expectFirst]);
   // tabs
   await H.locator('[data-inbox-tab="approved"]').click();
-  ok(await H.locator('.inbox-row').count() === 4, 'approved tab: 4');
+  ok(await H.locator('[data-obj]').count() === 4, 'approved tab: 4');
   await H.locator('[data-inbox-tab="rejected"]').click();
-  ok(await H.locator('.inbox-row').count() === 2, 'rejected tab: 2');
+  ok(await H.locator('[data-obj]').count() === 2, 'rejected tab: 2');
   await H.locator('[data-inbox-tab="executed"]').click();
-  ok(await H.locator('.inbox-row').count() === 2, 'executed tab: 2');
+  ok(await H.locator('[data-obj]').count() === 2, 'executed tab: 2');
   await H.locator('[data-inbox-tab="unknown"]').click();
-  ok(await H.locator('.inbox-row').count() === 1, 'unknown tab: 1');
+  ok(await H.locator('[data-obj]').count() === 1, 'unknown tab: 1');
   await H.locator('[data-inbox-tab="all"]').click();
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  ok(await H.locator('.inbox-row').count() === 40, 'all tab: 40');
+  ok(await H.locator('[data-obj]').count() === 40, 'all tab: 40');
   ok((await H.locator('[data-inbox-tab="logged"]').count()) === 0, 'logged tab hidden while empty');
   await H.locator('[data-inbox-tab="todo"]').click();
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
 
   // detail: cq18
-  await H.locator('[data-inbox-open="cq18"]').click();
+  await openSheet(page, 'cq18');
   const S = page.locator('#inboxSheet');
   ok(await S.isVisible(), 'detail sheet opens');
   ok((await S.locator('#inboxSheetTitle').textContent()) === 'cq18 · ceo_ruling', 'detail title uses fallback');
   ok((await S.textContent()).includes('无显示标题（title_map 无此件）'), 'fallback note shown');
-  ok(await S.locator('.inbox-f').count() === 12, 'all 12 fields listed');
+  ok(await S.locator('.inbox-f').count() === 13, 'all 13 fields listed (decided_by included)');
   const fields = await S.locator('.inbox-fields').textContent();
-  ok(fields.includes('decided_at待决') && fields.includes('decided_via待决') && fields.includes('decision_note待决'), 'decided_* null shown as 待决');
+  ok(fields.includes('decided_by待决') && fields.includes('decided_at待决') && fields.includes('decided_via待决') && fields.includes('decision_note待决'), 'decided_* null shown as 待决');
   ok(fields.includes('无关联对象'), 'null subject_ref shown as words');
   ok((await S.locator('.inbox-verbatim').first().textContent()) === 'Record the ruling on external issue references in the decision register', 'text effect rendered verbatim');
   ok(await S.locator('.inbox-diff').count() === 0, 'no diff table for a text effect');
@@ -173,18 +177,20 @@ async function mainFlow(browser, w, h) {
   ok((await S.locator('.inbox-flash').textContent()).includes('已记入本地日志并回读确认。尚未回写中枢'), 'saved flash states not written back');
   ok((await S.locator('.inbox-entry .tags').first().textContent()).includes('待封印 · 未回写'), 'entry tagged awaiting seal, not written back');
   await page.screenshot({ path: path.join(SHOTS, `inbox-detail-saved-${w}.png`) });
-  ok((await H.locator(badgeSel).first().textContent()) === '30', 'capsule drops to 30 after local decision');
+  ok((await badge()) === '30', 'capsule drops to 30 after local decision');
   ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 30 · 已记录待封印 1'), 'summary 30 / 1');
   // next pending
   await S.locator('[data-inbox-nexttodo]').click();
   const nextTitle = await S.locator('#inboxSheetTitle').textContent();
   ok(nextTitle !== 'cq18 · ceo_ruling', 'next-pending moves to another item', nextTitle);
   await page.keyboard.press('Escape');
-  ok(!(await S.isVisible()), 'Esc closes the sheet');
+  ok(!(await S.isVisible()) && await page.locator('#detail').isVisible(), 'Esc closes the sheet only; the object stays open');
+  await page.keyboard.press('Escape');
+  ok(!(await page.locator('#detail').isVisible()), 'a second Esc closes the object');
   // logged tab + re-decide + withdraw
   await H.locator('[data-inbox-tab="logged"]').click();
-  ok(await H.locator('.inbox-row').count() === 1 && (await H.locator('.inbox-local').textContent()).includes('本地已记录：批准 · 待封印（未回写）'), 'logged tab shows the item with a not-written-back marker');
-  await H.locator('[data-inbox-open="cq18"]').click();
+  ok(await H.locator('[data-obj]').count() === 1 && (await H.locator('.inbox-local').textContent()).includes('本地已记录：批准 · 待封印（未回写）'), 'logged tab shows the item with a not-written-back marker');
+  await openSheet(page, 'cq18');
   await S.locator('[data-inbox-mode="redecide"]').click();
   ok(await S.locator('#inboxSubmit').isDisabled(), 're-decide form starts disabled');
   let st = await decide(page, S, 'reject', 'Changed my mind: reject.');
@@ -199,28 +205,27 @@ async function mainFlow(browser, w, h) {
   lg = await log(page);
   ok(lg.entries.length === 3 && lg.entries[2].action === 'withdraw' && lg.entries[2].proposed_state === null, 'withdraw appended (append-only log, 3 entries)');
   ok(await S.locator('#inboxForm').count() === 1 && await S.locator('.inbox-choice').count() === 1, 'after withdraw the decide form is back');
-  await S.locator('[data-inbox-close]').click();
-  ok((await H.locator(badgeSel).first().textContent()) === '31', 'capsule back to 31 after withdraw');
+  await closeSheet(page);
+  ok((await badge()) === '31', 'capsule back to 31 after withdraw');
   // hub-decided and unknown items are closed
   await H.locator('[data-inbox-tab="approved"]').click();
-  await H.locator('.inbox-row').first().click();
+  await openSheet(page);
   ok(await S.locator('#inboxForm').count() === 0 && (await S.textContent()).includes('中枢队列已有决定，不在此改写'), 'approved item: no form');
   ok(!(await S.locator('.inbox-fields').textContent()).includes('decided_at待决'), 'approved item shows its decided_at');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   await H.locator('[data-inbox-tab="unknown"]').click();
-  await H.locator('.inbox-row').first().click();
+  await openSheet(page);
   ok(await S.locator('#inboxForm').count() === 0 && (await S.textContent()).includes('fail-closed'), 'unknown-state item: closed (fail-closed)');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   // subject link -> object detail
   await H.locator('[data-inbox-tab="all"]').click();
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  await H.locator('[data-inbox-open="cq01"]').click();
+  await openSheet(page, 'cq01');
   ok((await S.locator('#inboxSheetTitle').textContent()) === 'Tooling budget cap', 'titled item uses title_map title');
   ok((await S.locator('.inbox-d-sub').textContent()).includes('cq01'), 'queue_id still shown next to a display title');
   await S.locator('[data-inbox-subject-type]').click();
   ok(!(await S.isVisible()), 'subject link closes the sheet');
-  ok(await page.locator(w >= 1024 ? '#wp-detail-b .obj-title' : '#objDetail.open .obj-title').first().textContent() === 'Ship Helm overview', 'subject link opens the goal object');
-  if (w < 1024) await page.locator('#objDetail [data-obj-close]').click();
+  ok(await page.locator('#dTitle').textContent() === 'Ship Helm overview', 'subject link opens the goal object');
+  await closeDetail(page);
   // decision log sheet + export
   await H.locator('[data-inbox-log]').click();
   ok((await S.locator('#inboxSheetTitle').textContent()) === '决策日志' && await S.locator('.inbox-entry').count() === 3, 'log sheet lists 3 entries');
@@ -233,16 +238,18 @@ async function mainFlow(browser, w, h) {
   await S.locator('[data-inbox-json]').click();
   ok(JSON.parse(await S.locator('.inbox-json').inputValue()).entries.length === 3, 'JSON text view matches');
   await page.screenshot({ path: path.join(SHOTS, `inbox-log-${w}.png`) });
-  await S.locator('[data-inbox-close]').click();
-  // search -> detail
-  await page.locator(w >= 1024 ? '#searchFieldBtn' : '#searchBtn').click();
-  await page.locator('#globalSearch').fill('cq27');
-  ok(await page.locator('#searchResults .item').count() === 1, 'search by queue_id finds one item');
-  await page.locator('#searchResults [data-inbox-open]').click();
-  ok((await S.locator('#inboxSheetTitle').textContent()) === 'cq27 · ceo_ruling', 'search result opens the item detail');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
+  // command surface -> object -> item sheet
+  await page.locator('#searchBtn').click();
+  await page.locator('#cmd-input').fill('cq27');
+  ok(await page.locator('#cmd-list .st').count() === 1, 'search by queue_id finds one item');
+  await page.keyboard.press('Enter');
+  ok((await page.locator('#dTitle').textContent()) === 'cq27 · ceo_ruling', 'search result opens the object');
+  await page.locator('#detailBody [data-inbox-open]').click();
+  ok((await S.locator('#inboxSheetTitle').textContent()) === 'cq27 · ceo_ruling', 'its action opens the item sheet');
+  await closeSheet(page);
   // Me view card
-  await page.locator('nav button[data-v="v-me"]').click();
+  await nav(page, 'v-me');
   ok((await page.locator('#inboxLogCard').textContent()).includes('3 条记录'), 'Me view log card shows the count');
   // persistence across reload + storage hygiene
   await page.reload(); await page.waitForTimeout(700);
@@ -274,18 +281,16 @@ async function staleHashFlow(browser, w, h) {
     });
   };
   const { ctx, page, errs } = await open(browser, w, h, 'snapshot.queue.json', { route });
-  const H = page.locator(hostSel(w)), S = page.locator('#inboxSheet');
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  await H.locator('[data-inbox-open="cq18"]').click();
+  const H = page.locator(HOST), S = page.locator('#inboxSheet');
+  await openSheet(page, 'cq18');
   await decide(page, S, 'approve', 'Approve v1 content.');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 30'), 'logged before the change (30 pending)');
   mutate = true;
   await page.reload(); await page.waitForTimeout(700);
   ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 31 · 已记录待封印 0'), 'after hash change the item is back in pending (31)');
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  ok((await H.locator('[data-inbox-open="cq18"] .inbox-local').textContent()).includes('本地记录基于旧内容'), 'row flags the stale local record');
-  await H.locator('[data-inbox-open="cq18"]').click();
+  ok((await H.locator('[data-obj="queue:cq18"] .inbox-local').textContent()).includes('本地记录基于旧内容'), 'row flags the stale local record');
+  await openSheet(page, 'cq18');
   ok((await S.textContent()).includes('此件内容哈希已变化'), 'detail warns about the hash change');
   ok(await S.locator('#inboxForm').count() === 1 && await S.locator('#inboxSubmit').isDisabled(), 'decision form is offered again, gated');
   ok(errs.length === 0, 'zero page errors', errs);
@@ -304,26 +309,25 @@ async function sealFlow(browser, w, h) {
     });
   };
   const { ctx, page, errs } = await open(browser, w, h, 'snapshot.queue.json', { route });
-  const H = page.locator(hostSel(w)), S = page.locator('#inboxSheet');
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  await H.locator('[data-inbox-open="cq20"]').click();
+  const H = page.locator(HOST), S = page.locator('#inboxSheet');
+  await openSheet(page, 'cq20');
   await decide(page, S, 'approve', 'Approve cq20.');
   ok((await S.locator('.inbox-local-now .eyebrow').textContent()).includes('待封印 · 未回写'), 'pending hub item: local record awaiting seal');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   hub = 'approved';
   await page.reload(); await page.waitForTimeout(700);
   await H.locator('[data-inbox-tab="approved"]').click();
-  ok(await H.locator('.inbox-row').count() === 5, 'hub approved: item moves to the approved tab (5)');
-  ok((await H.locator('[data-inbox-open="cq20"] .inbox-local').textContent()).includes('中枢已定 · 与本地记录一致（已批准）'), 'row: hub state matches the local record');
-  await H.locator('[data-inbox-open="cq20"]').click();
+  ok(await H.locator('[data-obj]').count() === 5, 'hub approved: item moves to the approved tab (5)');
+  ok((await H.locator('[data-obj="queue:cq20"] .inbox-local').textContent()).includes('中枢已定 · 与本地记录一致（已批准）'), 'row: hub state matches the local record');
+  await openSheet(page, 'cq20');
   ok(await S.locator('#inboxForm').count() === 0 && (await S.locator('.inbox-local-now').textContent()).includes('与本地记录一致'), 'detail: closed, seal line shown');
   ok((await S.locator('.inbox-entry .tags').first().textContent()).includes('与本地记录一致'), 'history entry tagged with the seal');
   await page.screenshot({ path: path.join(SHOTS, `inbox-sealed-${w}.png`) });
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   hub = 'rejected';
   await page.reload(); await page.waitForTimeout(700);
   await H.locator('[data-inbox-tab="rejected"]').click();
-  ok((await H.locator('[data-inbox-open="cq20"] .inbox-local').textContent()).includes('中枢已定 · 与本地记录不同（中枢：已否决）'), 'row: hub decision differs from the local record');
+  ok((await H.locator('[data-obj="queue:cq20"] .inbox-local').textContent()).includes('中枢已定 · 与本地记录不同（中枢：已否决）'), 'row: hub decision differs from the local record');
   await H.locator('[data-inbox-log]').click();
   ok((await S.locator('.inbox-entry .tags').first().textContent()).includes('与本地记录不同'), 'log sheet shows the differing seal');
   ok(errs.length === 0, 'zero page errors', errs);
@@ -333,7 +337,7 @@ async function sealFlow(browser, w, h) {
 async function freshnessFlow(browser, w, h) {
   console.log(`\n== freshness from generated_at (ADR-0001 §4.4) @ ${w}x${h}`);
   const top = page => page.locator('#topSignalText').textContent();
-  const dataLine = async page => w >= 1024 ? page.locator('#wp-data-age').textContent() : page.locator('#snapshotNote').textContent();
+  const dataLine = page => page.locator('#pvAge').textContent();
   const iso = ms => new Date(Date.now() + ms).toISOString();
   let r = await open(browser, w, h, 'snapshot.queue.json');
   ok((await top(r.page)).startsWith('已连接'), 'generated 5 min ago: Live', await top(r.page));
@@ -343,11 +347,11 @@ async function freshnessFlow(browser, w, h) {
   r = await open(browser, w, h, 'snapshot.queue.json', { generatedAt: iso(-8 * 86400000) });
   ok((await top(r.page)).startsWith('快照较旧'), 'fetched just now but generated 8 days ago: Stale, not Live', await top(r.page));
   ok((await dataLine(r.page)).includes('数据生成于 8 天前'), 'data age shown (8 days)', await dataLine(r.page));
-  await r.page.locator('nav button[data-v="v-me"]').click();
+  await nav(r.page, 'v-me');
   ok((await r.page.locator('#snapshotStatus').textContent()).includes('数据生成于 8 天前'), 'Me view states the data age');
-  await r.page.locator('nav button[data-v="v-brief"]').click();
-  const H = r.page.locator(hostSel(w)), S = r.page.locator('#inboxSheet');
-  await H.locator('.inbox-row').first().click();
+  await nav(r.page, 'v-actions');
+  const H = r.page.locator(HOST), S = r.page.locator('#inboxSheet');
+  await openSheet(r.page);
   ok((await S.locator('.inbox-warn').first().textContent()).includes('当前显示的不是实时快照（快照较旧'), 'inbox detail warns on stale data');
   ok((await S.locator('.inbox-warn').first().textContent()).includes('数据生成于 8 天前'), 'the warning names the data age, not the fetch age');
   await decide(r.page, S, 'approve', 'Decided on stale data.');
@@ -384,7 +388,7 @@ async function cspFlow(browser, w, h) {
   const p = r.page;
   const csp = await p.evaluate(() => { const m = document.querySelector('meta[http-equiv="Content-Security-Policy"]'); return m ? m.content : null; });
   ok(!!csp && /script-src 'sha256-[A-Za-z0-9+/=]+'/.test(csp) && !/unsafe-eval/.test(csp) && !/script-src[^;]*unsafe-inline/.test(csp), 'meta CSP present; scripts allowed by hash only', csp);
-  ok((await p.locator('.inbox-row').count()) > 0 && (await p.locator('#topSignalText').textContent()).startsWith('已连接'), 'app runs and loads the https snapshot under the CSP');
+  ok((await p.locator(HOST + ' [data-obj]').count()) > 0 && (await p.locator('#topSignalText').textContent()).startsWith('已连接'), 'app runs and loads the https snapshot under the CSP');
   ok((await p.evaluate(() => window.__cspv)).length === 0, 'no violation during normal load', await p.evaluate(() => window.__cspv));
   const sw = await p.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(r => r.active ? r.active.scriptURL : 'no-active'), new Promise(res => setTimeout(() => res('timeout'), 5000))]));
   ok(typeof sw === 'string' && sw.endsWith('/sw.js'), 'the service worker registers and activates under the CSP (worker-src)', sw);
@@ -432,7 +436,7 @@ async function realtimeFlow(browser, w, h) {
   const r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await outlet(page, plan, log); page.on('request', q => { if (q.url().includes('/tests/fixtures/snapshot.queue.json')) snapFetches++; }); } });
   const p = r.page;
   const state = () => p.locator('#rtState').textContent();
-  await p.locator('nav button[data-v="v-me"]').click();
+  await nav(p, 'v-me');
   ok(await p.locator('#rtCard').isVisible() && (await state()).startsWith('实时通道未连接'), 'Me view: realtime card, not connected by default');
   ok(log.stream.length === 0 && log.exchange.length === 0, 'no outlet request without a token');
   // URL guards
@@ -477,11 +481,7 @@ async function realtimeFlow(browser, w, h) {
     return { inBlob: /tok-SECRET|abc123/.test(blob), dbs, outletCached: cached.includes('outlet.helm.test') };
   });
   ok(!leak.inBlob && leak.dbs.length === 0 && !leak.outletCached, 'token absent from storage, cookies, IndexedDB, history.state and DOM; outlet never in Cache Storage', leak);
-  if (w >= 1024) {
-    await p.locator('nav button[data-v="v-brief"]').click();
-    ok((await p.locator('#wp-rt-state').textContent()).includes('401'), 'Wall situation panel shows the realtime state separately');
-    await p.locator('nav button[data-v="v-me"]').click();
-  }
+  ok((await p.locator('#pvStream').textContent()).includes('401'), 'provenance strip states the realtime state separately');
   await p.screenshot({ path: path.join(SHOTS, `realtime-me-${w}.png`), fullPage: true });
   // Expiry (exchange grants 3 s; client honours the earlier of expires_at and 12 h)
   await p.locator('#rtCode').fill('SHORT2'); await p.locator('#rtConnectCode').click();
@@ -501,7 +501,7 @@ async function realtimeFlow(browser, w, h) {
   await p.waitForFunction(() => window.__rtStates.includes('live') && document.getElementById('rtDisconnect') && !document.getElementById('rtDisconnect').disabled, null, { timeout: 8000 });
   await p.reload(); await p.waitForTimeout(900);
   const nAfterReload = log.stream.length;
-  await p.locator('nav button[data-v="v-me"]').click();
+  await nav(p, 'v-me');
   ok((await state()).startsWith('实时通道未连接') && (await p.locator('#rtDetail').textContent()).includes('刷新或重新打开页面后需要重新提供令牌'), 'refresh: token gone, state says why');
   await p.waitForTimeout(1500);
   ok(log.stream.length === nAfterReload, 'refresh: no stream request without a new token');
@@ -513,41 +513,38 @@ async function realtimeFlow(browser, w, h) {
 
 async function honestStatesFlow(browser, w, h) {
   console.log(`\n== honest loading / failure / null counts (#18 DES-6, INT-4) @ ${w}x${h}`);
-  const host = w >= 1024 ? '#wall' : '#companyBody';
+  const host = '#v-ops';
   const text = async p => (await p.locator(host).innerText()).replace(/\s+/g, ' ');
   const top = p => p.locator('#topSignalText').textContent();
   // 1. configured snapshot still loading (fixture held back 3 s)
-  let r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => { await new Promise(res => setTimeout(res, 3000)); await q.fallback(); }); } });
+  let r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => { await new Promise(res => setTimeout(res, 3000)); await q.fallback(); }); } });
   let tx = await text(r.page);
   ok((await top(r.page)).startsWith('正在加载'), 'loading: top bar says loading, not "not connected"', await top(r.page));
   ok(tx.includes('正在加载') && !tx.includes('本地模式'), 'loading: panels say loading, never "local-only"', tx.slice(0, 200));
-  if (w < 1024) ok(!/目标总数 0|24小时内有更新 0/.test(tx) && /目标总数 —/.test(tx), 'loading: twin stats show — not 0', tx.slice(0, 80));
+  ok(!/目标总数 0/.test(tx) && /目标总数 —/.test(tx), 'loading: figures show —, not 0', tx.slice(0, 80));
   await r.page.waitForFunction(() => document.getElementById('topSignalText').textContent.startsWith('已连接'), null, { timeout: 8000 });
   ok(!(await text(r.page)).includes('正在加载'), 'after load: loading text gone');
   ok(r.errs.length === 0, 'zero page errors (loading)', r.errs); await r.ctx.close();
   // 2. configured snapshot whose fetch fails, no cache
-  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', q => q.abort()); } });
+  r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', q => q.abort()); } });
   tx = await text(r.page);
   ok((await top(r.page)).startsWith('未连接') && tx.includes('快照未取得') && !tx.includes('本地模式') && !tx.includes('正在加载'), 'failed fetch, no cache: says "not obtained", not local-only or loading', tx.slice(0, 200));
   ok(r.errs.filter(e => !/Failed to load resource|ERR_FAILED/.test(e)).length === 0, 'zero page errors (failed fetch)'); await r.ctx.close();
   // 3. true local-only (no URL configured, demo not available): local-only is the honest word here
-  r = await open(browser, w, h, '', NO_DEMO);
+  r = await open(browser, w, h, '', { ...NO_DEMO, view: 'ops' });
   ok((await text(r.page)).includes('本地模式') && (await top(r.page)).startsWith('本地模式'), 'no URL: local-only stated');
   ok(r.errs.length === 0, 'zero page errors (local-only)', r.errs); await r.ctx.close();
   // 4. counts the snapshot does not carry render as —, never 0
-  r = await open(browser, w, h, 'snapshot.queue.json', { route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+  r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', route: async page => { await page.route('**/tests/fixtures/snapshot.queue.json', async q => {
     const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'));
     body.overview.goals_total = null; body.overview.goals_named = null; body.overview.goals_activity_buckets.updated_last_24h = null; body.overview.staleness = null; body.fleet_health.degraded = null; delete body.fleet_health.down;
     await q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(body)) }); }); } });
-  if (w >= 1024) {
-    const pano = (await r.page.locator('#wp-goals-pano-b').innerText()).replace(/\s+/g, ' ');
-    const sit = (await r.page.locator('#wp-situation-b').innerText()).replace(/\s+/g, ' ');
-    ok(/^— /.test(pano) && pano.includes('个已命名目标 —') && pano.includes('24小时内有更新 —') && pano.includes('过期目标 —') && pano.includes('7天内有更新 1'), 'Wall goals: null total, named, 24 h and staleness show —; carried values unchanged', pano);
-    ok(sit.includes('降级 —') && sit.includes('宕机 —') && sit.includes('健康 3'), 'Wall health: null and missing counts show —', sit);
-  } else {
-    const ph = (await r.page.locator('#companyBody').innerText()).replace(/\s+/g, ' ');
-    ok(ph.includes('目标总数 — 24小时内有更新 —') && ph.includes('24小时内有更新: —') && ph.includes('7天内有更新: 1') && ph.includes('降级 —') && ph.includes('宕机 —'), 'phone: null counts show —, carried values unchanged', ph.slice(0, 300));
-  }
+  const kp = (await r.page.locator('.kpis').innerText()).replace(/\s+/g, ' ');
+  ok(/目标总数 — 已命名 —/.test(kp) && /过期目标 — —/.test(kp), 'null total, named and stale show —', kp);
+  const fr = (await r.page.locator('.panel:has(.hb.plain)').innerText()).replace(/\s+/g, ' ');
+  ok(/24 小时内更新 — 7 天内更新 1/.test(fr) && /过期 —/.test(fr), 'freshness chart: null bucket shows —, carried value unchanged', fr);
+  const hl = (await r.page.locator('.panel:has(.tiles)').innerText()).replace(/\s+/g, ' ');
+  ok(/健康智能体 3 降级 — · 宕机 —/.test(kp) && /宕机 — 降级 — 健康 3/.test(hl), 'health: null and missing counts show —', [kp, hl]);
   ok(r.errs.length === 0, 'zero page errors (null counts)', r.errs);
   await r.page.screenshot({ path: path.join(SHOTS, `honest-nulls-${w}.png`) });
   await r.ctx.close();
@@ -558,22 +555,21 @@ async function imeFlow(browser, w, h) {
   const r = await open(browser, w, h, 'snapshot.queue.json');
   const p = r.page;
   const send = (key, composing, target) => p.evaluate(([k, c, sel]) => (sel ? document.querySelector(sel) : document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing: c, keyCode: c ? 229 : 0, bubbles: true, cancelable: true })), [key, composing, target || null]);
-  if (w >= 1024) {
-    const focus = () => p.locator('#wall-focus').textContent();
+  {
+    const focus = () => p.evaluate(() => location.hash);
     const pal = () => p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open'));
     const f0 = await focus();
     const act = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) : ''; });
     const a0 = await act();
-    await send('P', true); ok((await focus()) === f0 && (await act()) === a0, 'composing P: no jump to pending (focus text and keyboard focus unchanged)', [await focus(), await act()]);
+    await send('P', true); ok((await focus()) === f0 && (await act()) === a0, 'composing P: no jump to pending (selection and keyboard focus unchanged)', [await focus(), await act()]);
     await send('/', true); ok(!(await pal()), 'composing /: palette stays closed');
     await send('k', true); ok(!(await pal()), 'composing k: no shortcut');
     await send('/', false); ok(await pal(), 'control: plain / opens the palette');
     await send('Escape', true); ok(await pal(), 'composing Escape: palette stays open (composition owns Escape)');
     await send('Escape', false); ok(!(await pal()), 'control: plain Escape closes the palette');
   }
-  const H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  await H.locator('.inbox-row').first().click();
+  const H = p.locator(HOST), S = p.locator('#inboxSheet');
+  await openSheet(p);
   await S.locator('#inboxReason').fill('typing a reason');
   await send('Escape', true, '#inboxReason');
   ok(await S.isVisible() && (await S.locator('#inboxReason').inputValue()) === 'typing a reason', 'composing Escape in the reason field: sheet stays open, draft kept');
@@ -617,7 +613,7 @@ async function epochFlow(browser, w, h) {
     });
   } });
   const p = r.page;
-  await p.locator('nav button[data-v="v-me"]').click();
+  await nav(p, 'v-me');
   await p.locator('#rtStreamUrl').fill(OUT + '/stream'); await p.locator('#rtExchangeUrl').fill(OUT + '/token'); await p.locator('#rtSaveUrls').click();
   const snap0 = snapFetches;
   await p.locator('#rtCode').fill('GOOD1'); await p.locator('#rtConnectCode').click();
@@ -757,13 +753,16 @@ async function shortcutFlow(browser, w, h) {
   await p.keyboard.press('g'); await p.waitForTimeout(1700); await p.keyboard.press('b');
   ok(await visible('v-me'), 'G then B after the 1.5 s window: no navigation');
   await p.keyboard.press('g'); await p.keyboard.press('b');
-  ok(await visible('v-brief'), 'G then B: Briefing view');
+  ok(await visible('v-ops'), 'G then B: Overview');
+  for (const [k, v] of [['o', 'v-objects'], ['a', 'v-actions'], ['l', 'v-graph'], ['y', 'v-onto'], ['b', 'v-ops']]) { await p.keyboard.press('g'); await p.keyboard.press(k); ok(await visible(v), `G then ${k.toUpperCase()}: ${v}`); }
+  await p.keyboard.press('t'); ok((await p.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'T switches to the light theme'); await p.keyboard.press('t');
   if (w >= 1024) {
     await p.keyboard.press('/'); ok(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open')), '/ still opens the palette');
     await p.keyboard.press('Escape');
     const hint = await p.locator('#kbd-hints').textContent();
-    ok(hint.includes('? 快捷键一览') && hint.includes('G 再按 B 前往简报') && hint.includes('P 跳到待审批'), 'Wall hint line is generated from the registry', hint);
-    await p.keyboard.press('p'); ok((await p.evaluate(() => (document.activeElement || {}).className || '')).includes('inbox-row'), 'P still jumps to pending');
+    ok(hint.includes('? 快捷键一览') && hint.includes('G 再按 B 前往态势') && hint.includes('P 跳到最久的待决件'), 'overview hint line is generated from the registry', hint);
+    await p.keyboard.press('p'); ok((await p.evaluate(() => document.activeElement.id)) === 'dTitle' && await p.locator('#detail .st-pending').first().isVisible(), 'P opens the longest-waiting pending item and moves the focus to it');
+    await p.keyboard.press('Escape'); ok(!(await visible('detail')), 'Escape closes the object');
   }
   ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations (shortcuts)');
   ok(r.errs.length === 0, 'zero page errors (shortcuts)', r.errs);
@@ -777,10 +776,10 @@ async function cachedFlow(browser, w, h) {
   const { ctx, page, errs } = await open(browser, w, h, 'snapshot.queue.json', { route });
   down = true;
   await page.reload(); await page.waitForTimeout(700);
-  const H = page.locator(hostSel(w)), S = page.locator('#inboxSheet');
-  ok(await H.locator('.inbox-row').count() > 0, 'inbox renders from the cached snapshot');
+  const H = page.locator(HOST), S = page.locator('#inboxSheet');
+  ok(await H.locator('[data-obj]').count() > 0, 'inbox renders from the cached snapshot');
   ok((await page.locator('#topSignalText').textContent()).includes('#46'), 'cached snapshot keeps its generation number', await page.locator('#topSignalText').textContent());
-  await H.locator('.inbox-row').first().click();
+  await openSheet(page);
   ok((await S.locator('.inbox-warn').first().textContent()).includes('当前显示的不是实时快照'), 'detail warns that the snapshot is cached');
   await decide(page, S, 'approve', 'Decided on cached data.');
   const lg = await log(page);
@@ -793,14 +792,13 @@ async function cachedFlow(browser, w, h) {
 async function edgeFlow(browser, w, h) {
   console.log(`\n== edge fixture @ ${w}x${h}`);
   const { ctx, page, errs } = await open(browser, w, h, 'snapshot.queue-edge.json', { dsf: 2 });
-  const H = page.locator(hostSel(w)), S = page.locator('#inboxSheet');
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
+  const H = page.locator(HOST), S = page.locator('#inboxSheet');
   const sum = await H.locator('.inbox-sum').textContent();
   ok(sum.includes('队列 9 件') && sum.includes('队列申报 12 件，本快照携带明细 9 件') && sum.includes('2 件缺少 queue_id 或编号重复，未列出'), 'count mismatch and dropped items stated', sum);
   ok(!(await page.content()).includes('RAW REVIEW TITLE'), 'raw [review] title never reaches the DOM');
   ok((await H.textContent()).includes('Title supplied by title_map'), 'envelope title_map title is used');
   ok((await H.textContent()).includes('cqe05 · ceo_ruling'), 'item with only a raw title falls back to queue_id · kind');
-  await H.locator('[data-inbox-open="cqe01"]').click();
+  await openSheet(page, 'cqe01');
   ok(await S.locator('.inbox-diff tbody tr').count() === 3 && await S.locator('.inbox-diff th').count() === 3, 'structured effect: 3 rows, 3 columns');
   ok(await S.locator('.inbox-diff tr.is-changed').count() === 2 && await S.locator('.inbox-diff tr.is-same').count() === 1, 'changed / unchanged rows marked');
   const r0 = await S.locator('.inbox-diff tbody tr').first().textContent();
@@ -808,26 +806,25 @@ async function edgeFlow(browser, w, h) {
   await page.screenshot({ path: path.join(SHOTS, `inbox-diff-${w}.png`) });
   await S.locator('[data-inbox-step="1"]').click();
   const id2 = await S.locator('.inbox-d-sub').textContent();
-  await S.locator('[data-inbox-close]').click();
-  await H.locator('[data-inbox-open="cqe02"]').click();
+  await closeSheet(page);
+  await openSheet(page, 'cqe02');
   ok(await S.locator('.inbox-diff th').count() === 2 && (await S.textContent()).includes('effect 没有携带现状值'), 'map effect without current values: proposed-only, no invented diff');
-  await S.locator('[data-inbox-close]').click();
-  await H.locator('[data-inbox-open="cqe03"]').click();
+  await closeSheet(page);
+  await openSheet(page, 'cqe03');
   ok(await S.locator('.inbox-diff tbody tr').count() === 2 && (await S.locator('.inbox-verbatim').first().textContent()) === 'Move the briefing earlier and shorten it', 'summary + changes[] form');
-  await S.locator('[data-inbox-close]').click();
-  await H.locator('[data-inbox-open="cqe04"]').click();
+  await closeSheet(page);
+  await openSheet(page, 'cqe04');
   ok(await S.locator('.inbox-diff').count() === 0 && (await S.locator('pre.inbox-verbatim').textContent()).includes('"steps"'), 'unrecognised structure rendered verbatim, no table');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   await H.locator('[data-inbox-tab="unknown"]').click();
-  await H.locator('[data-inbox-open="cqe07"]').click();
+  await openSheet(page, 'cqe07');
   ok(await S.locator('#inboxForm').count() === 0, 'out-of-enum state is unknown and closed');
-  await S.locator('[data-inbox-close]').click();
+  await closeSheet(page);
   await H.locator('[data-inbox-tab="todo"]').click();
-  if (w < 1024) await H.locator('[data-inbox-more]').click();
-  await H.locator('[data-inbox-open="cqe08"]').click();
+  await openSheet(page, 'cqe08');
   ok((await S.locator('.inbox-subject').textContent()).includes('goal-999（不在本快照内）') && await S.locator('[data-inbox-subject-type]').count() === 0, 'unresolvable subject_ref shown as text, no link');
-  await S.locator('[data-inbox-close]').click();
-  await H.locator('[data-inbox-open="cqe09"]').click();
+  await closeSheet(page);
+  await openSheet(page, 'cqe09');
   ok((await S.textContent()).includes('此件没有内容哈希'), 'missing content_hash is flagged');
   ok(errs.length === 0, 'zero page errors', errs);
   await ctx.close();
@@ -840,34 +837,35 @@ async function demoFlow(browser, w, h) {
   const demoReqs = r => r.reqs.filter(u => u.includes('demo-snapshot.json')).length;
   const ls = (p, k) => p.evaluate(x => localStorage.getItem(x), k);
   let r = await open(browser, w, h, '');
-  let p = r.page, H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
+  let p = r.page, H = p.locator(HOST), S = p.locator('#inboxSheet');
   ok(demoReqs(r) === 1 && r.reqs.every(u => u.startsWith('GET ' + BASE + '/')), 'no URL: demo-snapshot.json fetched, same-origin only', r.reqs);
   ok(await p.locator('#demoBanner').isVisible() && (await p.locator('#demoTag').textContent()) === 'DEMO / 示例数据' && (await top(p)).startsWith('DEMO / 示例数据'), 'DEMO label in banner and top bar');
-  ok(await H.locator('.inbox-row').count() === 4 && (await H.locator('.inbox-sum').textContent()).includes('队列 9 件 · 待你决定 4'), 'queue: 4 pending of 9');
-  for (const [tab, n] of [['approved', 2], ['rejected', 1], ['executed', 2]]) { await H.locator(`[data-inbox-tab="${tab}"]`).click(); ok(await H.locator('.inbox-row').count() === n, `decided items: ${tab} ${n}`); }
+  ok(await H.locator('[data-obj]').count() === 4 && (await H.locator('.inbox-sum').textContent()).includes('队列 9 件 · 待你决定 4'), 'queue: 4 pending of 9');
+  for (const [tab, n] of [['approved', 2], ['rejected', 1], ['executed', 2]]) { await H.locator(`[data-inbox-tab="${tab}"]`).click(); ok(await H.locator('[data-obj]').count() === n, `decided items: ${tab} ${n}`); }
   await H.locator('[data-inbox-tab="todo"]').click();
-  const body = await p.locator(w >= 1024 ? '#wall' : '#companyBody').innerText();
+  await nav(p, 'v-ops');
+  const body = await p.locator('#opsBody').innerText();
   ok(['Pinewick Lanterns', 'Launch the spring lantern collection', 'Hold the folding lantern price', '3 new wholesale accounts'].every(x => body.includes(x)), 'briefing, goals, decisions and activity rendered');
   ok(!/本地模式|正在加载|快照较旧/.test(body), 'no local-only / loading / stale wording left');
-  for (const v of ['v-plan', 'v-team', 'v-chat', 'v-me', 'v-brief']) { await p.locator(`nav button[data-v="${v}"]`).click(); ok(await p.locator('#demoBanner').isVisible(), 'DEMO label visible in ' + v); }
+  for (const v of ['v-ops', 'v-objects', 'v-graph', 'v-onto', 'v-plan', 'v-team', 'v-chat', 'v-me', 'v-actions']) { await nav(p, v); ok(await p.locator('#demoBanner').isVisible(), 'DEMO label visible in ' + v); }
   ok((await ls(p, 'fit.snapshot.cache.v1')) === null, 'demo never written to the snapshot cache');
   // a demo decision stays out of the real log
-  await H.locator('.inbox-row').first().click();
+  await openSheet(p);
   ok((await S.textContent()).includes('这是示例件') && (await S.textContent()).includes('DEMO / 示例数据'), 'sheet says it is a demo item');
   await S.locator('.inbox-opt').first().click(); await S.locator('#inboxReason').fill('demo try'); await S.locator('#inboxSubmit').click(); await S.locator('#inboxConfirm').click();
   ok((await S.locator('.inbox-flash').textContent()).includes('没有发送到任何地方'), 'demo decision: honest confirmation');
-  ok((await ls(p, 'helm.decisions.v1')) === null && await p.evaluate(() => JSON.parse(sessionStorage.getItem('helm.demo.decisions.v1')).entries.length === 1), 'demo decision kept in sessionStorage only');
-  await S.locator('[data-inbox-close]').click();
+  ok((await ls(p, 'helm.decisions.v1')) === null && await p.evaluate(() => JSON.parse(sessionStorage.getItem('helm.demo.decisions.v1')).entries.map(e => e.queue_id).join() === 'demo-q-05,demo-q-01'), 'demo decision kept in sessionStorage only, after the shipped demo entry');
+  await closeSheet(p);
   // configure an own URL: the demo is gone, no demo refetch
   await p.locator('#demoConnect').click();
   await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
   ok(!(await p.locator('#demoBanner').isVisible()) && (await top(p)).startsWith('已连接') && demoReqs(r) === 1, 'own URL saved: demo label gone, Live');
-  await p.locator('nav button[data-v="v-brief"]').click();
+  await nav(p, 'v-actions');
   ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 已记录待封印 0'), 'own queue shown, demo decision not carried over');
   await p.reload(); await p.waitForTimeout(700);
   ok(!(await p.locator('#demoBanner').isVisible()) && demoReqs(r) === 1, 'reload with own URL: no demo request');
   // clear the URL: back to the demo, own cache removed
-  await p.locator('nav button[data-v="v-me"]').click(); await p.locator('#snapshotUrl').fill(''); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
+  await nav(p, 'v-me'); await p.locator('#snapshotUrl').fill(''); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
   ok(await p.locator('#demoBanner').isVisible() && demoReqs(r) === 2 && (await ls(p, 'fit.snapshot.cache.v1')) === null, 'URL cleared: demo again, own cache removed');
   ok((await p.evaluate(() => window.__cspv)).length === 0 && r.errs.length === 0, 'zero CSP violations and page errors', r.errs); await r.ctx.close();
   // own URL that fails must not fall back to the demo
@@ -875,45 +873,226 @@ async function demoFlow(browser, w, h) {
   ok(demoReqs(r) === 0 && !(await r.page.locator('#demoBanner').isVisible()) && (await top(r.page)).startsWith('未连接'), 'own URL failing: no demo fallback'); await r.ctx.close();
   // races: a late answer from the other mode is dropped
   r = await open(browser, w, h, '', { route: page => page.route('**/demo-snapshot.json', async q => { await new Promise(x => setTimeout(x, 1800)); await q.continue(); }) });
-  p = r.page; await p.locator('nav button[data-v="v-me"]').click();
+  p = r.page; await nav(p, 'v-me');
   await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(2000);
   ok(!(await p.locator('#demoBanner').isVisible()) && (await top(p)).includes('已连接'), 'late demo answer does not replace own snapshot'); await r.ctx.close();
   r = await open(browser, w, h, 'snapshot.queue.json', { route: page => page.route('**/tests/fixtures/snapshot.queue.json', async q => { await new Promise(x => setTimeout(x, 1800)); await q.fallback(); }) });
-  p = r.page; await p.locator('nav button[data-v="v-me"]').click();
+  p = r.page; await nav(p, 'v-me');
   await p.locator('#snapshotUrl').fill(''); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(2000);
   ok(await p.locator('#demoBanner').isVisible() && (await top(p)).startsWith('DEMO') && (await ls(p, 'fit.snapshot.cache.v1')) === null, 'late own answer after clearing the URL is dropped'); await r.ctx.close();
   // a year later the demo day still ends now, so the 24 h activity filter keeps every row
-  r = await open(browser, w, h, '', { route: page => page.clock.setFixedTime(new Date('2027-12-01T09:00:00Z')) });
-  const seen = await r.page.locator(w >= 1024 ? '#wp-briefing-b' : '#companyBody').innerText();
+  r = await open(browser, w, h, '', { view: 'ops', route: page => page.clock.setFixedTime(new Date('2027-12-01T09:00:00Z')) });
+  const seen = await r.page.locator('.ops').innerText();
   ok(seen.includes('2027-12-01') && !seen.includes('2026-12-30'), 'demo times move to now', seen.slice(0, 120));
-  if (w >= 1024) { await r.page.locator('#wp-goals-pano-b [data-bucket="24h"]').click(); ok(await r.page.locator('#wp-activity-b .act-row').count() === 10, '24 h filter keeps all 10 demo activities'); }
   ok((await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), 'no horizontal overflow'); await r.ctx.close();
+}
+
+// First paint: from the first DOM text until the snapshot arrives the page says only that it is loading.
+const EMPTY_COPY = /本地模式|未连接快照|快照未取得|未连接|没有等待|没有任何|暂无|尚无|没有日程|还没有|No snapshot|not connected|local-only|Local only|No items|0 \/ 0/i;
+async function loadingFlow(browser, w, h) {
+  console.log(`\n== first load never shows an empty state @ ${w}x${h}`);
+  const watch = page => page.addInitScript(() => {
+    window.__seen = [];
+    const grab = () => { if (!document.body || window.__settled) return; if (/#\d/.test((document.getElementById('topSignalText') || {}).textContent || '')) { window.__settled = true; return; } const x = document.body.innerText.replace(/\s+/g, ' '); if (x && window.__seen[window.__seen.length - 1] !== x) window.__seen.push(x); };
+    new MutationObserver(grab).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    const tick = () => { grab(); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  });
+  for (const [name, fixture, glob] of [['demo', '', '**/demo-snapshot.json'], ['configured URL', 'snapshot.queue.json', '**/tests/fixtures/snapshot.queue.json']]) {
+    for (const view of ['ops', 'objects', 'actions', 'graph', 'onto', 'plan', 'team', 'me']) {
+      // the response is held until the page has been read in its loading state, so the check does not depend on machine speed
+      let release; const held = new Promise(x => { release = x; });
+      const r = await open(browser, w, h, fixture, { view, route: async page => { await watch(page); await page.route(glob, async q => { await held; await q.fallback(); }); } });
+      await r.page.waitForTimeout(300); const during = await r.page.locator('#topSignalText').textContent(); release();
+      await r.page.waitForFunction(() => window.__settled, null, { timeout: 5000 });
+      const seen = await r.page.evaluate(() => window.__seen), 
+        // The realtime channel is off by design until the user connects it; that is a true setting, not a claim about the snapshot.
+        bad = seen.map(x => (x.split('实时通道未连接').join('').split('未连接时快照照常按代拉取').join('').match(EMPTY_COPY) || [])[0]).filter(Boolean);
+      ok(seen.length > 0 && during.startsWith('正在加载') && bad.length === 0, `${name}, ${view}: only loading copy before data (${seen.length} states seen)`, bad.slice(0, 3));
+      ok(r.errs.length === 0, `zero page errors (${name}, ${view})`, r.errs); await r.ctx.close();
+    }
+  }
+}
+
+// Demo plan entries and decision-log entry: shown and labelled, never stored as the user's own.
+async function demoLocalFlow(browser, w, h) {
+  console.log(`\n== demo plan and decision log @ ${w}x${h}`);
+  const r = await open(browser, w, h, '', { view: 'plan' }), p = r.page;
+  ok(await p.locator('#quadGrid .tag').count() === 2 && !(await p.locator('#schedEmpty').isVisible()), 'plan: two labelled demo entries, no empty state');
+  await p.locator('#schedTitle').fill('My own item'); await p.locator('#schedTime').fill('11:00'); await p.locator('#schedSubmit').click();
+  const own = await p.evaluate(() => JSON.parse(localStorage.getItem('fit.state.v1')).schedule.map(x => x.title));
+  ok(own.join() === 'My own item' && await p.locator('#quadGrid .t').count() === 3, 'an own item is stored alone and listed next to the demo entries', own);
+  await nav(p, 'v-actions'); await p.locator(HOST + ' [data-inbox-log]').click();
+  const S = p.locator('#inboxSheet');
+  ok(await S.locator('.inbox-entry').count() === 1 && (await S.locator('.inbox-entry').textContent()).includes('demo-q-05') && (await S.locator('.inbox-entry .tags').textContent()).includes('与本地记录一致'), 'decision log: one demo entry, matching the queue state');
+  await closeSheet(p);
+  await p.reload(); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => JSON.parse(sessionStorage.getItem('helm.demo.decisions.v1')).entries.length === 1 && localStorage.getItem('helm.decisions.v1') === null), 'reload does not add it twice; the real log stays untouched');
+  await nav(p, 'v-me'); await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
+  ok((await p.locator('#inboxLogCard').textContent()).includes('本地日志还没有记录'), 'own URL: demo log entry gone');
+  await nav(p, 'v-plan');
+  ok(await p.locator('#quadGrid .tag').count() === 0 && await p.locator('#quadGrid .t').count() === 1, 'own URL: demo plan entries gone, own item kept');
+  ok(r.errs.length === 0, 'zero page errors (demo local)', r.errs); await r.ctx.close();
+}
+
+// Objects, links and actions as the console presents them; expected values are computed here from the demo file.
+async function ontologyFlow(browser, w, h) {
+  console.log(`\n== ontology console @ ${w}x${h}`);
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8'));
+  const q = D.queue.items, all = D.goals.length + D.decisions.length + q.length + D.overview.recent_activity.length + 2;
+  const r = await open(browser, w, h, '', { view: 'objects', dsf: 2 }), p = r.page;
+  const rows = () => p.locator('#obBody tbody tr').count(), shot = n => p.screenshot({ path: path.join(SHOTS, `${n}-${w}.png`) });
+  const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && ['main', 'detail'].every(i => { const e = document.getElementById(i); return e.scrollWidth <= e.clientWidth; }));
+  // object browser
+  ok(await rows() === all, `browser lists every object (${all})`, await rows());
+  await p.locator('[data-facet="types"][data-k="queue"]').click(); ok(await rows() === q.length, 'type filter');
+  await p.locator('[data-facet="states"][data-k="pending"]').click(); ok(await rows() === q.filter(x => x.state === 'pending').length, 'type + state filter');
+  await p.locator('#obQ').fill('wholesale'); ok(await rows() === 1, 'text filter on top');
+  await p.locator('#obClear').click(); ok(await rows() === all, 'clear restores all');
+  await p.locator('#obBody [data-sort="title"]').click();
+  const col = () => p.locator('#obBody .c-title button.t').allTextContents(), up = await col();
+  await p.locator('#obBody [data-sort="title"]').click();
+  ok(JSON.stringify(up) === JSON.stringify([...up].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), 'zh-CN'))) && (await col())[0] === up[up.length - 1] && await p.locator('#obBody th.c-title').getAttribute('aria-sort') === 'descending', 'title sorts both ways, aria-sort follows');
+  await shot('objects');
+  // detail of every queue item: transition and conditions come from its own record
+  for (const it of q) {
+    await p.goto(BASE + '/index.html#/objects/' + encodeURIComponent('queue:' + it.queue_id));
+    await p.locator('#dTitle').waitFor();
+    const lit = await p.locator('.flow .node:not(.off)').evaluateAll(n => n.map(x => (x.className.match(/st-(\w+)/) || [])[1]));
+    const want = { pending: ['pending'], approved: ['pending', 'approved'], rejected: ['pending', 'rejected'], executed: ['pending', 'approved', 'executed'] }[it.state];
+    const act = await p.locator('.sec-action').innerText();
+    ok(JSON.stringify(lit) === JSON.stringify(want) && await p.locator('.conds li').count() === 5 && (await p.locator('.conds li').first().getAttribute('class')) === (it.state === 'pending' ? 'pass' : 'fail') && act.includes(it.content_hash) && (!it.decision_note || act.includes(it.decision_note)), `${it.queue_id}: transition ${want.join(' → ')}, 5 conditions, parameters as recorded`, lit);
+  }
+  await p.locator('#detail').evaluate(e => { e.scrollTop = 0; }); await shot('detail');
+  ok(await p.locator('#detail .sec-props').isVisible() && await p.locator('#detail .sec-links').isVisible() && await p.locator('#detail .sec-time').isVisible() && await p.locator('#detail .sec-action').isVisible(), 'detail has properties, links, timeline and action');
+  const y = s => p.locator('#detail ' + s).evaluate(e => e.getBoundingClientRect().top);
+  ok(await y('.sec-action') < await y('.sec-props'), 'action panel comes first for a queue item');
+  ok(!r.reqs.some(x => !x.startsWith('GET ')), 'no write request');
+  await p.locator('[data-act="reject"]').click(); ok(await p.locator('[data-act="reject"]').getAttribute('aria-pressed') === 'true', 'the other action can be inspected');
+  // link traversal and history
+  await p.locator('#detail .sec-links button.gn').first().click();
+  const goal = D.goals.find(g => g.id === q[q.length - 1].subject_ref);
+  ok((await p.locator('#dTitle').textContent()) === goal.display_title, 'link opens the goal');
+  await p.goBack(); ok((await p.locator('#dTitle').textContent()) === q[q.length - 1].display_title, 'browser Back returns to the item');
+  await p.goto(BASE + '/index.html#/objects/goal%3Anope'); await p.locator('#dTitle').waitFor();
+  ok((await p.locator('#detailBody').textContent()).includes('不在当前快照中'), 'unknown object key: stated');
+  await closeDetail(p);
+  // graph: one edge per resolved reference of a decision or queue item
+  await nav(p, 'v-graph');
+  const ids = new Set(D.goals.map(g => g.id)), refs = [...D.decisions, ...q].filter(x => ids.has(x.subject_ref)).length;
+  ok(await p.locator('#gBody svg.edges > path.ln').count() === refs, `graph draws ${refs} links`, await p.locator('#gBody svg.edges > path.ln').count());
+  await shot('graph');
+  await p.locator('[data-g="pend"]').click(); ok(await p.locator('#gBody .gn.queue').count() === q.filter(x => x.state === 'pending').length, 'pending only');
+  await p.locator('[data-g="pend"]').click();
+  await p.locator(`#gBody [data-obj="goal:${goal.id}"]`).click();
+  if (w >= 1024) ok(await p.locator('#gBody path.ln.hi').count() === [...D.decisions, ...q].filter(x => x.subject_ref === goal.id).length, 'selection highlights its links');
+  await closeDetail(p);
+  await nav(p, 'v-onto'); ok((await p.locator('#ontoBody').textContent()).includes('QueueItem.approve'), 'registry lists the action types'); await shot('ontology');
+  // command surface
+  await p.keyboard.press('Control+k'); await p.locator('#cmd-input').fill('type:queue state:pending');
+  ok(await p.locator('#cmd-list .st').count() === 4, 'command surface: type and state words');
+  await p.locator('#cmd-input').fill(''); await p.locator('[data-cf="type"][data-k="decision"]').click();
+  ok(await p.locator('#cmd-list .cmd-btn:has(svg)').count() === D.decisions.length, 'command surface: type chip'); await shot('command');
+  await p.locator('#cmd-input').fill('glass'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter');
+  ok(await p.locator('#detail').isVisible(), 'Enter opens the object'); await closeDetail(p);
+  // provenance and overflow in every view, both themes
+  for (const th of ['light', 'dark']) {
+    await p.locator('#themeBtn').click();
+    for (const v of ['v-ops', 'v-objects', 'v-actions', 'v-graph', 'v-onto', 'v-plan', 'v-team', 'v-chat', 'v-me']) {
+      await nav(p, v); const pv = await p.locator('#prov').innerText();
+      ok(pv.includes('demo-snapshot.json') && /生成于/.test(pv) && await fits(), `${th} ${v}: source and generated_at shown, no sideways scroll`);
+    }
+    ok((await p.evaluate(() => document.documentElement.dataset.theme)) === th && (await p.evaluate(() => localStorage.getItem('helm.theme'))) === th, th + ' theme applied and stored');
+  }
+  ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (ontology)', r.errs); await r.ctx.close();
+}
+
+// Charts: figures equal the snapshot's own; no trend without two real generations; ageing order; density.
+async function vizFlow(browser, w, h) {
+  console.log(`\n== charts, history, density @ ${w}x${h}`);
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), n = s => D.queue.items.filter(x => x.state === s).length;
+  let r = await open(browser, w, h, '', { view: 'ops', dsf: 2 }), p = r.page;
+  await p.screenshot({ path: path.join(SHOTS, `overview-${w}.png`), fullPage: w < 1024 });
+  const flex = sel => p.locator(sel).evaluateAll(e => e.map(x => [x.className, Number(x.style.flexGrow)]));
+  ok(JSON.stringify(await flex('.panel:has(.lg button) .stack i')) === JSON.stringify([['f-pending', n('pending')], ['f-approved', n('approved')], ['f-executed', n('executed')], ['f-rejected', n('rejected')]]), 'queue bar: segments equal the queue counts');
+  const b = D.overview.goals_activity_buckets;
+  ok(JSON.stringify((await flex('.panel:has(.hb.plain) .stack i')).map(x => x[1])) === JSON.stringify([b.updated_last_24h, b.updated_last_7d, b.older]), 'goal freshness bar: segments equal the buckets');
+  ok(await p.locator('.tile').count() === D.fleet_health.healthy + D.fleet_health.degraded + D.fleet_health.down && await p.locator('.tile.f-degraded').count() === D.fleet_health.degraded, 'health tiles: one per counted agent');
+  ok(await p.locator('.ev').count() === D.queue.items.length + D.queue.items.filter(x => x.decided_at).length + D.decisions.length + D.overview.recent_activity.length, 'activity timeline: one mark per event');
+  ok(await p.locator('.spark,.bands,.trend').count() === 0 && (await p.locator('#histNote').textContent()).includes('不画趋势') && (await p.evaluate(() => localStorage.getItem('helm.history.v1'))) === null, 'demo: no trend, no band, nothing recorded, and the page says why');
+  ok(await p.locator('button.kpi').evaluateAll(e => e.length === 6 && e.every(x => x.querySelector('.meter') && x.querySelector('.sub').textContent.trim())), 'every figure carries a comparison');
+  const lines = await p.locator('.first .row .t').allTextContents(), want = D.queue.items.filter(x => x.state === 'pending').sort((a, c) => a.requested_at < c.requested_at ? -1 : 1).map(x => x.display_title);
+  ok(JSON.stringify(lines.slice(0, want.length)) === JSON.stringify(want), 'queue list: longest wait first', lines);
+  if (w >= 1024) {
+    const vis = await p.evaluate(() => new Set([...document.querySelectorAll('#opsBody .row')].filter(e => { const q = e.querySelector('.t').getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight; }).map(e => e.dataset.obj)).size);
+    ok(vis >= 12, 'first screen lists at least 12 objects (3 x the 4 of the old one)', vis); console.log('  objects listed on the first screen: ' + vis);
+  }
+  const cut = () => p.evaluate(() => [...document.querySelectorAll('.row .t,.c-title .t,.gn .t,#dTitle')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).map(e => e.textContent));
+  for (const v of ['v-ops', 'v-objects', 'v-actions', 'v-graph']) { await nav(p, v); const c = await cut(); ok(c.length === 0, 'no truncated title in ' + v, c.slice(0, 3)); }
+  await nav(p, 'v-ops'); await p.locator('[data-fk="k:vPend"]').click();
+  ok(await p.locator('#obBody tbody tr').count() === n('pending') && (await p.locator('#obBody .c-title .t').first().textContent()) === want[0], 'pending figure opens the filtered table, longest wait first');
+  await p.locator('#obClear').click();
+  await p.locator('[data-facet="ages"][data-k="a2"]').click(); ok(await p.locator('#obBody tbody tr').count() === 3, 'waiting-time filter'); 
+  // edges
+  await nav(p, 'v-graph');
+  await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
+  ok((await p.locator('#detailBody').textContent()).includes('subject_ref') && (await p.evaluate(() => location.hash)).includes('link%3A') && await p.locator('#detailBody .row').count() === 2, 'an edge opens the link with both ends (keyboard)');
+  await closeDetail(p);
+  const at = await p.locator('#gBody path.hit').first().evaluate(e => { e.scrollIntoView({ block: 'center' }); const m = e.getPointAtLength(e.getTotalLength() * 0.6).matrixTransform(e.getScreenCTM()); return [m.x, m.y]; });
+  await p.mouse.click(at[0], at[1]); ok((await p.evaluate(() => location.hash)).includes('link%3A'), 'an edge opens the link (pointer)', [at, await p.evaluate(a => [location.hash, document.elementFromPoint(a[0], a[1]).outerHTML.slice(0, 200)], at)]); await closeDetail(p);
+  if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"]').hover(); ok(await p.locator('#gBody .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
+  // search around
+  await p.goto(BASE + '/index.html#/graph/' + encodeURIComponent('queue:demo-q-01')); await p.locator('#dTitle').waitFor();
+  if (w >= 1024) {
+    await p.locator('[data-sa="goal"]').click(); ok(await p.locator('#gBody .gn').count() === 2, 'search around: item plus its goal only');
+    await p.locator('#gBody .gn.goal').click(); await p.locator('[data-sa="activity"]').click(); ok(await p.locator('#gBody .gn.activity').count() === D.overview.recent_activity.filter(x => x.subject_ref === 'demo-goal-supplier').length, 'one hop further: the goal\'s activity');
+    await p.locator('[data-sa="all"]').click(); ok(await p.locator('#gBody .gn.queue').count() === D.queue.items.length, 'whole graph again');
+  }
+  ok(r.errs.length === 0, 'zero page errors (charts)', r.errs); await r.ctx.close();
+  // history from real generations only
+  let gen = 46, gone = 0, restart = false;
+  r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', dsf: 2, route: page => page.route('**/tests/fixtures/snapshot.queue.json', async q => {
+    const body = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8')); body.generation_seq = gen; freshen(body); body.generated_at = new Date(Date.now() - (restart ? 1 : 60 - gen) * 60000).toISOString();
+    body.queue.items.filter(i => i.state === 'pending').slice(0, gone).forEach(i => { i.state = 'approved'; });
+    await q.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }); }) });
+  p = r.page; const hist = () => p.evaluate(() => JSON.parse(localStorage.getItem('helm.history.v1'))), again = async () => { await p.reload(); await p.waitForTimeout(500); };
+  ok((await hist()).points.length === 1 && await p.locator('.spark,.bands').count() === 0 && (await p.locator('#histNote').textContent()).includes('只见过这一代'), 'first generation: recorded, no trend drawn');
+  await again(); ok((await hist()).points.length === 1 && await p.locator('.spark').count() === 0, 'same generation again: still one point');
+  gen = 48; gone = 4; await again();
+  const card = p.locator('[data-fk="k:vPend"]');
+  ok((await card.textContent()).includes('▼ −4') && (await card.textContent()).includes('较 #46') && (await card.locator('.spark').getAttribute('aria-label')).includes('#46 31, #48 27'), 'second generation: change and line from the two real points; 47 not filled in', await card.textContent());
+  ok(await p.locator('.bands').first().locator('.bcol').count() === 2, 'state band: one column per generation seen');
+  gen = 49; gone = 2; await again(); ok((await card.textContent()).includes('▲ +2') && (await p.locator('#histNote').textContent()).includes('3 代'), 'third generation: rise shown');
+  await p.screenshot({ path: path.join(SHOTS, `overview-history-${w}.png`), fullPage: w < 1024 });
+  ok(!/display_title|"title"|cq\d/.test(JSON.stringify((await hist()).points)), 'history holds counts only');
+  restart = true; gen = 3; await again();
+  ok((await hist()).points.map(x => x.g).join() === '3' && await p.locator('.spark').count() === 0, 'generation number went back on newer data: a new history starts, no line across the two');
+  ok(r.errs.length === 0, 'zero page errors (history)', r.errs); await r.ctx.close();
 }
 
 async function stateFixtures(browser, w, h) {
   console.log(`\n== not-connected / empty / legacy / local-only @ ${w}x${h}`);
   let r = await open(browser, w, h, 'snapshot.queue-not-connected.json', { dsf: 2 });
-  let H = r.page.locator(hostSel(w));
+  let H = r.page.locator(HOST);
   ok((await H.textContent()).includes('待决队列未连接。本快照没有取得队列镜像读数，这里不列出任何待决件，也不以 0 代替。'), 'not_connected: honest text');
-  ok(await H.locator('.inbox-row').count() === 0 && await H.locator('.ov-badge,.pend-badge').count() === 0 && await H.locator('.inbox-tab').count() === 0, 'not_connected: no rows, no capsule, no tabs');
+  ok(await H.locator('[data-obj]').count() === 0 && (await r.page.locator('#navActN').textContent()) === '' && await H.locator('.inbox-tab').count() === 0, 'not_connected: no rows, no capsule, no tabs');
   await r.page.screenshot({ path: path.join(SHOTS, `inbox-not-connected-${w}.png`) });
   ok(r.errs.length === 0, 'zero page errors (not_connected)', r.errs); await r.ctx.close();
 
   r = await open(browser, w, h, 'snapshot.queue-empty.json');
-  H = r.page.locator(hostSel(w));
-  ok((await H.textContent()).includes('队列已连接，当前没有任何件。') && await H.locator('.inbox-row').count() === 0 && await H.locator('.ov-badge,.pend-badge').count() === 0, 'empty: honest text, no rows, no capsule');
+  H = r.page.locator(HOST);
+  ok((await H.textContent()).includes('队列已连接，当前没有任何件。') && await H.locator('[data-obj]').count() === 0 && (await r.page.locator('#navActN').textContent()) === '', 'empty: honest text, no rows, no capsule');
   await r.page.screenshot({ path: path.join(SHOTS, `inbox-empty-${w}.png`) });
   ok(r.errs.length === 0, 'zero page errors (empty)', r.errs); await r.ctx.close();
 
   r = await open(browser, w, h, 'snapshot.vnext-approvals.json');
-  H = r.page.locator(hostSel(w));
+  H = r.page.locator(HOST);
   const tx = await H.textContent();
-  ok(tx.includes('Increase Helm budget') && tx.includes('Finance') && tx.includes('Budget +$100') && tx.includes('Ship Helm overview') && await H.locator('.inbox-row').count() === 0, 'legacy pending_approvals fixture renders as before (no inbox takeover)');
-  ok((await H.locator('.ov-badge,.pend-badge').first().textContent()) === '2', 'legacy capsule still 2');
+  ok(tx.includes('Increase Helm budget') && tx.includes('Finance') && tx.includes('Budget +$100') && tx.includes('Ship Helm overview') && await H.locator('[data-obj]').count() === 2 && await H.locator('.inbox-tab').count() === 0, 'legacy pending_approvals listed as items without queue tabs');
+  ok((await r.page.locator('#navActN').textContent()) === '2', 'legacy count still 2');
   ok(r.errs.length === 0, 'zero page errors (legacy approvals)', r.errs); await r.ctx.close();
 
   r = await open(browser, w, h, 'snapshot.vnext.json');
-  H = r.page.locator(hostSel(w));
+  H = r.page.locator(HOST);
   ok((await H.textContent()).includes('待决定未连接'), 'legacy not_connected fixture unchanged');
   ok(r.errs.length === 0, 'zero page errors (legacy vnext)', r.errs); await r.ctx.close();
 
@@ -922,9 +1101,9 @@ async function stateFixtures(browser, w, h) {
     ok(r.errs.length === 0, 'zero page errors (' + f + ')', r.errs); await r.ctx.close();
   }
   r = await open(browser, w, h, '', NO_DEMO);
-  ok(await r.page.locator('.inbox-row').count() === 0, 'local-only: no inbox rows');
-  for (const v of ['v-plan', 'v-team', 'v-chat', 'v-me', 'v-brief']) { await r.page.locator(`nav button[data-v="${v}"]`).click(); ok(await r.page.locator('#' + v).isVisible(), 'view ' + v + ' navigable'); }
-  await r.page.locator('nav button[data-v="v-me"]').click();
+  ok(await r.page.locator(HOST + ' [data-obj]').count() === 0, 'local-only: no inbox rows');
+  for (const v of ['v-ops', 'v-objects', 'v-graph', 'v-onto', 'v-actions', 'v-plan', 'v-team', 'v-chat', 'v-me']) { await nav(r.page, v); ok(await r.page.locator('#' + v).isVisible(), 'view ' + v + ' navigable'); }
+  await nav(r.page, 'v-me');
   ok((await r.page.locator('#inboxLogCard').textContent()).includes('本地日志还没有记录') && await r.page.locator('#inboxLogExport').isDisabled(), 'Me card: empty log, export disabled');
   ok(r.errs.length === 0, 'zero page errors (local-only)', r.errs); await r.ctx.close();
 
@@ -935,11 +1114,11 @@ async function stateFixtures(browser, w, h) {
     page.on('pageerror', e => errs.push(e.message)); page.on('request', q => reqs.push(q.url()));
     await page.addInitScript((u) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('fit.snapshot.url', u); } }, BASE + '/tests/fixtures/snapshot.queue.json');
     await page.goto(BASE + '/index.html'); await page.waitForTimeout(700);
-    ok((await page.evaluate(() => localStorage.getItem('fit.snapshot.url'))) === null && !reqs.some(u => u.includes('snapshot.queue.json')) && await page.locator('.inbox-row:not([data-inbox-open^="demo-"])').count() === 0, 'F-1: http snapshot URL cleared, not fetched, only demo rows');
+    ok((await page.evaluate(() => localStorage.getItem('fit.snapshot.url'))) === null && !reqs.some(u => u.includes('snapshot.queue.json')) && await page.locator(HOST + ' [data-obj]:not([data-obj^="queue:demo-"])').count() === 0, 'F-1: http snapshot URL cleared, not fetched, only demo rows');
     ok(errs.length === 0, 'zero page errors (F-1 probe)', errs); await ctx.close();
   }
   r = await open(browser, w, h, 'snapshot.queue.json', { locale: 'en-US' });
-  H = r.page.locator(hostSel(w));
+  H = r.page.locator(HOST);
   ok((await H.textContent()).includes('40 in queue · 31 awaiting your decision'), 'en locale strings');
   ok(r.errs.length === 0, 'zero page errors (en)', r.errs); await r.ctx.close();
 }
@@ -967,6 +1146,10 @@ async function stateFixtures(browser, w, h) {
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
     if (run('epochFlow')) await epochFlow(browser, w, h);
     if (run('boundsFlow')) await boundsFlow(browser, w, h);
+    if (run('loadingFlow')) await loadingFlow(browser, w, h);
+    if (run('demoLocalFlow')) await demoLocalFlow(browser, w, h);
+    if (run('ontologyFlow')) await ontologyFlow(browser, w, h);
+    if (run('vizFlow')) await vizFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
   await browser.close();

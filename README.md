@@ -208,3 +208,18 @@ contained herein.
 ---
 
 Jiahui Miao — Participates in 3GPP working on 6G core network standards; founder of vertciti, building [N=1 personal AI infrastructure](https://vertciti.com/en/answers/n1-personal-ai/).
+
+## Ontology console (2026-12-31, shell v25)
+
+The interface is organised as objects, links and actions, all derived from snapshot v2. It replaces the phone cockpit and the desktop Wall described above; the snapshot client, demo fallback, local decision log, realtime channel and shortcut registry are kept.
+
+- Objects: Goal, Decision, QueueItem, plus Activity, Briefing and TeamHealth. Links: `subject_ref`, resolved to a goal first, then a decision; an unresolved reference stays visible as dangling. Actions: approve / reject on a QueueItem, with parameters, submission conditions and the transition the snapshot records. The viewer writes nothing to the source.
+- Views (`#/view/type:id`): Overview, Objects, Actions, Link graph, Ontology; on this device: Plan, Team, Journal, Settings. Object detail (properties, links, timeline, action) opens beside any of the first five.
+- Ctrl/Cmd-K searches objects and commands; `type:queue state:pending` filters. New keys: G O, G A, G L, G Y, T.
+- Charts on the overview: queue by state, pending by waiting time, goal freshness, health tiles, activity timeline, actor × state matrix. Each figure opens the objects behind it. Ages are measured at `generated_at`.
+- Trends: every live snapshot adds one point keyed by `generation_seq` to `localStorage['helm.history.v1']` (counts only, 240 points, one source URL). A change or a line appears only from the second generation this browser has seen; missing generations are not filled in; the demo and cached copies are never recorded. A generation number that goes back on newer data starts a new history.
+- Not drawn, because the contract has no fields for them: maps, Gantt charts, waterfalls, and health per named seat (`fleet_health` holds totals only, so tiles are unnamed).
+- `demo-snapshot.json` has an extra `demo_local` section (two plan entries, one decision-log entry). It is read only in demo mode, labelled, and never stored with your own data.
+- Until the first answer arrives every view says only that it is loading.
+- Colour: state, one accent, and two type hues in the link graph. Dark is the default; the light theme is stored in `localStorage['helm.theme']`.
+- Tests: `tests/live/inbox.live.js` adds `loadingFlow`, `demoLocalFlow`, `ontologyFlow` and `vizFlow`. Service worker: helm-shell-v25.
