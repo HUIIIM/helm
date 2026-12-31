@@ -209,12 +209,14 @@ contained herein.
 
 Jiahui Miao — Participates in 3GPP working on 6G core network standards; founder of vertciti, building [N=1 personal AI infrastructure](https://vertciti.com/en/answers/n1-personal-ai/).
 
-## Ontology console (2026-12-31, shell v26)
+## Ontology console (2026-12-31, shell v27)
 
 The interface is organised as objects, links and actions, all derived from snapshot v2. It replaces the phone cockpit and the desktop Wall described above; the snapshot client, demo fallback, local decision log, realtime channel and shortcut registry are kept.
 
 - Objects: Goal, Decision, QueueItem, plus Activity, Briefing and TeamHealth. Links: `subject_ref`, resolved to a goal first, then a decision; an unresolved reference stays visible as dangling. Actions: approve / reject on a QueueItem, with parameters, submission conditions and the transition the snapshot records. The viewer writes nothing to the source.
 - Views (`#/view/type:id`): Overview, Objects, Actions, Link graph, Ontology; on this device: Plan, Team, Journal, Settings. Object detail (properties, links, timeline, action) opens beside any of the first five.
+- Link graph: an SVG canvas with every object of the snapshot, placed by a deterministic force layout; type is shown by shape and colour, with a legend that is always on screen. Mouse: drag a node, drag the ground to pan, wheel to zoom, Shift+drag (or "Zoom to area") for a region. Touch: one finger pans, two fingers zoom, a long press picks a node up, a tap opens it. "Fit" frames everything. Filters and "Search around" (ring by ring, out and back) only show or hide; they never move a node. Objects without a link stay in a marked zone under the network. The earlier column form is the second option of the Graph / Columns switch.
+- Graph positions: dragging stores the arrangement in `localStorage['helm.graph.v1']` under the snapshot identity (source URL or `demo`, plus `generation_seq`; the last 8 are kept). A new generation of the same source starts from the last arrangement and places only objects it does not know; activity entries have no id, so they are placed anew. "Reset layout" deletes the stored arrangements of that source.
 - Ctrl/Cmd-K searches objects and commands; `type:queue state:pending` filters. New keys: G O, G A, G L, G Y, T.
 - Charts on the overview: queue by state, pending by waiting time, goal freshness, health tiles, activity timeline, actor × state matrix. Each figure opens the objects behind it: Longest wait opens that item, Data freshness opens the source details. Stale goals and Healthy agents have only totals in snapshot v2, so they cannot open the exact objects. Ages are measured at `generated_at`, in four bands: 3h+, 1–3h, 30–60 min, under 30 min.
 - Object filters are histograms: bar length is the object count under the other filters.
@@ -223,4 +225,4 @@ The interface is organised as objects, links and actions, all derived from snaps
 - `demo-snapshot.json` has an extra `demo_local` section (two plan entries, one decision-log entry). It is read only in demo mode, labelled, and never stored with your own data.
 - Until the first answer arrives every view says only that it is loading.
 - Colour: state, one accent, and two type hues in the link graph. Light is the default; the theme chosen with the toggle is stored in `localStorage['helm.theme']` and applied before first paint.
-- Tests: `tests/live/inbox.live.js` adds `loadingFlow`, `demoLocalFlow`, `ontologyFlow` and `vizFlow`. Service worker: helm-shell-v26.
+- Tests: `tests/live/inbox.live.js` adds `loadingFlow`, `demoLocalFlow`, `ontologyFlow`, `vizFlow`, `acceptanceFlow` and `graphFlow`. Service worker: helm-shell-v27.
