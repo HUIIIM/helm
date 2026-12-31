@@ -94,7 +94,7 @@ async function mainFlow(browser, w, h) {
   ok(await H.isVisible(), 'inbox host visible');
   const badge = () => page.locator('#navActN').textContent();
   ok((await badge()) === '31', 'orange capsule shows 31 awaiting decision');
-  ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 已记录待封印 0'), 'summary line 40 / 31 / 0');
+  ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 待封印 0'), 'summary line 40 / 31 / 0');
   ok((await H.locator('.inbox-tab[aria-pressed="true"]').textContent()).startsWith('待决'), 'default tab is pending');
   const rowsTodo = await H.locator('[data-obj]').count();
   ok(rowsTodo === 31, 'all 31 pending rows listed', rowsTodo);
@@ -178,7 +178,7 @@ async function mainFlow(browser, w, h) {
   ok((await S.locator('.inbox-entry .tags').first().textContent()).includes('待封印 · 未回写'), 'entry tagged awaiting seal, not written back');
   await page.screenshot({ path: path.join(SHOTS, `inbox-detail-saved-${w}.png`) });
   ok((await badge()) === '30', 'capsule drops to 30 after local decision');
-  ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 30 · 已记录待封印 1'), 'summary 30 / 1');
+  ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 30 · 待封印 1'), 'summary 30 / 1');
   // next pending
   await S.locator('[data-inbox-nexttodo]').click();
   const nextTitle = await S.locator('#inboxSheetTitle').textContent();
@@ -288,7 +288,7 @@ async function staleHashFlow(browser, w, h) {
   ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 30'), 'logged before the change (30 pending)');
   mutate = true;
   await page.reload(); await page.waitForTimeout(700);
-  ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 31 · 已记录待封印 0'), 'after hash change the item is back in pending (31)');
+  ok((await H.locator('.inbox-sum').textContent()).includes('待你决定 31 · 待封印 0'), 'after hash change the item is back in pending (31)');
   ok((await H.locator('[data-obj="queue:cq18"] .inbox-local').textContent()).includes('本地记录基于旧内容'), 'row flags the stale local record');
   await openSheet(page, 'cq18');
   ok((await S.textContent()).includes('此件内容哈希已变化'), 'detail warns about the hash change');
@@ -861,7 +861,7 @@ async function demoFlow(browser, w, h) {
   await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
   ok(!(await p.locator('#demoBanner').isVisible()) && (await top(p)).startsWith('已连接') && demoReqs(r) === 1, 'own URL saved: demo label gone, Live');
   await nav(p, 'v-actions');
-  ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 已记录待封印 0'), 'own queue shown, demo decision not carried over');
+  ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 待封印 0'), 'own queue shown, demo decision not carried over');
   await p.reload(); await p.waitForTimeout(700);
   ok(!(await p.locator('#demoBanner').isVisible()) && demoReqs(r) === 1, 'reload with own URL: no demo request');
   // clear the URL: back to the demo, own cache removed
@@ -1103,17 +1103,31 @@ async function acceptanceFlow(browser, w, h) {
   ok(await p.locator('#obBody tbody tr').first().evaluate(e => ['.c-type', '.c-kind', '.c-actor', '.c-subj', '.c-id'].every(s => e.querySelector(s).hasAttribute('title'))), 'secondary cells carry the full value as a tooltip');
   await nav(p, 'v-actions');
   const g = await p.locator(HOST + ' .lgroup').allTextContents();
-  ok(JSON.stringify(g) === JSON.stringify(['↓ Waiting longest first', '3h+ · 1', '1–3h · 2', '30–60 min · 1']), 'ageing bands, longest first, order labelled', g);
+  ok(JSON.stringify(g) === JSON.stringify(['↓ Waiting longest first', '3h+ · 1', '1–3h · 2', '30–60 min · 1', 'Under 30 min · 0']), 'Pending: all four ageing bands, the empty one included, longest first, order labelled', g);
+  const seen = () => p.evaluate(() => [...document.querySelectorAll('#actionsHost .lbands>span')].filter(e => e.offsetParent).map(e => e.textContent));
+  const tab = k => p.locator(`${HOST} [data-inbox-tab="${k}"]`).click();
+  const FOUR = ['3h+ · 1', '1–3h · 2', '30–60 min · 1', 'Under 30 min · 0'];
+  await tab('all'); let all = await seen();
+  ok(JSON.stringify(all) === JSON.stringify([...FOUR, 'Ageing counts pending items only']) && await p.locator(HOST + ' [data-obj]').count() === D.queue.items.length, 'All: every item, the four pending bands and the note', all);
+  await tab('executed'); ok(await p.locator(HOST + ' .lgroup').count() === 0, 'a decided state shows no ageing bands'); await tab('todo');
+  const facets = await p.evaluate(() => [...document.querySelectorAll('[data-facet="ages"]')].map(e => e.querySelector('.l').textContent + ' · ' + e.querySelector('.n').textContent));
+  await nav(p, 'v-ops'); const over = await p.evaluate(() => [...document.querySelectorAll('#v-ops [data-drill*="age="]')].map(e => e.querySelector('span').textContent + ' · ' + e.querySelector('b').textContent));
+  ok([facets, over].every(x => JSON.stringify(x) === JSON.stringify(FOUR)), 'Overview, Objects and Actions show the same bands and counts', { facets, over }); await nav(p, 'v-actions');
   const cutRow = await p.evaluate(() => [...document.querySelectorAll('#actionsHost .s,#prov .pv:not(.opt) span')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
   ok(cutRow.length === 0, 'waiting time and source bar are not clipped', cutRow);
   const sum = await p.locator(HOST + ' .inbox-sum').textContent();
-  ok(sum.includes('0 recorded, awaiting seal') && sum.includes('decision log 1 (1 already settled in the queue)') && (await p.locator('[data-inbox-log]').first().textContent()) === 'Decision log (1)', 'the summary accounts for every log entry', sum);
+  ok(sum.includes(' · 0 awaiting seal · Decision log: 1 entry (1 already settled in the queue)') && (await p.locator('[data-inbox-log]').first().textContent()) === 'Decision log (1)', 'the summary accounts for every log entry', sum);
   const oldest = D.queue.items.filter(x => x.state === 'pending').sort((a, b) => a.requested_at < b.requested_at ? -1 : 1)[0];
   const card = async () => { await nav(p, 'v-ops'); await p.locator('[data-fk="k:vOldest"]').click(); return p.evaluate(() => [decodeURIComponent(location.hash), document.activeElement.id]); };
   ok(JSON.stringify(await card()) === JSON.stringify(['#/actions/queue:' + oldest.queue_id, 'dTitle']), 'Longest wait opens the longest-waiting item');
   await openSheet(p, oldest.queue_id); await decide(p, p.locator('#inboxSheet'), 'approve', 'test'); await closeSheet(p);
   ok((await card())[0] === '#/actions/queue:' + oldest.queue_id, 'after a local decision it still opens the item its figure measures'); await closeDetail(p);
-  await nav(p, 'v-actions'); ok((await p.locator(HOST + ' .inbox-sum').textContent()).includes('decision log 2 (1 awaiting seal, 1 already settled'), 'a new local decision is counted on both sides');
+  await nav(p, 'v-actions'); ok((await p.locator(HOST + ' .inbox-sum').textContent()).includes(' · 1 awaiting seal · Decision log: 2 entries (1 awaiting seal, 1 already settled'), 'a new local decision is counted on both sides');
+  await tab('all'); all = await seen();
+  ok(JSON.stringify(all) === JSON.stringify([...FOUR, 'Ageing counts pending items only · including 1 awaiting seal']), 'All after a local decision: the hub item is still pending and stays in its band, stated', all); await tab('todo');
+  for (const x of D.queue.items.filter(y => y.state === 'pending' && y.queue_id !== oldest.queue_id)) { await openSheet(p, x.queue_id); await decide(p, p.locator('#inboxSheet'), 'approve', 'test'); await closeSheet(p); }
+  const none = await p.locator(HOST + ' .lgroup').allTextContents();
+  ok(JSON.stringify(none.slice(1)) === JSON.stringify(['3h+ · 0', '1–3h · 0', '30–60 min · 0', 'Under 30 min · 0']) && await p.locator(HOST + ' .inbox-empty').isVisible(), 'Pending with nothing left: four bands at zero and the empty text', none);
   await nav(p, 'v-ops'); await p.locator('#freshCard').focus(); await p.keyboard.press('Enter');
   let d = await p.locator('#detailBody').innerText();
   ok(['demo-snapshot.json', '#' + D.generation_seq, 'generated_at', D.generated_at, 'helm.history.v1', 'no trend is drawn'].every(x => d.includes(x)), 'Data freshness opens source, generation, time and history state (keyboard)', d);
