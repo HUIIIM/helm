@@ -43,7 +43,7 @@ function freshen(body, override) {
 }
 async function open(browser, w, h, fixture, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: opts.dsf || 1, locale: opts.locale || 'zh-CN', acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: opts.dsf || 1, locale: opts.locale || 'zh-CN', acceptDownloads: true, hasTouch: !!opts.touch });
   const page = await ctx.newPage();
   const errs = [], reqs = [];
   page.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
@@ -976,16 +976,19 @@ async function ontologyFlow(browser, w, h) {
   await p.goto(BASE + '/index.html#/objects/goal%3Anope'); await p.locator('#dTitle').waitFor();
   ok((await p.locator('#detailBody').textContent()).includes('不在当前快照中'), 'unknown object key: stated');
   await closeDetail(p);
-  // graph: one edge per resolved reference of a decision or queue item
+  // graph: the canvas is the default form; the column form draws one edge per resolved reference of a decision or queue item
   await nav(p, 'v-graph');
+  ok(await p.locator('#gBody svg.gcv').count() === 1 && await p.locator('[data-gm="canvas"]').getAttribute('aria-pressed') === 'true', 'the canvas is the default form of the link graph');
+  await p.locator('[data-gm="columns"]').click();
   const ids = new Set(D.goals.map(g => g.id)), refs = [...D.decisions, ...q].filter(x => ids.has(x.subject_ref)).length;
   ok(await p.locator('#gBody svg.edges > path.ln').count() === refs, `graph draws ${refs} links`, await p.locator('#gBody svg.edges > path.ln').count());
-  await shot('graph');
+  await shot('graph-columns');
   await p.locator('[data-g="pend"]').click(); ok(await p.locator('#gBody .gn.queue').count() === q.filter(x => x.state === 'pending').length, 'pending only');
   await p.locator('[data-g="pend"]').click();
-  await p.locator(`#gBody [data-obj="goal:${goal.id}"]`).click();
+  await p.locator(`#gBody .gn[data-obj="goal:${goal.id}"]`).click();
   if (w >= 1024) ok(await p.locator('#gBody path.ln.hi').count() === [...D.decisions, ...q].filter(x => x.subject_ref === goal.id).length, 'selection highlights its links');
   await closeDetail(p);
+  await p.locator('[data-gm="canvas"]').click();
   await nav(p, 'v-onto'); ok((await p.locator('#ontoBody').textContent()).includes('QueueItem.approve'), 'registry lists the action types'); await shot('ontology');
   // command surface
   await p.keyboard.press('Control+k'); await p.locator('#cmd-input').fill('type:queue state:pending');
@@ -1037,15 +1040,16 @@ async function vizFlow(browser, w, h) {
   await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
   ok((await p.locator('#detailBody').textContent()).includes('subject_ref') && (await p.evaluate(() => location.hash)).includes('link%3A') && await p.locator('#detailBody .row').count() === 2, 'an edge opens the link with both ends (keyboard)');
   await closeDetail(p);
-  const at = await p.locator('#gBody path.hit').first().evaluate(e => { e.scrollIntoView({ block: 'center' }); const m = e.getPointAtLength(e.getTotalLength() * 0.6).matrixTransform(e.getScreenCTM()); return [m.x, m.y]; });
+  const free = await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => { for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); if (document.elementFromPoint(m.x, m.y) === e) return [m.x, m.y]; } return null; }));
+  ok(free.length > 0 && free.every(Boolean), 'every edge can be reached with the pointer', free.filter(x => !x).length); const at = free.find(Boolean);
   await p.mouse.click(at[0], at[1]); ok((await p.evaluate(() => location.hash)).includes('link%3A'), 'an edge opens the link (pointer)', [at, await p.evaluate(a => [location.hash, document.elementFromPoint(a[0], a[1]).outerHTML.slice(0, 200)], at)]); await closeDetail(p);
-  if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"]').hover(); ok(await p.locator('#gBody .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
+  if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"] .sh').hover(); ok(await p.locator('#gBody .nodes .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
   // search around
   await p.goto(BASE + '/index.html#/graph/' + encodeURIComponent('queue:demo-q-01')); await p.locator('#dTitle').waitFor();
   if (w >= 1024) {
-    await p.locator('[data-sa="goal"]').click(); ok(await p.locator('#gBody .gn').count() === 2, 'search around: item plus its goal only');
-    await p.locator('#gBody .gn.goal').click(); await p.locator('[data-sa="activity"]').click(); ok(await p.locator('#gBody .gn.activity').count() === D.overview.recent_activity.filter(x => x.subject_ref === 'demo-goal-supplier').length, 'one hop further: the goal\'s activity');
-    await p.locator('[data-sa="all"]').click(); ok(await p.locator('#gBody .gn.queue').count() === D.queue.items.length, 'whole graph again');
+    await p.locator('[data-sa="goal"]').click(); ok(await p.locator('#gBody .nodes .gn:not(.out)').count() === 2, 'search around: item plus its goal only');
+    await p.locator('#gBody .nodes .gn.goal:not(.out) .sh').first().click(); await p.locator('[data-sa="activity"]').click(); ok(await p.locator('#gBody .nodes .gn.activity').count() === D.overview.recent_activity.filter(x => x.subject_ref === 'demo-goal-supplier').length, 'one hop further: the goal\'s activity');
+    await p.locator('[data-sa="all"]').click(); ok(await p.locator('#gBody .nodes .gn.queue').count() === D.queue.items.length, 'whole graph again');
   }
   ok(r.errs.length === 0, 'zero page errors (charts)', r.errs); await r.ctx.close();
   // history from real generations only
@@ -1117,6 +1121,118 @@ async function acceptanceFlow(browser, w, h) {
   const o = await open(browser, w, h, 'snapshot.queue.json?region=north-9', { view: 'ops', locale: 'en-US' });
   await o.page.locator('#freshCard').click(); d = await o.page.locator('#detailBody').innerText();
   ok(d.includes(FIX + '/tests/fixtures/snapshot.queue.json') && !d.includes('north-9') && d.includes('1 / 240'), 'own source: URL without its query, generations kept', d); await o.ctx.close();
+}
+
+// Graph canvas: free layout, legend, drag that survives a reload, reset, wheel / marquee / fit, filters that move nothing, rings,
+// unlinked zone, touch. Positions are read as the page draws them (node transforms) and in screen pixels.
+async function graphFlow(browser, w, h) {
+  console.log(`\n== graph canvas @ ${w}x${h}`);
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), q = D.queue.items, act = D.overview.recent_activity;
+  const total = D.goals.length + D.decisions.length + q.length + act.length + 2, ids = new Set(D.goals.map(g => g.id)), used = new Set([...D.decisions, ...q, ...act].map(x => x.subject_ref));
+  const loose = D.goals.filter(g => !used.has(g.id)).length + 2, phone = w < 1024;
+  const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', dsf: 2, touch: phone }), p = r.page;
+  const N = '#gBody .nodes>.gn', node = k => p.locator(`${N}[data-n="${k}"]`);
+  const pos = () => p.evaluate(s => Object.fromEntries([...document.querySelectorAll(s)].map(e => [e.dataset.n, e.getAttribute('transform')])), N);
+  const view = () => p.evaluate(() => { const m = document.querySelector('#gBody .vp').transform.baseVal.consolidate().matrix; return { k: m.a, x: m.e, y: m.f }; });
+  const at = k => p.evaluate(([s, k]) => { const e = [...document.querySelectorAll(s)].find(x => x.dataset.n === k).querySelector('.bd').getBoundingClientRect(); return [e.x + e.width / 2, e.y + e.height / 2]; }, [N, k]);
+  const stage = () => p.evaluate(() => { const b = document.querySelector('.g-stage').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
+  const inside = () => p.evaluate(s => { const b = document.querySelector('.g-stage').getBoundingClientRect(); return [...document.querySelectorAll(s)].filter(e => { const c = e.querySelector('.bd').getBoundingClientRect(); return c.left < b.left || c.right > b.right || c.top < b.top || c.bottom > b.bottom; }).map(e => e.dataset.n); }, N);
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), stored = () => p.evaluate(() => JSON.parse(localStorage.getItem('helm.graph.v1'))), settle = () => p.waitForTimeout(80);
+  const ground = async () => p.evaluate(() => { const b = document.querySelector('.g-stage').getBoundingClientRect(); for (let y = b.top + 12; y < Math.min(b.bottom, innerHeight - 70) - 70; y += 9) for (let x = b.left + 12; x < b.right - 70; x += 9) if ([[0, 0], [50, 40]].every(d => { const e = document.elementFromPoint(x + d[0], y + d[1]); return e && e.classList.contains('gcv'); })) return [x, y]; return null; });
+  await p.screenshot({ path: path.join(SHOTS, `graph-${w}.png`) });
+  // 1. free layout and legend
+  const p0 = await pos(), xs = new Set(Object.values(p0).map(t => Math.round(parseFloat(t.slice(10)))));
+  ok(Object.keys(p0).length === total && await p.locator('#gBody path.ln').count() >= [...D.decisions, ...q, ...act].filter(x => ids.has(x.subject_ref)).length, `every object is on the canvas (${total}) with its links`, Object.keys(p0).length);
+  ok(xs.size > total * .7, 'nodes are not in columns', xs.size);
+  const clash = await p.evaluate(s => { const b = [...document.querySelectorAll(s)].map(e => [e.dataset.n, e.querySelector('.bd').getBoundingClientRect()]), o = []; b.forEach((a, i) => b.slice(i + 1).forEach(c => { if (a[1].left < c[1].right && a[1].right > c[1].left && a[1].top < c[1].bottom && a[1].bottom > c[1].top) o.push(a[0] + ' ' + c[0]); })); return o; }, N);
+  ok(clash.length === 0 && (await inside()).length === 0, 'first view: whole graph in frame, no node on another', [clash, await inside()]);
+  const over = () => p.evaluate(() => { const b = [...document.querySelectorAll('#gBody .lb:not(.hid) text')].map(e => e.getBoundingClientRect()); return b.filter((a, i) => b.slice(i + 1).some(c => a.left < c.right - 4 && a.right > c.left + 4 && a.top < c.bottom - 4 && a.bottom > c.top + 4)).length; });
+  ok(await over() === 0 && (phone || await p.locator('#gBody .lb.hid').count() === 0), 'labels do not overlap' + (phone ? '' : ', and all are shown'), await over());
+  ok(await p.locator('.g-legend li').count() >= 6 && await p.locator('.g-legend').isVisible() && await p.evaluate(() => new Set([...document.querySelectorAll('.g-legend .bd')].map(e => { const c = getComputedStyle(e); return e.tagName + c.fill + c.strokeDasharray + (e.getAttribute('d') || '').length; })).size) === 6, 'legend: six types, each with its own colour or shape');
+  ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no sideways scroll');
+  // 2. drag, reload, reset
+  const K = 'queue:demo-q-04', a = await at(K);
+  const cdp = await p.context().newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((c, i) => ({ x: c[0], y: c[1], id: i })) });
+  if (phone) { await touch('touchStart', [a]); await p.waitForTimeout(480); for (let i = 1; i <= 6; i++) await touch('touchMove', [[a[0] + 10 * i, a[1] + 8 * i]]); await touch('touchEnd', []); }
+  else { await p.mouse.move(a[0], a[1]); await p.mouse.down(); await p.mouse.move(a[0] + 60, a[1] + 48, { steps: 6 }); await p.mouse.up(); }
+  await settle(); let b = await at(K), p1 = await pos();
+  ok(Math.abs(gap(a, b) - Math.hypot(60, 48)) < 3, (phone ? 'long press and drag' : 'drag') + ' moves the node with the pointer', gap(a, b));
+  ok(Object.keys(p0).every(k => k === K || p0[k] === p1[k]) && !(await p.locator('#detail').isVisible()), 'only that node moved; a drag is not a click');
+  ok(await p.evaluate(k => { const e = [...document.querySelectorAll('#gBody path.ln')].find(x => x.dataset.a === k), m = e.getAttribute('d').match(/^M(\S+) ([^L]+)/), t = [...document.querySelectorAll('#gBody .nodes>.gn')].find(x => x.dataset.n === k).getAttribute('transform'); return t === `translate(${m[1]} ${m[2]})`; }, K), 'its link follows');
+  const st = await stored(); ok(st.maps.length === 1 && st.maps[0].id === 'demo#' + D.generation_seq && Object.keys(st.maps[0].pos).length === total, 'stored under the snapshot identity', st.maps.map(m => m.id));
+  await p.reload(); await node(K).waitFor(); await settle();
+  ok(JSON.stringify(await pos()) === JSON.stringify(p1), 'after a reload every node is where it was left', [p1[K], (await pos())[K]]);
+  await p.locator('[data-gv="reset"]').click(); await settle();
+  ok(JSON.stringify(await pos()) === JSON.stringify(p0) && await stored() === null, 'Reset layout returns to the automatic layout');
+  await p.reload(); await node(K).waitFor(); ok(JSON.stringify(await pos()) === JSON.stringify(p0), 'and it stays so after a reload');
+  // 3. zoom, pan, marquee, fit; the selection stays
+  const S = await stage(), c = [S.x + S.w * .4, S.y + S.h * .4];
+  if (!phone) {
+    await node('goal:demo-goal-support').locator('.sh').click(); ok((await p.locator('#dTitle').textContent()) === D.goals.find(g => g.id === 'demo-goal-support').display_title, 'a click on a node opens its detail'); await settle();
+    const sel = async () => (await p.locator(N + '.sel').getAttribute('data-n')) === 'goal:demo-goal-support' && (await p.evaluate(() => location.hash)).includes('goal%3Ademo-goal-support');
+    let v = await view(); const n0 = await at('goal:demo-goal-support'); await p.mouse.move(n0[0], n0[1]); await p.mouse.wheel(0, -300); await settle(); let v2 = await view();
+    ok(v2.k > v.k * 1.2 && gap(await at('goal:demo-goal-support'), n0) < 3 && await sel(), 'wheel zooms about the pointer, selection kept', [v.k, v2.k]);
+    let g = await ground(); await p.mouse.move(g[0], g[1]); await p.mouse.down(); await p.mouse.move(g[0] + 40, g[1] + 30, { steps: 4 }); await p.mouse.up(); await settle(); v = await view();
+    ok(Math.abs(v.x - v2.x - 40) < 1 && Math.abs(v.y - v2.y - 30) < 1 && v.k === v2.k && await sel(), 'dragging the ground pans, selection kept');
+    await p.locator('[data-gv="fit"]').click(); await settle(); ok((await inside()).length === 0 && await sel(), 'Fit frames the whole graph, selection kept', await inside());
+    // marquee around the unlinked zone, once with the tool and once with Shift
+    for (const how of ['tool', 'shift']) {
+      const z = await p.evaluate(() => { const e = document.querySelector('.zone rect').getBoundingClientRect(); return [e.left, e.top, e.right, e.bottom]; }), before = await view();
+      if (how === 'tool') { await p.locator('[data-gv="area"]').click(); ok(await p.locator('[data-gv="area"]').getAttribute('aria-pressed') === 'true', 'area tool on'); } else await p.keyboard.down('Shift');
+      await p.mouse.move(z[0] - 4, z[1] - 4); await p.mouse.down(); await p.mouse.move((z[0] + z[2]) / 2, (z[1] + z[3]) / 2, { steps: 3 }); ok(await p.locator('.g-mq').isVisible(), 'the box is drawn');
+      await p.mouse.move(z[2] + 4, z[3] + 4, { steps: 3 }); await p.mouse.up(); if (how === 'shift') await p.keyboard.up('Shift'); await settle();
+      const y = await p.evaluate(() => { const e = document.querySelector('.zone rect').getBoundingClientRect(), s = document.querySelector('.g-stage').getBoundingClientRect(); return { fill: Math.max(e.width / s.width, e.height / s.height), off: [Math.abs(e.left + e.right - s.left - s.right) / 2, Math.abs(e.top + e.bottom - s.top - s.bottom) / 2] }; });
+      ok((await view()).k > before.k && y.fill > .9 && y.fill <= 1 && y.off.every(o => o < 3) && await sel() && await p.locator('[data-gv="area"]').getAttribute('aria-pressed') === 'false' && !(await p.locator('.g-mq').isVisible()), `marquee zoom (${how}) fills the canvas with the region, selection kept`, y);
+      if (how === 'shift') await p.screenshot({ path: path.join(SHOTS, `graph-area-${w}.png`) }); await p.locator('[data-gv="fit"]').click(); await settle();
+    }
+    await closeDetail(p); await settle(); ok((await inside()).length === 0, 'closing the detail fits the untouched view again');
+  } else {
+    let v = await view(); await touch('touchStart', [c]); for (let i = 1; i <= 5; i++) await touch('touchMove', [[c[0] + 10 * i, c[1] + 6 * i]]); await touch('touchEnd', []); await settle(); let v2 = await view();
+    ok(Math.abs(v2.x - v.x - 50) < 1.5 && Math.abs(v2.y - v.y - 30) < 1.5 && v2.k === v.k && !(await p.locator('#detail').isVisible()) && await p.evaluate(() => scrollY) === 0, 'one finger pans the canvas, not the page', [v, v2]);
+    await touch('touchStart', [[c[0] - 20, c[1]], [c[0] + 20, c[1]]]); for (let i = 1; i <= 5; i++) await touch('touchMove', [[c[0] - 20 - 8 * i, c[1]], [c[0] + 20 + 8 * i, c[1]]]); await touch('touchEnd', []); await settle(); v = await view();
+    ok(Math.abs(v.k / v2.k - 3) < .1, 'two fingers zoom by their distance', v.k / v2.k);
+    await p.locator('[data-gv="fit"]').tap(); await settle(); ok((await inside()).length === 0, 'Fit frames the whole graph', await inside());
+    const z = await at('goal:demo-goal-support'); await p.locator('[data-gv="area"]').tap(); await touch('touchStart', [[z[0] - 50, z[1] - 50]]); await touch('touchMove', [[z[0], z[1]]]); await touch('touchMove', [[z[0] + 50, z[1] + 50]]); await touch('touchEnd', []); await settle();
+    const z2 = await at('goal:demo-goal-support'), s2 = await stage(); ok((await view()).k > 1 && gap(z2, [s2.x + s2.w / 2, s2.y + s2.h / 2]) < 4, 'area tool with one finger', [z2, s2]);
+    await p.locator('[data-gv="fit"]').tap(); await settle(); const v3 = await view(), n = await at('goal:demo-goal-support'); await p.touchscreen.tap(n[0] + 12, n[1]); await p.locator('#dTitle').waitFor();
+    ok((await p.locator('#dTitle').textContent()) === D.goals.find(g => g.id === 'demo-goal-support').display_title, 'a tap (12 px off the centre) opens the detail', await p.locator('#dTitle').textContent());
+    await p.locator('#detail [data-sa="ring"]').tap(); await settle(); ok(!(await p.locator('#detail').isVisible()) && await p.locator(N + ':not(.out)').count() === 1 + [...D.decisions, ...q, ...act].filter(x => x.subject_ref === 'demo-goal-support').length && JSON.stringify(await view()) === JSON.stringify(v3), 'Search around from the detail returns to the canvas with the first ring, view unchanged');
+    await p.locator('[data-sa="all"]').tap();
+  }
+  // 4. filters move nothing; unlinked objects never go; rings out and back
+  const v0 = await view(), kept = async () => { const x = await pos(); return Object.keys(x).every(k => x[k] === p0[k]) && JSON.stringify(await view()) === JSON.stringify(v0); };
+  const zone = async () => await p.locator('.zone').count() === 1 && (await p.locator('.zone text').textContent()).endsWith('· ' + loose);
+  ok(await zone(), `unlinked zone holds ${loose} objects`, await p.locator('.zone text').textContent());
+  await p.locator('[data-g="pend"]').click(); await settle();
+  ok(await p.locator(N + '.queue').count() === q.filter(x => x.state === 'pending').length && await kept() && await zone(), 'Pending only: nothing moves, the zone stays');
+  await p.locator('[data-g="pend"]').click(); await settle(); ok(await kept() && Object.keys(await pos()).length === total, 'filter off: the same picture');
+  if (!phone) {
+    await node('queue:demo-q-03').locator('.sh').click(); const shown = () => p.locator(N + ':not(.out)').count(), kids = [...D.decisions, ...q, ...act].filter(x => x.subject_ref === 'demo-goal-support').length;
+    await p.locator('#gBar [data-sa="ring"]').click(); const r1 = await shown(); await p.locator('#gBar [data-sa="ring"]').click(); const r2 = await shown();
+    ok(r1 === 2 && r2 === 1 + kids && await p.locator('#gBar [data-sa="ring"]').isDisabled() && await zone(), 'Expand a ring: the goal, then all on it; the zone stays', [r1, r2]); ok(await p.locator(N + '.lo').count() === 0, 'no object inside the rings is faded'); await p.screenshot({ path: path.join(SHOTS, `graph-rings-${w}.png`) });
+    await p.locator('[data-sa="back"]').click(); const b1 = await shown(); await p.locator('[data-sa="back"]').click(); const b2 = await shown(); await p.locator('[data-sa="all"]').click();
+    ok(b1 === 2 && b2 === 1 && await shown() === total, 'Collapse a ring: back one at a time', [b1, b2]); const x = await pos(); ok(Object.keys(x).every(k => x[k] === p0[k]), 'rings move no node'); await closeDetail(p);
+    // keyboard: Enter opens, arrows walk, Close returns the focus
+    await node('goal:demo-goal-site').focus(); await p.keyboard.press('ArrowDown'); const f = await p.evaluate(() => document.activeElement.dataset.n); await p.keyboard.press('Enter');
+    ok(f && f !== 'goal:demo-goal-site' && (await p.evaluate(() => decodeURIComponent(location.hash))) === '#/graph/' + f, 'keyboard: arrows walk the nodes, Enter opens', f); await p.keyboard.press('Escape'); ok(await p.evaluate(() => document.activeElement.dataset.n) === f, 'Escape returns the focus to the node');
+  }
+  // 5. alternate form on the same surface
+  await p.locator('[data-gm="columns"]').click(); ok(await p.locator('#gBody .band').count() > 0 && await p.locator('#gBody svg.gcv').count() === 0 && await p.locator('[data-g="loose"]').isVisible(), 'the column form is one switch away');
+  await p.locator('[data-gm="canvas"]').click(); await settle(); ok(JSON.stringify(await pos()) === JSON.stringify(p0), 'and back');
+  await p.locator('#themeBtn').click(); await p.screenshot({ path: path.join(SHOTS, `graph-dark-${w}.png`) });
+  ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (graph)', r.errs); await r.ctx.close();
+  // the next generation of the same source keeps the arrangement and places only what is new; another source starts afresh
+  let gen = 46, extra = false;
+  const o = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', touch: phone, route: page => page.route('**/tests/fixtures/snapshot.queue.json', async x => {
+    const body = freshen(JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8'))); body.generation_seq = gen; if (extra) body.goals.push({ id: 'g-new', display_title: 'New goal' });
+    await x.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }); }) }), op = o.page;
+  await op.screenshot({ path: path.join(SHOTS, `graph-queue-${w}.png`) });
+  const opos = () => op.evaluate(s => Object.fromEntries([...document.querySelectorAll(s)].map(e => [e.dataset.n, e.getAttribute('transform')])), N);
+  const qk = Object.keys(await opos()).find(k => k.startsWith('queue:'));
+  await op.evaluate(([s, k]) => { const g = [...document.querySelectorAll(s)].find(e => e.dataset.n === k).querySelector('.bd'), b = g.getBoundingClientRect(), f = (t, x, y) => g.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'mouse', button: 0, clientX: x, clientY: y })); f('pointerdown', b.x + 5, b.y + 5); f('pointermove', b.x + 40, b.y + 30); f('pointerup', b.x + 40, b.y + 30); }, [N, qk]);
+  await op.waitForTimeout(100); const o1 = await opos(); gen = 47; extra = true; await op.reload(); await op.waitForTimeout(600); const o2 = await opos();
+  ok(o2['goal:g-new'] && Object.keys(o1).filter(k => !k.startsWith('activity:')).every(k => o1[k] === o2[k]), 'next generation: known objects stay, the new one is placed', [o1[qk], o2[qk]]);
+  ok(o.errs.length === 0, 'zero page errors (graph, own source)', o.errs); await o.ctx.close();
 }
 
 async function stateFixtures(browser, w, h) {
@@ -1200,6 +1316,7 @@ async function stateFixtures(browser, w, h) {
     if (run('demoLocalFlow')) await demoLocalFlow(browser, w, h);
     if (run('ontologyFlow')) await ontologyFlow(browser, w, h);
     if (run('vizFlow')) await vizFlow(browser, w, h);
+    if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
