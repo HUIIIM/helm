@@ -170,5 +170,8 @@ for (const f of files) {
   }
 }
 for (const f of Object.keys(EXPECT.fixtures)) if (!files.includes(f)) { bad++; console.log(`FAIL ${f}: listed in expectations but not in tests/fixtures/`); }
+// The shipped demo (demo-snapshot.json, shown when no snapshot URL is configured) must be fully in contract.
+const demoViolations = check(JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')));
+if (demoViolations.length) { bad++; console.log('FAIL demo-snapshot.json: ' + demoViolations.join(', ')); } else console.log('PASS demo-snapshot.json: in contract');
 console.log(`RESULT fixtures=${files.length} fail=${bad} self-test-fail=${selfBad}`);
 process.exit(bad || selfBad ? 1 : 0);

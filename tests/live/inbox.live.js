@@ -59,6 +59,8 @@ async function open(browser, w, h, fixture, opts) {
   await page.waitForTimeout(700);
   return { ctx, page, errs, reqs };
 }
+// The demo answers with JSON null: the page then has no snapshot at all and falls back to true local-only.
+const NO_DEMO = { route: page => page.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: 'null' })) };
 const hostSel = w => (w >= 1024 ? '#wp-pending-b' : '#approvalsBlock');
 const log = page => page.evaluate(() => { const r = localStorage.getItem('helm.decisions.v1'); return r ? JSON.parse(r) : null; });
 const logLen = async page => { const l = await log(page); return l ? l.entries.length : 0; };
@@ -528,8 +530,8 @@ async function honestStatesFlow(browser, w, h) {
   tx = await text(r.page);
   ok((await top(r.page)).startsWith('未连接') && tx.includes('快照未取得') && !tx.includes('本地模式') && !tx.includes('正在加载'), 'failed fetch, no cache: says "not obtained", not local-only or loading', tx.slice(0, 200));
   ok(r.errs.filter(e => !/Failed to load resource|ERR_FAILED/.test(e)).length === 0, 'zero page errors (failed fetch)'); await r.ctx.close();
-  // 3. true local-only (no URL configured): local-only is the honest word here
-  r = await open(browser, w, h, '');
+  // 3. true local-only (no URL configured, demo not available): local-only is the honest word here
+  r = await open(browser, w, h, '', NO_DEMO);
   ok((await text(r.page)).includes('本地模式') && (await top(r.page)).startsWith('本地模式'), 'no URL: local-only stated');
   ok(r.errs.length === 0, 'zero page errors (local-only)', r.errs); await r.ctx.close();
   // 4. counts the snapshot does not carry render as —, never 0
@@ -831,6 +833,63 @@ async function edgeFlow(browser, w, h) {
   await ctx.close();
 }
 
+// Demo fallback: no snapshot URL configured -> same-origin demo-snapshot.json, labelled; a configured URL never touches it.
+async function demoFlow(browser, w, h) {
+  console.log(`\n== demo fallback @ ${w}x${h}`);
+  const top = p => p.locator('#topSignalText').textContent();
+  const demoReqs = r => r.reqs.filter(u => u.includes('demo-snapshot.json')).length;
+  const ls = (p, k) => p.evaluate(x => localStorage.getItem(x), k);
+  let r = await open(browser, w, h, '');
+  let p = r.page, H = p.locator(hostSel(w)), S = p.locator('#inboxSheet');
+  ok(demoReqs(r) === 1 && r.reqs.every(u => u.startsWith('GET ' + BASE + '/')), 'no URL: demo-snapshot.json fetched, same-origin only', r.reqs);
+  ok(await p.locator('#demoBanner').isVisible() && (await p.locator('#demoTag').textContent()) === 'DEMO / 示例数据' && (await top(p)).startsWith('DEMO / 示例数据'), 'DEMO label in banner and top bar');
+  ok(await H.locator('.inbox-row').count() === 4 && (await H.locator('.inbox-sum').textContent()).includes('队列 9 件 · 待你决定 4'), 'queue: 4 pending of 9');
+  for (const [tab, n] of [['approved', 2], ['rejected', 1], ['executed', 2]]) { await H.locator(`[data-inbox-tab="${tab}"]`).click(); ok(await H.locator('.inbox-row').count() === n, `decided items: ${tab} ${n}`); }
+  await H.locator('[data-inbox-tab="todo"]').click();
+  const body = await p.locator(w >= 1024 ? '#wall' : '#companyBody').innerText();
+  ok(['Pinewick Lanterns', 'Launch the spring lantern collection', 'Hold the folding lantern price', '3 new wholesale accounts'].every(x => body.includes(x)), 'briefing, goals, decisions and activity rendered');
+  ok(!/本地模式|正在加载|快照较旧/.test(body), 'no local-only / loading / stale wording left');
+  for (const v of ['v-plan', 'v-team', 'v-chat', 'v-me', 'v-brief']) { await p.locator(`nav button[data-v="${v}"]`).click(); ok(await p.locator('#demoBanner').isVisible(), 'DEMO label visible in ' + v); }
+  ok((await ls(p, 'fit.snapshot.cache.v1')) === null, 'demo never written to the snapshot cache');
+  // a demo decision stays out of the real log
+  await H.locator('.inbox-row').first().click();
+  ok((await S.textContent()).includes('这是示例件') && (await S.textContent()).includes('DEMO / 示例数据'), 'sheet says it is a demo item');
+  await S.locator('.inbox-opt').first().click(); await S.locator('#inboxReason').fill('demo try'); await S.locator('#inboxSubmit').click(); await S.locator('#inboxConfirm').click();
+  ok((await S.locator('.inbox-flash').textContent()).includes('没有发送到任何地方'), 'demo decision: honest confirmation');
+  ok((await ls(p, 'helm.decisions.v1')) === null && await p.evaluate(() => JSON.parse(sessionStorage.getItem('helm.demo.decisions.v1')).entries.length === 1), 'demo decision kept in sessionStorage only');
+  await S.locator('[data-inbox-close]').click();
+  // configure an own URL: the demo is gone, no demo refetch
+  await p.locator('#demoConnect').click();
+  await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
+  ok(!(await p.locator('#demoBanner').isVisible()) && (await top(p)).startsWith('已连接') && demoReqs(r) === 1, 'own URL saved: demo label gone, Live');
+  await p.locator('nav button[data-v="v-brief"]').click();
+  ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 已记录待封印 0'), 'own queue shown, demo decision not carried over');
+  await p.reload(); await p.waitForTimeout(700);
+  ok(!(await p.locator('#demoBanner').isVisible()) && demoReqs(r) === 1, 'reload with own URL: no demo request');
+  // clear the URL: back to the demo, own cache removed
+  await p.locator('nav button[data-v="v-me"]').click(); await p.locator('#snapshotUrl').fill(''); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(500);
+  ok(await p.locator('#demoBanner').isVisible() && demoReqs(r) === 2 && (await ls(p, 'fit.snapshot.cache.v1')) === null, 'URL cleared: demo again, own cache removed');
+  ok((await p.evaluate(() => window.__cspv)).length === 0 && r.errs.length === 0, 'zero CSP violations and page errors', r.errs); await r.ctx.close();
+  // own URL that fails must not fall back to the demo
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: page => page.route('**/tests/fixtures/snapshot.queue.json', q => q.abort()) });
+  ok(demoReqs(r) === 0 && !(await r.page.locator('#demoBanner').isVisible()) && (await top(r.page)).startsWith('未连接'), 'own URL failing: no demo fallback'); await r.ctx.close();
+  // races: a late answer from the other mode is dropped
+  r = await open(browser, w, h, '', { route: page => page.route('**/demo-snapshot.json', async q => { await new Promise(x => setTimeout(x, 1800)); await q.continue(); }) });
+  p = r.page; await p.locator('nav button[data-v="v-me"]').click();
+  await p.locator('#snapshotUrl').fill(FIX + '/tests/fixtures/snapshot.queue.json'); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(2000);
+  ok(!(await p.locator('#demoBanner').isVisible()) && (await top(p)).includes('已连接'), 'late demo answer does not replace own snapshot'); await r.ctx.close();
+  r = await open(browser, w, h, 'snapshot.queue.json', { route: page => page.route('**/tests/fixtures/snapshot.queue.json', async q => { await new Promise(x => setTimeout(x, 1800)); await q.fallback(); }) });
+  p = r.page; await p.locator('nav button[data-v="v-me"]').click();
+  await p.locator('#snapshotUrl').fill(''); await p.locator('#saveSnapshotUrl').click(); await p.waitForTimeout(2000);
+  ok(await p.locator('#demoBanner').isVisible() && (await top(p)).startsWith('DEMO') && (await ls(p, 'fit.snapshot.cache.v1')) === null, 'late own answer after clearing the URL is dropped'); await r.ctx.close();
+  // a year later the demo day still ends now, so the 24 h activity filter keeps every row
+  r = await open(browser, w, h, '', { route: page => page.clock.setFixedTime(new Date('2027-12-01T09:00:00Z')) });
+  const seen = await r.page.locator(w >= 1024 ? '#wp-briefing-b' : '#companyBody').innerText();
+  ok(seen.includes('2027-12-01') && !seen.includes('2026-12-30'), 'demo times move to now', seen.slice(0, 120));
+  if (w >= 1024) { await r.page.locator('#wp-goals-pano-b [data-bucket="24h"]').click(); ok(await r.page.locator('#wp-activity-b .act-row').count() === 10, '24 h filter keeps all 10 demo activities'); }
+  ok((await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), 'no horizontal overflow'); await r.ctx.close();
+}
+
 async function stateFixtures(browser, w, h) {
   console.log(`\n== not-connected / empty / legacy / local-only @ ${w}x${h}`);
   let r = await open(browser, w, h, 'snapshot.queue-not-connected.json', { dsf: 2 });
@@ -862,7 +921,7 @@ async function stateFixtures(browser, w, h) {
     r = await open(browser, w, h, f);
     ok(r.errs.length === 0, 'zero page errors (' + f + ')', r.errs); await r.ctx.close();
   }
-  r = await open(browser, w, h, '');
+  r = await open(browser, w, h, '', NO_DEMO);
   ok(await r.page.locator('.inbox-row').count() === 0, 'local-only: no inbox rows');
   for (const v of ['v-plan', 'v-team', 'v-chat', 'v-me', 'v-brief']) { await r.page.locator(`nav button[data-v="${v}"]`).click(); ok(await r.page.locator('#' + v).isVisible(), 'view ' + v + ' navigable'); }
   await r.page.locator('nav button[data-v="v-me"]').click();
@@ -876,7 +935,7 @@ async function stateFixtures(browser, w, h) {
     page.on('pageerror', e => errs.push(e.message)); page.on('request', q => reqs.push(q.url()));
     await page.addInitScript((u) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('fit.snapshot.url', u); } }, BASE + '/tests/fixtures/snapshot.queue.json');
     await page.goto(BASE + '/index.html'); await page.waitForTimeout(700);
-    ok((await page.evaluate(() => localStorage.getItem('fit.snapshot.url'))) === null && !reqs.some(u => u.includes('snapshot.queue.json')) && await page.locator('.inbox-row').count() === 0, 'F-1: http snapshot URL cleared, not fetched, no inbox rows');
+    ok((await page.evaluate(() => localStorage.getItem('fit.snapshot.url'))) === null && !reqs.some(u => u.includes('snapshot.queue.json')) && await page.locator('.inbox-row:not([data-inbox-open^="demo-"])').count() === 0, 'F-1: http snapshot URL cleared, not fetched, only demo rows');
     ok(errs.length === 0, 'zero page errors (F-1 probe)', errs); await ctx.close();
   }
   r = await open(browser, w, h, 'snapshot.queue.json', { locale: 'en-US' });
@@ -904,6 +963,7 @@ async function stateFixtures(browser, w, h) {
     if (run('imeFlow')) await imeFlow(browser, w, h);
     if (run('honestStatesFlow')) await honestStatesFlow(browser, w, h);
     if (run('edgeFlow')) await edgeFlow(browser, w, h);
+    if (run('demoFlow')) await demoFlow(browser, w, h);
     if (run('stateFixtures')) await stateFixtures(browser, w, h);
     if (run('epochFlow')) await epochFlow(browser, w, h);
     if (run('boundsFlow')) await boundsFlow(browser, w, h);
