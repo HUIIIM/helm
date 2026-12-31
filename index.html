@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7MoUZDnERbBqLn0Tu1ofLSpEICFPEgDNPVvnPE1g41c=' 'sha256-Ue0wKLsusBTLs1MECqLVOiePSISuf/GJfXnuYPN81h4='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7MoUZDnERbBqLn0Tu1ofLSpEICFPEgDNPVvnPE1g41c=' 'sha256-o+rtznFdrE8Q/M1HuTnEl1YY0mUzdLOJFaaQjOP7xjQ='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F8">
 <title>Helm · 我的 AI 团队</title>
@@ -202,6 +202,8 @@ button.kpi:hover{background:var(--bg3)}
 .kv>:nth-last-child(-n+2){border-bottom:0}
 .lgroup{padding:6px 10px 3px;font-size:11px;color:var(--tx3);border-bottom:1px solid var(--line)}
 .lgroup.lorder{background:var(--bg2);color:var(--tx2);font-weight:600}
+.lbands{display:flex;flex-wrap:wrap;gap:2px 16px;padding-bottom:6px;background:var(--bg2);color:var(--tx2)}
+.lbands .bnote{color:var(--tx3)}
 .tl{list-style:none}
 .tl li{display:grid;grid-template-columns:84px 10px minmax(0,1fr);gap:8px;padding:5px 10px;position:relative}
 .tl li::before{content:"";grid-column:2;grid-row:1;width:7px;height:7px;margin:6px 0 0 1px;border:1.5px solid var(--tx3);border-radius:50%;background:var(--bg1);z-index:1}
@@ -579,7 +581,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v27';
+var SHELL_VERSION='v28';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -770,7 +772,7 @@ vRulePend:'大于 0 时标黄。点击查看待决件，最久在前。',vRuleOl
 vDemoShort:'示例',vDemoGen:'原始生成 {d}',vFuture:'晚于本机时间',
 vVs:'较 #{g}',vSpark:'已见 {n} 代：',vSeen:'本设备已见 {n} 代',
 vHistDemo:'示例只有一代快照，没有历史，因此不画趋势；数字对照为同一快照内的占比。',vHistNoKey:'快照缺少 generation_seq 或 generated_at，无法积累历史，不画趋势。',vHistOne:'本设备只见过这一代快照。看到下一代后开始显示变化与趋势线。',vHistN:'趋势来自本设备实际见过的 {n} 代快照（#{a} 至 #{b}），缺失的代不补画。',
-vAge_a4:'3 小时以上',vAge_a3:'1–3 小时',vAge_a2:'30–60 分钟',vAge_a1:'不到 30 分钟',vAge_a0:'无提请时间',vWait:'等待时长（待决，最久在前）',vLongest:'等待最久在前',
+vAge_a4:'3 小时以上',vAge_a3:'1–3 小时',vAge_a2:'30–60 分钟',vAge_a1:'不到 30 分钟',vAge_a0:'无提请时间',vAgeNote:'等待时长只统计待决项',vAgeNoteLogged:'其中 {n} 件待封印',vWait:'等待时长（待决，最久在前）',vLongest:'等待最久在前',
 sTitle:'数据来源与新鲜度',sUrl:'来源地址',sQuery:'地址带有查询参数，此处不显示。',sDemo:'本站自带的示例文件；未配置快照地址。',sHist:'历史积累',sHistN:'已积累代数',sHistR:'代次范围',sHistS:'状态',sSettings:'快照地址设置',
 vQueue:'队列状态',vAging:'待决老化（最久在前）',vFreshG:'目标新鲜度',vHealth:'团队健康',vMatrix:'发起方 × 状态',vLanes:'活动时间线',
 vB24:'24 小时内更新',vB7:'7 天内更新',vBold:'更早',vStaleS:'过期',vRest:'未归入分桶',vNoField:'快照没有携带这项数据。',
@@ -787,7 +789,7 @@ vRulePend:'Amber above 0. Opens the pending items, longest wait first.',vRuleOld
 vDemoShort:'Demo',vDemoGen:'originally {d}',vFuture:'ahead of this clock',
 vVs:'vs #{g}',vSpark:'{n} generations seen:',vSeen:'{n} generations seen on this device',
 vHistDemo:'The demo is one snapshot with no history, so no trend is drawn. Comparisons are shares within the same snapshot.',vHistNoKey:'The snapshot lacks generation_seq or generated_at, so no history can build up and no trend is drawn.',vHistOne:'This device has seen one snapshot generation. Changes and trend lines start with the next one.',vHistN:'Trends use the {n} generations this device has seen (#{a} to #{b}). Missing generations are not filled in.',
-vAge_a4:'3h+',vAge_a3:'1–3h',vAge_a2:'30–60 min',vAge_a1:'Under 30 min',vAge_a0:'No request time',vWait:'Waiting (pending), longest first',vLongest:'Waiting longest first',
+vAge_a4:'3h+',vAge_a3:'1–3h',vAge_a2:'30–60 min',vAge_a1:'Under 30 min',vAge_a0:'No request time',vAgeNote:'Ageing counts pending items only',vAgeNoteLogged:'including {n} awaiting seal',vWait:'Waiting (pending), longest first',vLongest:'Waiting longest first',
 sTitle:'Data source and freshness',sUrl:'Source URL',sQuery:'The URL has query parameters; they are not shown here.',sDemo:'The demo file shipped with this site; no snapshot URL is configured.',sHist:'History on this device',sHistN:'Generations kept',sHistR:'Generation range',sHistS:'State',sSettings:'Snapshot URL settings',
 vQueue:'Queue by state',vAging:'Pending, longest wait first',vFreshG:'Goal freshness',vHealth:'Team health',vMatrix:'Actor × state',vLanes:'Activity timeline',
 vB24:'Updated in 24 h',vB7:'Updated in 7 d',vBold:'Older',vStaleS:'Stale',vRest:'Not in a bucket',vNoField:'The snapshot does not carry this.',
@@ -1063,7 +1065,7 @@ function renderObjects(){
   var h='';
   group('oType','types',ONTO_TYPES.map(function(d){return d.type}),function(k){return onto.list.filter(function(x){return x.type===k&&obMatch(x,'types')}).length},function(k){return[ontoGlyph(k),ontoTypeLabel(k),'b-type']});
   group('oState','states',ONTO_STATES.filter(function(s){return onto.list.some(function(x){return x.state===s})}),function(k){return onto.list.filter(function(x){return x.state===k&&obMatch(x,'states')}).length},function(k){return k==='none'?['',t('oNoState'),'b-calm']:[ontoState(k),'','f-'+k]});
-  if(ontoPendAll().length)group('vWait','ages',AGES.map(function(a){return a.k}).filter(function(k){return k!=='a0'||ontoPendAll().some(function(x){return ageOf(x)==='a0'})}),function(k){return onto.list.filter(function(x){return ageOf(x)===k&&obMatch(x,'ages')}).length},function(k){return['',ageLabel(k),'b-'+ageTone(k)]});
+  if(ontoPendAll().length)group('vWait','ages',ageBands(ontoPendAll()).map(function(b){return b.k}),function(k){return onto.list.filter(function(x){return ageOf(x)===k&&obMatch(x,'ages')}).length},function(k){return['',ageLabel(k),'b-'+ageTone(k)]});
   setHtml(fc,h);
   var rows=onto.list.filter(function(x){return obMatch(x)});
   rows.map(function(x,i){return{x:x,i:i,v:obVal(x,obF.sort)}}).sort(function(a,c){
@@ -1733,6 +1735,8 @@ function ageTone(k){return k==='a4'&&ontoPendAll().some(function(x){return waitM
 function ageLabel(k){return t('vAge_'+k)}
 function waitMs(x){var r=x.type==='queue'&&x.state==='pending'?ontoMs(x.raw.requested_at):null;return r===null?null:Math.max(0,asOf()-r)}
 function ageOf(x){if(x.type!=='queue'||x.state!=='pending')return null;var w=waitMs(x);if(w===null)return 'a0';for(var i=0;i<4;i++)if(w>=AGES[i].min)return AGES[i].k}
+/* The bands of a set of items, longest wait first. The four time bands are always there, also at zero; "no request time" only when an item needs it. */
+function ageBands(xs){return AGES.map(function(a){return{k:a.k,xs:xs.filter(function(x){return ageOf(x)===a.k})}}).filter(function(b){return b.k!=='a0'||b.xs.length})}
 function ageClass(ms){return ms===null?'':(ms>=AGE_BAD?'bad':(ms>=AGE_WARN?'warn':''))}
 function spanText(ms){var m=Math.floor(ms/60000);if(m<60)return m+'m';var h=Math.floor(m/60);if(h<48)return h+'h'+(m%60?' '+(m%60)+'m':'');return Math.floor(h/24)+'d'+(h%24?' '+(h%24)+'h':'')}
 
@@ -1779,8 +1783,8 @@ function queueChart(){
 }
 function ageChart(){
   var p=ontoPendAll();if(!p.length)return '<div class="gap">'+esc(queueKnown()&&pendCount()===0?t('oNoneAwaiting'):inboxGapText()||t('approvalsNoItems'))+'</div>';
-  var n={},mx=0;p.forEach(function(x){var k=ageOf(x);n[k]=(n[k]||0)+1;mx=Math.max(mx,n[k])});
-  return '<div class="hb">'+AGES.filter(function(a){return a.k!=='a0'||n.a0}).map(function(a){var v=n[a.k]||0;return '<button type="button" '+(v?'':'disabled ')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="b-'+ageTone(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
+  var bs=ageBands(p),mx=Math.max.apply(null,bs.map(function(b){return b.xs.length}));
+  return '<div class="hb">'+bs.map(function(a){var v=a.xs.length;return '<button type="button" '+(v?'':'disabled ')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="b-'+ageTone(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
 }
 function goalChart(){
   var ov=snapshot.overview,b=ov&&ov.goals_activity_buckets||{},parts=[['updated_last_24h','vB24','q3'],['updated_last_7d','vB7','q2'],['older','vBold','q1']],known=parts.filter(function(p){return typeof b[p[0]]==='number'}),sum=known.reduce(function(a,p){return a+b[p[0]]},0);
@@ -1854,8 +1858,8 @@ inboxEmpty:"队列已连接，当前没有任何件。",
 inboxCountOnly:"队列申报 {n} 件，但本快照没有携带明细，无法列出。",
 inboxCountMismatch:"队列申报 {n} 件，本快照携带明细 {m} 件",
 inboxDropped:"{n} 件缺少 queue_id 或编号重复，未列出",
-inboxSummary:"队列 {total} 件 · 待你决定 {todo} · 已记录待封印 {logged}",
-inboxLogSplit:"日志 {n} 条（{parts}）",inboxSplit_wait:"待封印 {n}",inboxSplit_settled:"队列已有结果 {n}",inboxSplit_replaced:"已被取代或撤回 {n}",inboxSplit_stale:"内容已变需复核 {n}",inboxSplit_gone:"不在本快照 {n}",
+inboxSummary:"队列 {total} 件 · 待你决定 {todo} · 待封印 {logged}",
+inboxLogSplit:"决策日志：{n} 条（{parts}）",inboxLogSplitOne:"决策日志：{n} 条（{parts}）",inboxSplit_wait:"待封印 {n}",inboxSplit_settled:"队列已有结果 {n}",inboxSplit_replaced:"已被取代或撤回 {n}",inboxSplit_stale:"内容已变需复核 {n}",inboxSplit_gone:"不在本快照 {n}",
 inboxTabTodo:"待决",inboxTabLogged:"已记录·待封印",inboxTabApproved:"已批准",inboxTabRejected:"已否决",inboxTabExecuted:"已执行",inboxTabUnknown:"状态未知",inboxTabAll:"全部",
 inboxTabEmpty:"「{tab}」下没有件。",
 inboxTodoDone:"没有待你决定的件。",
@@ -1938,8 +1942,8 @@ inboxEmpty:"Queue connected. It currently holds no items.",
 inboxCountOnly:"The queue reports {n} items, but this snapshot carries no item details, so none can be listed.",
 inboxCountMismatch:"queue reports {n}, snapshot carries {m} item details",
 inboxDropped:"{n} items without a queue_id or with a duplicate id are not listed",
-inboxSummary:"{total} in queue · {todo} awaiting your decision · {logged} recorded, awaiting seal",
-inboxLogSplit:"decision log {n} ({parts})",inboxSplit_wait:"{n} awaiting seal",inboxSplit_settled:"{n} already settled in the queue",inboxSplit_replaced:"{n} replaced or withdrawn",inboxSplit_stale:"{n} outdated by a content change",inboxSplit_gone:"{n} not in this snapshot",
+inboxSummary:"{total} in queue · {todo} awaiting your decision · {logged} awaiting seal",
+inboxLogSplit:"Decision log: {n} entries ({parts})",inboxLogSplitOne:"Decision log: {n} entry ({parts})",inboxSplit_wait:"{n} awaiting seal",inboxSplit_settled:"{n} already settled in the queue",inboxSplit_replaced:"{n} replaced or withdrawn",inboxSplit_stale:"{n} outdated by a content change",inboxSplit_gone:"{n} not in this snapshot",
 inboxTabTodo:"Pending",inboxTabLogged:"Recorded · awaiting seal",inboxTabApproved:"Approved",inboxTabRejected:"Rejected",inboxTabExecuted:"Executed",inboxTabUnknown:"Unknown state",inboxTabAll:"All",
 inboxTabEmpty:"No items under \"{tab}\".",
 inboxTodoDone:"Nothing is awaiting your decision.",
@@ -2220,10 +2224,16 @@ function inboxRowHtml(x){
   if(l.entry||sl)h+='<span class="s inbox-local">'+esc(sl?inboxActLabel(sl.entry.action)+' · '+inboxSealText(sl,it):(l.stale?t('inboxLocalStale'):t('inboxLocalLogged',{a:inboxActLabel(l.entry.action)})))+'</span>';
   return ontoRow(x,h);
 }
-/* Waiting items stand in ageing groups, longest wait first. */
+/* Pending: the items stand under their ageing band, longest wait first. All: queue order, with the bands of every pending item
+   (the same set as the overview) in one row above, and a note that says so. */
 function inboxRowsHtml(rows){
-  var last=null,xs=rows.map(function(it){return ontoGet('queue:'+it.queue_id)});
-  return xs.map(function(x){var k=inboxTab==='todo'?ageOf(x):null,h='';if(k&&k!==last){last=k;h='<div class="lgroup age-'+k+'">'+esc(ageLabel(k))+' · <span class="num">'+xs.filter(function(y){return ageOf(y)===k}).length+'</span></div>'}return h+inboxRowHtml(x)}).join('');
+  var xs=rows.map(function(it){return ontoGet('queue:'+it.queue_id)});
+  if(inboxTab==='todo')return ageBands(xs).map(function(b){return '<div class="lgroup age-'+b.k+'">'+ageCount(b)+'</div>'+b.xs.map(inboxRowHtml).join('')}).join('');
+  return xs.map(inboxRowHtml).join('');
+}
+function ageCount(b){return esc(ageLabel(b.k))+' · <span class="num">'+b.xs.length+'</span>'}
+function inboxBandsHtml(logged){
+  return '<div class="lgroup lbands">'+ageBands(ontoPendAll()).map(function(b){return '<span class="age-'+b.k+'">'+ageCount(b)+'</span>'}).join('')+'<span class="bnote">'+esc(joinParts([t('vAgeNote'),logged?t('vAgeNoteLogged',{n:logged}):null]))+'</span></div>';
 }
 /* The summary counts items, the log counts entries. Say where the entries that are not awaiting seal went, so the two figures add up. */
 function inboxLogSplit(){
@@ -2236,7 +2246,7 @@ function inboxLogSplit(){
     else c[inboxLocalFor(it).stale?'stale':'wait']++;
   });
   if(inboxLog.length===c.wait)return '';
-  return t('inboxLogSplit',{n:inboxLog.length,parts:['wait','settled','replaced','stale','gone'].filter(function(k){return c[k]}).map(function(k){return t('inboxSplit_'+k,{n:c[k]})}).join(', ')});
+  return t(inboxLog.length===1?'inboxLogSplitOne':'inboxLogSplit',{n:inboxLog.length,parts:['wait','settled','replaced','stale','gone'].filter(function(k){return c[k]}).map(function(k){return t('inboxSplit_'+k,{n:c[k]})}).join(', ')});
 }
 function inboxFootHtml(withNotice){
   return '<div class="inbox-foot">'+(withNotice?'<span class="inbox-note">'+esc(t('inboxNotice'))+'</span>':'')+'<button type="button" class="btn sm" data-inbox-log="1" data-fk="log">'+esc(t('inboxLogBtn',{n:inboxLog.length}))+'</button></div>';
@@ -2255,7 +2265,9 @@ function inboxRenderHost(){
     h+='<button type="button" class="chip inbox-tab" data-inbox-tab="'+k+'" data-fk="t:'+k+'" aria-pressed="'+(k===inboxTab?'true':'false')+'">'+esc(inboxTabLabel(k))+'<span class="n">'+n+'</span></button>';
   });
   var rows=g[inboxTab]||[];
-  h+='</div>'+(rows.length?'<div class="panel inbox-list">'+(inboxTab==='todo'?'<div class="lgroup lorder">↓ '+esc(t('vLongest'))+'</div>':'')+inboxRowsHtml(rows)+'</div>':'<div class="inbox-empty">'+esc(inboxTab==='todo'?t('inboxTodoDone'):t('inboxTabEmpty',{tab:inboxTabLabel(inboxTab)}))+'</div>');
+  h+='</div>';
+  if(rows.length||inboxTab==='todo')h+='<div class="panel inbox-list">'+(inboxTab==='todo'?'<div class="lgroup lorder">↓ '+esc(t('vLongest'))+'</div>':inboxTab==='all'?inboxBandsHtml(g.logged.length):'')+inboxRowsHtml(rows)+'</div>';
+  if(!rows.length)h+='<div class="inbox-empty">'+esc(inboxTab==='todo'?t('inboxTodoDone'):t('inboxTabEmpty',{tab:inboxTabLabel(inboxTab)}))+'</div>';
   setHtml(el,h+inboxFootHtml(true));
 }
 
