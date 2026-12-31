@@ -28,9 +28,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/icons
-          cp index.html manifest.webmanifest sw.js dist/
+          cp index.html demo-snapshot.json manifest.webmanifest sw.js dist/
           cp icons/icon.svg icons/icon-180.png icons/icon-192.png icons/icon-512.png dist/icons/
           test -s dist/index.html
+          test -s dist/demo-snapshot.json
           test -s dist/manifest.webmanifest
           test -s dist/sw.js
 

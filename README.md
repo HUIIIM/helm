@@ -190,6 +190,14 @@
 - Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
 - Service worker: helm-shell-v22. #35/#36: the dispatcher no longer tests `?` itself. `?` reaches the registry like every other key, and the sheet's close-on-`?` looks up the binding whose action is `help`. As a result Ctrl/⌘+`?` no longer opens the sheet: only registry bindings act, and `?` alone still does. The dispatcher's "Esc keeps its browser default" test reads `k!=='Escape'` (the raw key) instead of the built registry name, with the same behaviour.
 
+## Demo fallback (2026-12-31)
+
+- With **no snapshot URL configured**, the page fetches the same-origin `demo-snapshot.json` (a fictional company, contract v2) and renders it with a **DEMO / 示例数据** label in the top bar, in a banner on every view and in the detail sheets. This replaces the empty local-only first screen and supersedes the "empty = no network call" rule of Slice 2: the only request is to the page's own site. If the file cannot be loaded, the page is local-only as before.
+- With **a snapshot URL configured**, nothing changes: `demo-snapshot.json` is never requested, and a failing URL shows its own error or cache, never the demo.
+- The demo is one fixed day; all its timestamps are moved by the same amount in the browser so the day ends now. The file itself is not changed.
+- Isolation: demo data is never written to `fit.snapshot.cache.v1`. Demo decisions go to `sessionStorage` (`helm.demo.decisions.v1`), never to the real log `helm.decisions.v1`. An answer that arrives after the URL was set or cleared is dropped.
+- Checks: `node tests/contract-check.js` also validates `demo-snapshot.json`; `tests/live/inbox.live.js` adds `demoFlow`. CSP script hash updated. Service worker: helm-shell-v24.
+
 ## Licence
 
 Proprietary — Copyright (c) 2026 VERTCITY LLC. All rights reserved. See
