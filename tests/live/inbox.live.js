@@ -755,7 +755,7 @@ async function shortcutFlow(browser, w, h) {
   await p.keyboard.press('g'); await p.keyboard.press('b');
   ok(await visible('v-ops'), 'G then B: Overview');
   for (const [k, v] of [['o', 'v-objects'], ['a', 'v-actions'], ['l', 'v-graph'], ['y', 'v-onto'], ['b', 'v-ops']]) { await p.keyboard.press('g'); await p.keyboard.press(k); ok(await visible(v), `G then ${k.toUpperCase()}: ${v}`); }
-  await p.keyboard.press('t'); ok((await p.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'T switches to the light theme'); await p.keyboard.press('t');
+  await p.keyboard.press('t'); ok((await p.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'T switches to the dark theme'); await p.keyboard.press('t');
   if (w >= 1024) {
     await p.keyboard.press('/'); ok(await p.evaluate(() => document.getElementById('cmd-palette').classList.contains('open')), '/ still opens the palette');
     await p.keyboard.press('Escape');
@@ -995,7 +995,7 @@ async function ontologyFlow(browser, w, h) {
   await p.locator('#cmd-input').fill('glass'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter');
   ok(await p.locator('#detail').isVisible(), 'Enter opens the object'); await closeDetail(p);
   // provenance and overflow in every view, both themes
-  for (const th of ['light', 'dark']) {
+  for (const th of ['dark', 'light']) {
     await p.locator('#themeBtn').click();
     for (const v of ['v-ops', 'v-objects', 'v-actions', 'v-graph', 'v-onto', 'v-plan', 'v-team', 'v-chat', 'v-me']) {
       await nav(p, v); const pv = await p.locator('#prov').innerText();
@@ -1019,7 +1019,7 @@ async function vizFlow(browser, w, h) {
   ok(await p.locator('.tile').count() === D.fleet_health.healthy + D.fleet_health.degraded + D.fleet_health.down && await p.locator('.tile.f-degraded').count() === D.fleet_health.degraded, 'health tiles: one per counted agent');
   ok(await p.locator('.ev').count() === D.queue.items.length + D.queue.items.filter(x => x.decided_at).length + D.decisions.length + D.overview.recent_activity.length, 'activity timeline: one mark per event');
   ok(await p.locator('.spark,.bands,.trend').count() === 0 && (await p.locator('#histNote').textContent()).includes('不画趋势') && (await p.evaluate(() => localStorage.getItem('helm.history.v1'))) === null, 'demo: no trend, no band, nothing recorded, and the page says why');
-  ok(await p.locator('button.kpi').evaluateAll(e => e.length === 6 && e.every(x => x.querySelector('.meter') && x.querySelector('.sub').textContent.trim())), 'every figure carries a comparison');
+  ok(await p.locator('button.kpi:not(.fresh)').evaluateAll(e => e.length === 6 && e.every(x => x.querySelector('.meter') && x.querySelector('.sub').textContent.trim())), 'every figure carries a comparison');
   const lines = await p.locator('.first .row .t').allTextContents(), want = D.queue.items.filter(x => x.state === 'pending').sort((a, c) => a.requested_at < c.requested_at ? -1 : 1).map(x => x.display_title);
   ok(JSON.stringify(lines.slice(0, want.length)) === JSON.stringify(want), 'queue list: longest wait first', lines);
   if (w >= 1024) {
@@ -1031,7 +1031,7 @@ async function vizFlow(browser, w, h) {
   await nav(p, 'v-ops'); await p.locator('[data-fk="k:vPend"]').click();
   ok(await p.locator('#obBody tbody tr').count() === n('pending') && (await p.locator('#obBody .c-title .t').first().textContent()) === want[0], 'pending figure opens the filtered table, longest wait first');
   await p.locator('#obClear').click();
-  await p.locator('[data-facet="ages"][data-k="a2"]').click(); ok(await p.locator('#obBody tbody tr').count() === 3, 'waiting-time filter'); 
+  await p.locator('[data-facet="ages"][data-k="a3"]').click(); ok(await p.locator('#obBody tbody tr').count() === 2, 'waiting-time filter'); 
   // edges
   await nav(p, 'v-graph');
   await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
@@ -1067,6 +1067,56 @@ async function vizFlow(browser, w, h) {
   restart = true; gen = 3; await again();
   ok((await hist()).points.map(x => x.g).join() === '3' && await p.locator('.spark').count() === 0, 'generation number went back on newer data: a new history starts, no line across the two');
   ok(r.errs.length === 0, 'zero page errors (history)', r.errs); await r.ctx.close();
+}
+
+// First visit light, saved choice kept, right colours before the main script runs; filter histogram, unclipped table,
+// ageing bands, log reconciliation, metric-card targets.
+async function acceptanceFlow(browser, w, h) {
+  console.log(`\n== acceptance: theme default, histogram, columns, ageing, drill-down @ ${w}x${h}`);
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8'));
+  for (const [saved, want] of [[null, 'light'], ['dark', 'dark'], ['light', 'light'], ['bogus', 'light']]) for (const cs of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: cs, serviceWorkers: 'block' }), pg = await ctx.newPage();
+    await pg.addInitScript(v => {
+      if (v !== null) localStorage.setItem('helm.theme', v);
+      window.__th = []; const see = () => { const e = document.documentElement; if (e && document.body) { const x = e.dataset.theme + ' ' + getComputedStyle(document.body).backgroundColor; if (window.__th[window.__th.length - 1] !== x) window.__th.push(x); } };
+      new MutationObserver(see).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-theme'] });
+    }, saved);
+    await pg.goto(BASE + '/index.html'); await pg.waitForTimeout(250);
+    const got = await pg.evaluate(() => ({ th: window.__th, kept: localStorage.getItem('helm.theme') }));
+    ok(got.th.length === 1 && got.th[0].startsWith(want + ' ') && got.kept === saved, `saved=${saved}, system=${cs}: ${want} from the first body paint, preference untouched`, got);
+    await ctx.close();
+  }
+  const r = await open(browser, w, h, '', { view: 'objects', locale: 'en-US' }), p = r.page;
+  const bars = await p.evaluate(() => ['types', 'states', 'ages'].map(g => [...document.querySelectorAll(`[data-facet="${g}"]`)].map(e => ({ n: Number(e.querySelector('.n').textContent), b: e.querySelector('.bar i').getBoundingClientRect().width, t: e.querySelector('.bar').getBoundingClientRect().width, h: e.querySelector('.bar i').getBoundingClientRect().height }))));
+  ok(bars.every(g => { const m = Math.max(...g.map(x => x.n)); return g.length > 1 && g.every(x => x.h >= 6 && x.t === g[0].t && Math.abs(x.b - x.t * x.n / m) < 1); }), 'filters are histograms: bar length proportional to the count, one scale per group', bars);
+  if (w >= 1024) for (const vw of [1440, 1280, 1024]) for (const sel of [false, true]) {
+    await p.setViewportSize({ width: vw, height: h });
+    if (sel) await p.locator('#obBody tbody .t').first().click();
+    const c = await p.evaluate(() => [...document.querySelectorAll('#obBody td,#obBody th button,.facet .l')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.className + ':' + e.textContent));
+    ok(c.length === 0, `no clipped cell at ${vw}${sel ? ' with the detail open' : ''}`, c.slice(0, 4)); if (sel) await closeDetail(p);
+  }
+  await p.setViewportSize({ width: w, height: h });
+  ok(await p.locator('#obBody tbody tr').first().evaluate(e => ['.c-type', '.c-kind', '.c-actor', '.c-subj', '.c-id'].every(s => e.querySelector(s).hasAttribute('title'))), 'secondary cells carry the full value as a tooltip');
+  await nav(p, 'v-actions');
+  const g = await p.locator(HOST + ' .lgroup').allTextContents();
+  ok(JSON.stringify(g) === JSON.stringify(['↓ Waiting longest first', '3h+ · 1', '1–3h · 2', '30–60 min · 1']), 'ageing bands, longest first, order labelled', g);
+  const cutRow = await p.evaluate(() => [...document.querySelectorAll('#actionsHost .s,#prov .pv:not(.opt) span')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+  ok(cutRow.length === 0, 'waiting time and source bar are not clipped', cutRow);
+  const sum = await p.locator(HOST + ' .inbox-sum').textContent();
+  ok(sum.includes('0 recorded, awaiting seal') && sum.includes('decision log 1 (1 already settled in the queue)') && (await p.locator('[data-inbox-log]').first().textContent()) === 'Decision log (1)', 'the summary accounts for every log entry', sum);
+  const oldest = D.queue.items.filter(x => x.state === 'pending').sort((a, b) => a.requested_at < b.requested_at ? -1 : 1)[0];
+  const card = async () => { await nav(p, 'v-ops'); await p.locator('[data-fk="k:vOldest"]').click(); return p.evaluate(() => [decodeURIComponent(location.hash), document.activeElement.id]); };
+  ok(JSON.stringify(await card()) === JSON.stringify(['#/actions/queue:' + oldest.queue_id, 'dTitle']), 'Longest wait opens the longest-waiting item');
+  await openSheet(p, oldest.queue_id); await decide(p, p.locator('#inboxSheet'), 'approve', 'test'); await closeSheet(p);
+  ok((await card())[0] === '#/actions/queue:' + oldest.queue_id, 'after a local decision it still opens the item its figure measures'); await closeDetail(p);
+  await nav(p, 'v-actions'); ok((await p.locator(HOST + ' .inbox-sum').textContent()).includes('decision log 2 (1 awaiting seal, 1 already settled'), 'a new local decision is counted on both sides');
+  await nav(p, 'v-ops'); await p.locator('#freshCard').focus(); await p.keyboard.press('Enter');
+  let d = await p.locator('#detailBody').innerText();
+  ok(['demo-snapshot.json', '#' + D.generation_seq, 'generated_at', D.generated_at, 'helm.history.v1', 'no trend is drawn'].every(x => d.includes(x)), 'Data freshness opens source, generation, time and history state (keyboard)', d);
+  ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (acceptance)', r.errs); await r.ctx.close();
+  const o = await open(browser, w, h, 'snapshot.queue.json?region=north-9', { view: 'ops', locale: 'en-US' });
+  await o.page.locator('#freshCard').click(); d = await o.page.locator('#detailBody').innerText();
+  ok(d.includes(FIX + '/tests/fixtures/snapshot.queue.json') && !d.includes('north-9') && d.includes('1 / 240'), 'own source: URL without its query, generations kept', d); await o.ctx.close();
 }
 
 async function stateFixtures(browser, w, h) {
@@ -1150,6 +1200,7 @@ async function stateFixtures(browser, w, h) {
     if (run('demoLocalFlow')) await demoLocalFlow(browser, w, h);
     if (run('ontologyFlow')) await ontologyFlow(browser, w, h);
     if (run('vizFlow')) await vizFlow(browser, w, h);
+    if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
   await browser.close();
