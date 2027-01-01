@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-o4PS3+2Kj4/h4dlOYcCF7FDf3l5avH2A2sbXKlZsWQ8='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-V7Gc+ZLP74P1fY3BcX2/9nE4Q3oF5FSDJxTs7X2MLkI='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -146,6 +146,8 @@ button.kpi:hover{border-color:var(--edge)}
 #tip{position:fixed;z-index:80;max-width:min(360px,calc(100vw - 12px));padding:4px 8px;background:var(--surface);border:1px solid var(--edge);border-radius:2px;font-size:12px;line-height:16px;pointer-events:none}
 .brief .pad{color:var(--ink-2)}
 .brief b{display:block;color:var(--ink);margin-bottom:4px}
+/* beside the timeline a long briefing must not push the lists off the first screen; the whole text is in its detail */
+@container (min-width:1001px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}}
 .hints{padding:0 12px 16px;color:var(--sub);font-size:11px}
 
 /* object browser */
@@ -1022,12 +1024,13 @@ function renderProv(){
 function renderOps(){
   var b=document.getElementById('opsBody'),h='<div class="kpis"'+(isLoading()?' aria-busy="true"':'')+'>'+freshCard()+cardsHtml()+'</div>';
   if(!snapshot){setHtml(b,h+'<div class="ops"><section class="panel w12">'+ontoGapHtml()+'</section></div>');return}
-  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" data-goto="'+more+'">'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
+  /* more: a view to open, or with a colon the object itself */
+  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')>0?'data-obj':'data-goto')+'="'+more+'">'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
   var br=ontoGet('briefing:briefing'),qs=ontoPendAll().concat(ontoOf('queue').filter(function(x){return x.state!=='pending'}).sort(ontoByRecent)),gap=inboxGapText();
   h+='<p class="hist" id="histNote">'+esc(histNote())+'</p><div class="ops">'+
     panel('w3','vQueue',queueKnown()?ontoOf('queue').length:null,queueChart())+panel('w3','vAging',queueKnown()?pendCount():null,ageChart())+panel('w3','vFreshG',snapshot.overview?numDash(snapshot.overview.goals_total):null,goalChart())+panel('w3','vHealth',null,healthChart())+
     panel('w9','vLanes',null,laneChart())+
-    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?esc(br.raw.summary):'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>')+
+    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?'<p class="sum">'+esc(br.raw.summary)+'</p>':'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>',br&&br.raw.summary?'briefing:briefing':null)+
     panel('w4 first','vQueueList',queueKnown()?ontoOf('queue').length||pendCount():null,qs.slice(0,14).map(ontoLine).join('')||'<div class="gap">'+esc(gap||t('oNoneAwaiting'))+'</div>','v-actions')+
     panel('w4','vGoalList',ontoOf('goal').length,ontoOf('goal').sort(function(a,c){var p=function(x){return x.ins.filter(function(l){return l.from.state==='pending'}).length};return p(c)-p(a)||c.ins.length-a.ins.length}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w4','vEvents',ontoOf('decision').length+ontoOf('activity').length,ontoOf('decision').concat(ontoOf('activity')).sort(function(a,c){return(ontoMs(c.at)||0)-(ontoMs(a.at)||0)}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
@@ -1528,7 +1531,14 @@ function gvLabels(lk,nk){
    Touch: one finger pans, two pinch, a long press picks a node up. A tap or click without movement stays a click. ---- */
 var gp={pts:{},mode:null,want:null,node:null,timer:null,mute:false,touch:false,raf:0,dirty:null};
 function gvFrame(k){gp.dirty=gp.dirty===null||gp.dirty===k?k:'*';if(!gp.raf)gp.raf=requestAnimationFrame(function(){gp.raf=0;var d=gp.dirty;gp.dirty=null;if(gv.svg&&gv.stage.isConnected)gvPaint(d&&d!=='*'?d:null)})}
-function gvXY(ev){var r=gv.stage.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
+/* Mouse events carry whole pixels, pointer events the exact place. A press is read exactly, so hover takes the place of the pointer event
+   just before it: otherwise highlight and click could name two links where their lines nearly meet. */
+function gvXY(ev){
+  var r=gv.stage.getBoundingClientRect(),x=ev.clientX,y=ev.clientY,m=gp.at;
+  if(m&&/^mouse/.test(ev.type)&&Math.abs(m[0]-x)<=1&&Math.abs(m[1]-y)<=1){x=m[0];y=m[1]}
+  return[x-r.left,y-r.top];
+}
+['pointerover','pointermove'].forEach(function(n){document.addEventListener(n,function(ev){gp.at=[ev.clientX,ev.clientY]},true)});
 /* Links that run close together share their strips: the pointer means the nearest line, not the one painted last. Where two links to
    one goal lie on one line (within a pixel), no finger can choose: it is the shorter, the longer one has its own stretch beyond. */
 function gvLinkAt(ev,q,el){
