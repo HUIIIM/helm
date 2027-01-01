@@ -10,6 +10,7 @@ const path = require('path');
 const http = require('http');
 const REPO = path.resolve(__dirname, '..', '..');
 let BASE = '';
+let SERVER = null; // firstFrameFlow: null, { html } (a newer deploy) or { down: true } (offline)
 // The app accepts https snapshot URLs only (F-1), so fixtures are served under an https test host and fulfilled from the repo by a route.
 const FIX = 'https://fixtures.helm.test';
 const SW_VERSION = (fs.readFileSync(path.join(REPO, 'sw.js'), 'utf8').match(/SW_VERSION = '([^']+)'/) || [])[1];
@@ -18,7 +19,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function serve() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
+      if (SERVER && SERVER.down) return req.socket.destroy();
       const u = new URL(req.url, 'http://x');
+      if (SERVER && SERVER.html && /^\/(index\.html)?$/.test(u.pathname)) { res.writeHead(200, { 'Content-Type': TYPES['.html'] }); return res.end(SERVER.html); }
       const f = path.join(REPO, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
       if (!f.startsWith(REPO + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end('not found'); }
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
@@ -1077,7 +1080,7 @@ async function vizFlow(browser, w, h) {
 // and the contrast of every visible text, read from computed styles in both modes.
 const SIGNAL = { light: ['#ff4713', '#d63a0e'], dark: ['#ff4713'] };
 const TOKENS = {
-  light: { paper: '#FAFAF7', surface: '#FFFFFF', ink: '#17181C', muted: '#6E7278', hairline: '#E4E2DC', signal: '#FF4713', healthy: '#0E7C66', degraded: '#A97B0F', down: '#B3402E' },
+  light: { paper: '#FAFAF7', surface: '#FFFFFF', ink: '#17181C', muted: '#6E7278', hairline: '#E4E2DC', signal: '#FF4713', healthy: '#0F836C', degraded: '#A97B0F', down: '#A63A29' },
   dark: { paper: '#141518', surface: '#1C1E22', ink: '#EDEEF0', muted: '#9BA0A6', hairline: '#2A2D33', signal: '#FF4713', healthy: '#2FA98C', degraded: '#C99A2E', down: '#D0604A' } };
 // The only elements allowed to be orange (rule 2).
 const SIGNAL_OK = { 'pending count': '#navActN,.fig.pend,.kpi.is-pend .v', 'pending chip / mark': '.st-pending,.st-pending *,.flow .node.st-pending.cur', 'signal card': '.kpi.is-signal,.kpi.is-signal .cap', 'pending series': '.f-pending,.b-pend,.b-pend0,.m-pending,.is-pend .meter i,.is-pend .spark *,.ev.e-pending,.tl li.e-pending', 'pending node / link': '.gn.pd,.gn.pd *,path.ln.pd', 'primary action': '.btn.primary', 'freshness marker': '.pv.gen b,.kpi.fresh .cap' };
@@ -1124,6 +1127,9 @@ async function colorFlow(browser, w, h) {
   const isBlue = c => { const [r, g, b] = rgb(c); return b > r + 12 && b > g + 6; }, isPure = c => { const [r, g, b] = rgb(c); return (!r && !g && !b) || (r > 200 && g < 40 && b < 40) || (g > 110 && r < 20 && b < 20); };
   const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8')].join('\n').match(lit);
   ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon', shipped.filter(c => isBlue(c) || isPure(c)));
+  // the light status colours stay apart without hue: down < healthy < degraded in relative luminance, each step at least 0.05
+  const lum = c => rgb(c).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0), L = TOKENS.light, ls = [L.down, L.healthy, L.degraded].map(lum);
+  ok(ls[1] - ls[0] >= .05 && ls[2] - ls[1] >= .05, 'light status colours: luminance steps of at least 0.05', ls);
   for (const th of ['light', 'dark']) {
     const r = await open(browser, w, h, '', { view: 'ops', route: p => p.addInitScript(v => localStorage.setItem('helm.theme', v), th) }), p = r.page;
     const tok = await p.evaluate(ks => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(ks.map(k => [k, s.getPropertyValue('--' + k).trim()])); }, Object.keys(TOKENS[th]));
@@ -1175,6 +1181,35 @@ async function colorFlow(browser, w, h) {
   ok(!a.cards.length && Object.keys(a.orange).join() === 'freshness marker', 'empty queue: the freshness marker is the only signal on the overview', a.orange); await e.ctx.close();
 }
 
+// The pixels of the first frames: no blue, and the page ground is the token from the first painted frame on. Under a service
+// worker too: a newer deploy is what paints first, and the cached shell still opens offline.
+async function firstFrameFlow(browser, w, h) {
+  console.log(`\n== first frame @ ${w}x${h}`);
+  for (const th of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } }), p = await ctx.newPage(), lab = await ctx.newPage();
+    const frames = async go => {
+      await p.goto('about:blank'); const s = await ctx.newCDPSession(p), fr = [];
+      s.on('Page.screencastFrame', e => { fr.push(e.data); s.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); });
+      await s.send('Emulation.setCPUThrottlingRate', { rate: 4 }); await p.bringToFront(); await s.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+      await go(); await p.waitForTimeout(1500); await s.send('Page.stopScreencast'); await s.detach();
+      return lab.evaluate(async fs => { const out = []; for (const f of fs) { const i = new Image(); i.src = 'data:image/png;base64,' + f; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let blue = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 2] > d[k] + 40 && d[k + 2] > d[k + 1] + 20) blue++; out.push({ blue, top: '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase() }); } return out; }, fr);
+    };
+    const good = f => { const q = f.slice(f.findIndex(x => x.top !== '#FFFFFF')); return f.some(x => x.top !== '#FFFFFF') && q.every(x => x.top === TOKENS[th].paper) && f.every(x => !x.blue); };
+    await p.goto(BASE + '/index.html'); await p.evaluate(v => localStorage.setItem('helm.theme', v), th);
+    const load = () => p.goto(BASE + '/index.html');
+    await p.evaluate(() => navigator.serviceWorker.ready); await p.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); });
+    let f = await frames(load); ok(good(f), th + ': no blue and the token ground from the first frame, without a worker', f);
+    await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(() => caches.keys().then(k => k.length));
+    f = await frames(load); ok(await p.evaluate(() => !!navigator.serviceWorker.controller) && good(f), th + ': the same under the service worker', f);
+    ok((await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content)) === TOKENS[th].paper, th + ': browser bar colour matches');
+    try {
+      SERVER = { html: fs.readFileSync(path.join(REPO, 'index.html'), 'utf8').replace('<body>', '<body data-deploy="next">') };
+      await load(); ok(await p.evaluate(() => document.body.dataset.deploy === 'next'), th + ': a newer deploy is the first thing painted, not the cached shell');
+      SERVER = { down: true }; await load(); ok(await p.locator('#navActN').count() === 1 && await p.locator('.topbar').isVisible(), th + ': the cached shell opens offline');
+    } finally { SERVER = null; }
+    await ctx.close();
+  }
+}
 // First visit light, saved choice kept, right colours before the main script runs; filter histogram, unclipped table,
 // ageing bands, log reconciliation, metric-card targets.
 async function acceptanceFlow(browser, w, h) {
@@ -1435,6 +1470,7 @@ async function stateFixtures(browser, w, h) {
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
+    if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
   await browser.close();

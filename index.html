@@ -2,14 +2,14 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7MoUZDnERbBqLn0Tu1ofLSpEICFPEgDNPVvnPE1g41c=' 'sha256-UrcZf6U5wPh/ha7AXRiEzWp2Kj7iHvBF2D8ms+laPD0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-ufSKuZ+oB0OIVUUItAk01BJcSyd4qfffs6qR/rasBzE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<script>try{if(localStorage.getItem('helm.theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}</script>
+<script>try{if(localStorage.getItem('helm.theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');document.querySelector('meta[name="theme-color"]').setAttribute('content','#141518')}}catch(e){}</script>
 <style>
 /* Helm ontology console. Two themes over one set of tokens: light (default) and dark. The script above applies a saved dark choice before first paint.
    Colour spec HELM-SUP-005 "SIGNAL": data wears gray. Signal orange marks only what awaits the chairman's decision, the primary action of a
@@ -17,7 +17,7 @@
    Every colour in this file is a token of the two blocks below; text pairs meet 4.5:1 in both modes.
    Identifiers, times and counts are monospaced. Every state also carries its word, so no meaning rests on colour alone. */
 :root{--mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;--sans:Inter,"HarmonyOS Sans SC",system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;--rail:176px;--top:44px}
-:root,:root[data-theme="light"]{color-scheme:light;--paper:#FAFAF7;--surface:#FFFFFF;--ink:#17181C;--muted:#6E7278;--hairline:#E4E2DC;--signal:#FF4713;--healthy:#0E7C66;--degraded:#A97B0F;--down:#B3402E;
+:root,:root[data-theme="light"]{color-scheme:light;--paper:#FAFAF7;--surface:#FFFFFF;--ink:#17181C;--muted:#6E7278;--hairline:#E4E2DC;--signal:#FF4713;--healthy:#0F836C;--degraded:#A97B0F;--down:#A63A29;
 --signal-text:#D63A0E;--on-signal:#17181C;--ink-2:#3F4248;--edge:#AFADA6;--hover:#F0EFEA;--tint:rgba(23,24,28,.06);--scrim:rgba(23,24,28,.5);--chip:#FFFFFF;--g1:#3F4248;--g2:#6E7278;--g3:#A0A19F;--g4:#C2C1BC}
 :root[data-theme="dark"]{color-scheme:dark;--paper:#141518;--surface:#1C1E22;--ink:#EDEEF0;--muted:#9BA0A6;--hairline:#2A2D33;--signal:#FF4713;--healthy:#2FA98C;--degraded:#C99A2E;--down:#D0604A;
 --signal-text:#FF4713;--on-signal:#17181C;--ink-2:#C4C7CC;--edge:#4B4F56;--hover:#26292E;--tint:rgba(237,238,240,.08);--scrim:rgba(20,21,24,.72);--chip:#141518;--g1:#C4C7CC;--g2:#8E9299;--g3:#666A71;--g4:#484C53}
@@ -595,7 +595,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v29';
+var SHELL_VERSION='v30';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
