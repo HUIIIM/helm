@@ -56,10 +56,10 @@ async function open(browser, w, h, fixture, opts) {
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
   await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
-  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within half a pixel, the shorter. Null when something else is on top.
+  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within a pixel, the shorter. Null when something else is on top.
   await page.addInitScript(() => { window.__linkOf = (x, y) => { const t = document.elementFromPoint(x, y); if (!t || !t.matches('#gBody .hit,#gBody .wd')) return null;
     const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(dx, dy), e]; }), m = Math.min(...c.map(v => v[0]));
-    return c.filter(v => v[0] <= m + .5).sort((v, w) => v[1] - w[1])[0][2]; }; });
+    return c.filter(v => v[0] <= m + 1).sort((v, w) => v[1] - w[1])[0][2]; }; });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
   await page.goto(BASE + '/index.html#/' + (opts.view || 'actions'));
@@ -1048,6 +1048,9 @@ async function vizFlow(browser, w, h) {
       await o.page.locator('.brief h2 button, .brief .pad button').first().click(); await o.page.locator('#dTitle').waitFor();
       ok(all === 1 && (await o.page.locator('#detailBody').textContent()).includes(text(k)), `long briefing, ${locale}: "View all" opens the whole text`); ok(o.errs.length === 0, 'zero page errors (long briefing)', o.errs); await o.ctx.close();
     }
+    const E = JSON.parse(JSON.stringify(D)); E.briefing.summary = 'A word without a break: ' + 'x'.repeat(900);
+    const o = await open(browser, w, h, '', { view: 'ops', locale, route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(E) })) }), wide = await o.page.evaluate(() => { const e = document.querySelector('.brief .pad'), r = document.createRange(); r.selectNodeContents(e); return [Math.round(r.getBoundingClientRect().right - e.getBoundingClientRect().right), document.documentElement.scrollWidth - innerWidth, e.scrollWidth - e.clientWidth]; });
+    ok(wide.every(v => v <= 1), `briefing, ${locale}: a word without a break stays inside the card`, wide); await o.ctx.close();
     ok(w < 1024 || top[1] - top[0] < 30, `long briefing, ${locale}: the lists under it stay in place`, top); console.log(`  lists start at ${top.map(Math.round).join(' px with a one-line briefing, ')} px with a long one`);
   }
   const cut = () => p.evaluate(() => [...document.querySelectorAll('.row .t,.c-title .t,.gn .t,#dTitle')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).map(e => e.textContent));
@@ -1444,12 +1447,17 @@ async function linkHitFlow(browser, w, h) {
     const g = await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), e = (await scan())[0].at; await p.mouse.move(e[0], e[1]); await p.mouse.down(); await p.mouse.move(e[0] + 30, e[1] + 20, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60);
     ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
     // a pointer can rest between pixels, a mouse event cannot say so: take places where the whole pixel would mean another link
+    await back(); // the places are worked out in the framed view, which every press returns to
     const edge = await p.evaluate(() => {
-      const out = [], seen = {}; for (const e of document.querySelectorAll('#gBody path.hit')) for (let i = 4; i < 156; i++) for (const o of [-3.3, -1.7, .6, 2.4]) { const m = e.getPointAtLength(e.getTotalLength() * i / 160).matrixTransform(e.getScreenCTM()), x = m.x + o, y = m.y + o / 2, a = __linkOf(x, y)?.dataset.obj, b = a && __linkOf(Math.floor(x), Math.floor(y))?.dataset.obj, k = a + b; if (b && a !== b && (seen[k] = (seen[k] || 0) + 1) < 4) out.push([x, y]); }
-      return out.slice(0, 24); });
-    // on the rim of a node the pointer can be on the node, which lights up its links too: then tooltip and click mean the node
-    let links = 0; bad = []; for (const [x, y] of edge) { await p.mouse.move(2, 2); await p.mouse.move(x, y); const q = await p.evaluate(() => { const n = document.querySelector('#gBody .gn.at'), e = n ? [n] : [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && (e[0].dataset.tip || '') === (document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent), !n]; }); if (q[2]) links++; await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); } await p.mouse.move(2, 2);
-    ok(links >= 3 && bad.length === 0, `the same between pixels, where lines nearly meet (${links} places on links, ${edge.length - links} on nodes)`, [links, bad.length, bad.slice(0, 3)]);
+      const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())); return { a, dx: b.x - a.x, dy: b.y - a.y, k: e.dataset.obj }; });
+      const near = (x, y) => { let m = null, d = 1 / 0; for (const s of H) { const u = Math.max(0, Math.min(1, ((x - s.a.x) * s.dx + (y - s.a.y) * s.dy) / (s.dx * s.dx + s.dy * s.dy || 1))), q = Math.hypot(s.a.x + u * s.dx - x, s.a.y + u * s.dy - y); if (q < d) { d = q; m = s.k; } } return m; };
+      const out = [], seen = {}; for (const s of H) for (let i = 10; i < 390; i++) for (const o of [-4.6, -3.3, -1.7, -.4, .6, 1.5, 2.4, 3.8]) { const x = s.a.x + s.dx * i / 400 + o, y = s.a.y + s.dy * i / 400 + o / 2; if (near(x, y) === near(Math.floor(x), Math.floor(y))) continue; const a = __linkOf(x, y)?.dataset.obj, b = a && __linkOf(Math.floor(x), Math.floor(y))?.dataset.obj, k = a + b; if (b && a !== b && (seen[k] = (seen[k] || 0) + 1) % 4 === 1 && seen[k] < 24) out.push([x, y]); }
+      // and close to the rim of each node, where a node and its link meet
+      for (const e of document.querySelectorAll('#gBody path.hit')) { const n = document.querySelector(`#gBody [data-n="${e.dataset.a}"] .bd`).getBoundingClientRect(), L = e.getTotalLength(); for (const far of [1.4, 3.3]) for (let i = 0; i < 400; i++) { const m = e.getPointAtLength(L * i / 400).matrixTransform(e.getScreenCTM()); if (Math.hypot(m.x - n.x - n.width / 2, m.y - n.y - n.height / 2) - n.width / 2 > far) { if (__linkOf(m.x, m.y)) out.push([m.x, m.y]); break; } } }
+      return out; });
+    const vp = () => p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), v0 = await vp();
+    let links = 0; bad = []; for (const [x, y] of edge) { await p.mouse.move(2, 2); await p.mouse.move(x, y); const q = await p.evaluate(() => { const e = [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && !document.getElementById('tip').hidden && e[0].dataset.tip === document.getElementById('tip').textContent, !document.querySelector('#gBody .gn.at')]; }); if (q[2]) links++; await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); if (await vp() !== v0) { bad.push([x, y, 'view moved', v0, await vp()]); break; } } await p.mouse.move(2, 2);
+    ok(links >= 60 && links === edge.length && bad.length === 0, `the same between pixels, where lines nearly meet and beside nodes (${edge.length} places)`, [links, edge.length, bad.length, bad.slice(0, 3)]);
   }
   await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
   // two links of one goal on one line: the shorter opens over its whole strip, the longer beyond it, whatever their order in the data and the direction of the line
@@ -1465,6 +1473,15 @@ async function linkHitFlow(browser, w, h) {
     if (phone || deg) continue;
     await p.mouse.move(c['line-near'][0], c['line-near'][1]); await p.mouse.down(); await p.mouse.move(c['line-far'][0] + 70, c['line-far'][1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(60); await back(); const d = await spots();
     bad = [...await strip(d['line-goal'], d['line-far'], 'far'), ...await strip(d['line-far'], d['line-near'], 'near')]; ok(d['line-near'][0] > d['line-far'][0] && bad.length === 0 && JSON.stringify(await links()) === JSON.stringify(was), `two links on one line (${name}): also after a drag swaps them, Tab order kept`, [d, bad, await links()]);
+  }
+  // nearly one line: the near item .9 px off it on the screen, pressed near its own end, where the lines are furthest apart
+  for (const side of [1, -1]) {
+    let c; for (const off of [0, 1]) { if (off) { const k = Math.hypot(c['line-near'][0] - c['line-goal'][0], c['line-near'][1] - c['line-goal'][1]) / 110; c.off = side * .9 / k; }
+      await p.evaluate(([seq, d]) => localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos: { 'goal:line-goal': [0, 0, false], 'queue:line-near': [110, d, false], 'queue:line-far': [220, 0, false] } }] })), [D.generation_seq, c ? c.off : 0]);
+      await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back(); c = await spots(); }
+    const g = c['line-goal'], n = c['line-near'], gap = Math.abs(n[1] - g[1]); bad = [];
+    for (const u of [.4, .5, .6, .7]) for (const o of [-3, -1, 0, 1, 3]) { await press(g[0] + (n[0] - g[0]) * u, g[1] + o); await p.waitForTimeout(30); const h = await hash(); if (h !== 'link:queue:line-near') bad.push([u, o, h]); await back(); }
+    ok(gap > .7 && gap < 1 && bad.length === 0, `two links ${gap.toFixed(2)} px apart, ${side > 0 ? 'below' : 'above'}: the near one opens on both sides of the line (${20 - bad.length}/20)`, [gap, bad]);
   }
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
 }

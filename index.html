@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-6NkLk6Bsm9fJ8GsfkoyrFt4ZJZu/jhCGv9jOEVNyUoY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-LFO9Pa+WogWFd8Esd2DsKRJUZHYpMPmislG9lwVYnRg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -144,7 +144,7 @@ button.kpi:hover{border-color:var(--edge)}
 .lanes{padding:4px 10px 4px}.lane{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center}.lane .tr{position:relative;height:24px;margin:0 8px;border-bottom:1px solid var(--hairline)}.lane.ax .tr{height:16px;border:0}.lane.ax .tr span{position:absolute;transform:translateX(-50%);font-family:var(--mono);font-size:11px;color:var(--sub);white-space:nowrap}.lane.ax .tr span:last-child{transform:translateX(-85%)}
 .ev{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border:1.5px solid var(--ink-2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--surface)}.ev::after{content:"";position:absolute;inset:-7px -3px}.ev.e-pending{border-color:var(--signal)}.ev.e-ok{border-color:var(--g2);background:var(--g2)}.ev.e-bad{border-radius:0;border-color:var(--ink);background:var(--ink)}.ev:hover,.ev.sel{outline:2px solid var(--ink);z-index:2}
 #tip{position:fixed;z-index:80;max-width:min(360px,calc(100vw - 12px));padding:4px 8px;background:var(--surface);border:1px solid var(--edge);border-radius:2px;font-size:12px;line-height:16px;pointer-events:none}
-.brief .pad{color:var(--ink-2)}
+.brief .pad{color:var(--ink-2);overflow-wrap:anywhere}
 .brief b{display:block;color:var(--ink);margin-bottom:4px}
 /* beside the timeline a long briefing would push the lists off the first screen: three lines there, the whole text in the detail */
 @container (min-width:1000.02px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
@@ -1533,12 +1533,12 @@ function gvXY(ev){
 }
 ['pointerover','pointermove'].forEach(function(n){document.addEventListener(n,function(ev){gp.at=[ev.clientX,ev.clientY]},true)});
 /* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
-   Lines within half a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
+   Lines within a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
   q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,min=Infinity,best=null;
   var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(dx,dy)}});
-  c.forEach(function(o){if(o.d<=min+.5&&(!best||o.l<best.l))best=o});
+  c.forEach(function(o){if(o.d<=min+1&&(!best||o.l<best.l))best=o});
   gv.ld=min;return best?best.e.hit:on;
 }
 function gvMode(m){gp.mode=m;clearTimeout(gp.timer);if(gv.stage)gv.stage.setAttribute('data-mode',m||'')}
