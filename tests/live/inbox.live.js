@@ -93,7 +93,7 @@ async function mainFlow(browser, w, h) {
   const H = page.locator(host);
   ok(await H.isVisible(), 'inbox host visible');
   const badge = () => page.locator('#navActN').textContent();
-  ok((await badge()) === '31', 'orange capsule shows 31 awaiting decision');
+  ok((await badge()) === '31', 'signal capsule shows 31 awaiting decision');
   ok((await H.locator('.inbox-sum').textContent()).includes('队列 40 件 · 待你决定 31 · 待封印 0'), 'summary line 40 / 31 / 0');
   ok((await H.locator('.inbox-tab[aria-pressed="true"]').textContent()).startsWith('待决'), 'default tab is pending');
   const rowsTodo = await H.locator('[data-obj]').count();
@@ -1073,6 +1073,108 @@ async function vizFlow(browser, w, h) {
   ok(r.errs.length === 0, 'zero page errors (history)', r.errs); await r.ctx.close();
 }
 
+// HELM-SUP-005 "SIGNAL": what is orange, how state chips map, one signal card per view, no blue / pure red / pure green / pure black,
+// and the contrast of every visible text, read from computed styles in both modes.
+const SIGNAL = { light: ['#ff4713', '#d63a0e'], dark: ['#ff4713'] };
+const TOKENS = {
+  light: { paper: '#FAFAF7', surface: '#FFFFFF', ink: '#17181C', muted: '#6E7278', hairline: '#E4E2DC', signal: '#FF4713', healthy: '#0E7C66', degraded: '#A97B0F', down: '#B3402E' },
+  dark: { paper: '#141518', surface: '#1C1E22', ink: '#EDEEF0', muted: '#9BA0A6', hairline: '#2A2D33', signal: '#FF4713', healthy: '#2FA98C', degraded: '#C99A2E', down: '#D0604A' } };
+// The only elements allowed to be orange (rule 2).
+const SIGNAL_OK = { 'pending count': '#navActN,.fig.pend,.kpi.is-pend .v', 'pending chip / mark': '.st-pending,.st-pending *,.flow .node.st-pending.cur', 'signal card': '.kpi.is-signal,.kpi.is-signal .cap', 'pending series': '.f-pending,.b-pend,.b-pend0,.m-pending,.is-pend .meter i,.is-pend .spark *,.ev.e-pending,.tl li.e-pending', 'pending node / link': '.gn.pd,.gn.pd *,path.ln.pd', 'primary action': '.btn.primary', 'freshness marker': '.pv.gen b,.kpi.fresh .cap' };
+function colorAudit([signal, allow]) {
+  const px = c => { let m = /^rgba?\(([^)]+)\)/.exec(c); if (m) { const v = m[1].split(/[ ,/]+/).map(Number); return [v[0], v[1], v[2], v[3] === undefined ? 1 : v[3]]; } m = /^color\(srgb ([^)]+)\)/.exec(c); if (m) { const v = m[1].split(/[ /]+/).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v[3] === undefined ? 1 : v[3]]; } return null; };
+  const hex = p => '#' + p.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const hue = p => { const [r, g, b] = p, mx = Math.max(r, g, b), c = mx - Math.min(r, g, b); if (!c) return [0, 0]; return [60 * (mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4), c]; };
+  const lum = p => { const [r, g, b] = p.slice(0, 3).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const over = (f, b) => [0, 1, 2].map(i => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
+  const ground = e => { const st = []; for (; e; e = e.parentElement) { const c = px(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { st.push(c); if (c[3] === 1) break; } } let g = [255, 255, 255, 1]; while (st.length) g = over(st.pop(), g); return g; };
+  const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('class') ? '.' + e.getAttribute('class').trim().split(/\s+/).join('.') : '');
+  const out = { orange: {}, stray: new Set(), banned: new Set(), low: new Set(), pairs: {}, texts: 0, cards: [...document.querySelectorAll('button.kpi,div.kpi,.card,.panel,.sec,.inbox-confirm,.inbox-local-now')].filter(e => e.offsetParent && signal.includes(hex(px(getComputedStyle(e).borderTopColor)))).map(e => e.getAttribute('data-fk') || name(e)) };
+  document.querySelectorAll('html,body,body *').forEach(e => {
+    if (e.checkVisibility && !e.checkVisibility()) return;
+    const svg = e instanceof SVGElement, cs = getComputedStyle(e), used = [], text = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    const see = (s, t) => { for (const k of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s['border' + k + 'Width'])) used.push(s['border' + k + 'Color']); used.push(s.backgroundColor, ...(s.backgroundImage.match(/(rgba?|color)\([^)]*\)/g) || []), ...(s.boxShadow.match(/(rgba?|color)\([^)]*\)/g) || [])); if (t) used.push(s.color); if (s.outlineStyle !== 'none') used.push(s.outlineColor); };
+    if (svg) { if (!/^(svg|g|tspan)$/.test(e.tagName) || text) { if (cs.fill !== 'none') used.push(cs.fill); if (cs.stroke !== 'none') used.push(cs.stroke); } } else see(cs, text);
+    for (const ps of ['::before', '::after']) { const s = getComputedStyle(e, ps); if (!svg && s.content !== 'none' && s.content !== 'normal' && s.display !== 'none') see(s, s.content.length > 2); }
+    used.map(px).filter(p => p && p[3] > 0).forEach(p => {
+      const [h, c] = hue(p), x = hex(p);
+      if ((c > 24 && h >= 175 && h <= 330) || x === '#000000' || (p[0] > 200 && p[1] < 40 && p[2] < 40) || (p[1] > 110 && p[0] < 20 && p[2] < 20)) out.banned.add(name(e) + ' ' + x);
+      // orange = the signal hue at any strength (signal tints of the matrix included); down and degraded sit outside by hue or chroma
+      if (signal.includes(x) || (c > 150 && h >= 8 && h <= 32)) { const k = Object.keys(allow).find(k => e.matches(allow[k])); if (k) (out.orange[k] = out.orange[k] || new Set()).add(e); else out.stray.add(name(e) + ' ' + x); }
+    });
+    if (text && !/^(OPTION|SELECT|TITLE|SCRIPT|STYLE)$/.test(e.tagName)) {
+      for (let q = e; q; q = q.parentElement) if (getComputedStyle(q).opacity !== '1') return;
+      if (cs.fontSize === '0px') return;
+      const g = ground(svg ? e.ownerSVGElement.parentElement : e), f = over(px(svg ? cs.fill : cs.color), g), r = ratio(f, g); out.texts++;
+      const k = hex(f) + ' on ' + hex(g); out.pairs[k] = Math.round(r * 100) / 100; if (r < 4.5) out.low.add(name(e) + ' ' + k + ' ' + r.toFixed(2));
+    }
+  });
+  Object.keys(out.orange).forEach(k => { out.orange[k] = out.orange[k].size; });
+  out.primary = ['#main', '#detail', '#inboxSheet.open', '#cmd-palette.open'].map(q => [...document.querySelectorAll(q + ' .btn.primary')].filter(e => e.checkVisibility()).map(e => e.id || e.textContent)).filter(x => x.length > 1);
+  return Object.assign(out, { stray: [...out.stray], banned: [...out.banned], low: [...out.low] });
+}
+async function colorFlow(browser, w, h) {
+  console.log(`\n== colour spec SIGNAL @ ${w}x${h}`);
+  // the shipped files: every colour literal sits in the two token blocks, and none is blue, pure red, pure green or pure black
+  const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8'), css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')), lit = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
+  const blocks = css.match(/:root(?:,:root)?\[data-theme="(?:light|dark)"\]\{[^}]*\}/g) || [], outside = blocks.reduce((s, b) => s.replace(b, ''), css);
+  ok(blocks.length === 2 && !(outside.match(lit) || []).length, 'every CSS colour is a token of the light or dark block', outside.match(lit));
+  const rgb = c => c[0] === '#' ? [0, 1, 2].map(i => parseInt(c.length === 4 ? c[i + 1] + c[i + 1] : c.substr(1 + 2 * i, 2), 16)) : c.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const isBlue = c => { const [r, g, b] = rgb(c); return b > r + 12 && b > g + 6; }, isPure = c => { const [r, g, b] = rgb(c); return (!r && !g && !b) || (r > 200 && g < 40 && b < 40) || (g > 110 && r < 20 && b < 20); };
+  const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8')].join('\n').match(lit);
+  ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon', shipped.filter(c => isBlue(c) || isPure(c)));
+  for (const th of ['light', 'dark']) {
+    const r = await open(browser, w, h, '', { view: 'ops', route: p => p.addInitScript(v => localStorage.setItem('helm.theme', v), th) }), p = r.page;
+    const tok = await p.evaluate(ks => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(ks.map(k => [k, s.getPropertyValue('--' + k).trim()])); }, Object.keys(TOKENS[th]));
+    ok(JSON.stringify(tok) === JSON.stringify(TOKENS[th]), th + ': tokens as specified', tok);
+    const look = async (v, cards) => {
+      const a = await p.evaluate(colorAudit, [SIGNAL[th], SIGNAL_OK]);
+      ok(!a.stray.length, `${th} ${v}: orange only on what awaits a decision, the primary action and the freshness marker`, a.stray);
+      ok(!a.banned.length, `${th} ${v}: no blue, pure red, pure green or pure black rendered`, a.banned);
+      ok(!a.low.length && a.texts > 5, `${th} ${v}: every text at least 4.5:1`, a.low);
+      ok(JSON.stringify(a.cards) === JSON.stringify(cards || []), `${th} ${v}: ${cards ? 'exactly one signal card' : 'no signal card'}`, a.cards);
+      ok(!a.primary.length, `${th} ${v}: at most one primary action per surface`, a.primary);
+      if (process.env.HELM_AUDIT) console.log('  AUDIT ' + JSON.stringify({ w, th, v, orange: a.orange, cards: a.cards, texts: a.texts, pairs: a.pairs }));
+      await p.screenshot({ path: path.join(SHOTS, `signal-${th}-${v}-${w}.png`) });
+    };
+    await look('ops', ['k:vOldest']);
+    // state chips: one colour per state, and nothing else
+    const want = { pending: th === 'light' ? '#d63a0e' : TOKENS.dark.signal, approved: TOKENS[th].healthy, executed: TOKENS[th].muted, rejected: TOKENS[th].down };
+    await nav(p, 'v-actions'); await p.locator('[data-inbox-tab="all"]').click();
+    const chips = await p.evaluate(ks => { const hx = c => '#' + c.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join(''); return ks.map(k => { const e = [...document.querySelectorAll('#actionsHost .st-' + k)]; return [k, [...new Set(e.map(x => hx(getComputedStyle(x).color)))].join(), [...new Set(e.map(x => hx(getComputedStyle(x, '::before').borderTopColor)))].join()]; }); }, Object.keys(want));
+    ok(chips.every(([k, c, m]) => c === want[k].toLowerCase() && m === (k === 'pending' ? TOKENS[th].signal : want[k]).toLowerCase()), th + ': chips pending = signal, approved = healthy, executed = muted, rejected = down', chips);
+    await look('actions');
+    await p.locator(`${HOST} [data-obj^="queue:"]`).first().click(); await look('actions-detail'); await closeDetail(p);
+    await nav(p, 'v-objects'); await look('objects');
+    await p.locator('#obFacets [data-k="pending"]').click(); await p.locator('#obBody tbody tr').first().hover(); await look('objects-filtered');
+    await nav(p, 'v-graph'); await look('graph');
+    const g = await p.evaluate(() => { const f = s => [...new Set([...document.querySelectorAll('#gBody .nodes ' + s)].map(e => getComputedStyle(e).fill))]; return { goal: f('.gn.goal .bd'), pend: f('.gn.pd .bd'), rest: f('.gn:not(.pd) .bd'), dot: f('.gn.health .mk') }; });
+    const gray = c => { const v = c.match(/\d+/g).slice(0, 3).map(Number); return Math.max(...v) - Math.min(...v) < 16; };
+    ok(g.goal.length === 1 && g.rest.every(gray) && g.pend.join() === 'rgb(255, 71, 19)' && g.dot.length === 1 && !gray(g.dot[0]), th + ' graph: nodes gray, pending nodes signal, team health a dot in its family colour', g);
+    await p.locator('#gBody .nodes .gn.goal').first().focus(); await look('graph-focus');
+    await p.locator('[data-gm="columns"]').click(); await look('graph-columns'); await p.locator('[data-gm="canvas"]').click();
+    for (const v of ['onto', 'plan', 'team', 'chat', 'me']) { await nav(p, 'v-' + v); await look(v); }
+    await p.keyboard.press('Control+k'); await look('command'); await p.keyboard.press('Escape');
+    await nav(p, 'v-actions'); await openSheet(p); await p.locator('#inboxSheet .inbox-opt').first().click(); await p.locator('#inboxReason').fill('ok'); await look('sheet');
+    ok(!r.errs.length, th + ': zero PAGEERROR', r.errs); await r.ctx.close();
+  }
+  // a configured snapshot: waits past 24 h, an unknown state, live and stale
+  for (const th of ['light', 'dark']) for (const age of [5 * 60000, 8 * 86400000]) {
+    const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', generatedAt: new Date(Date.now() - age).toISOString(), route: p => p.addInitScript(v => localStorage.setItem('helm.theme', v), th) });
+    for (const v of ['ops', 'objects', 'actions']) {
+      await nav(r.page, 'v-' + v); if (v === 'actions') await r.page.locator('[data-inbox-tab="all"]').click();
+      const a = await r.page.evaluate(colorAudit, [SIGNAL[th], SIGNAL_OK]);
+      ok(!a.stray.length && !a.banned.length && !a.low.length && a.cards.length === (v === 'ops' ? 1 : 0), `${th} ${v}, configured snapshot ${age > 86400000 ? 'stale' : 'live'}: colour rules hold`, [a.stray, a.banned, a.low, a.cards]);
+    }
+    await r.ctx.close();
+  }
+  // no pending item: nothing is signalled as waiting, and no card takes the signal border
+  const e = await open(browser, w, h, 'snapshot.queue-empty.json', { view: 'ops' });
+  const a = await e.page.evaluate(colorAudit, [SIGNAL.light, SIGNAL_OK]);
+  ok(!a.cards.length && Object.keys(a.orange).join() === 'freshness marker', 'empty queue: the freshness marker is the only signal on the overview', a.orange); await e.ctx.close();
+}
+
 // First visit light, saved choice kept, right colours before the main script runs; filter histogram, unclipped table,
 // ageing bands, log reconciliation, metric-card targets.
 async function acceptanceFlow(browser, w, h) {
@@ -1332,6 +1434,7 @@ async function stateFixtures(browser, w, h) {
     if (run('vizFlow')) await vizFlow(browser, w, h);
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
+    if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }
   await browser.close();
