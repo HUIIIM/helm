@@ -6,9 +6,9 @@
 
 | | |
 |---|---|
-| 状态 Status | active · early；没有版本标签，外壳版本 `v23`（`sw.js`）；未配置快照地址时只显示本机数据 |
+| 状态 Status | active · early；没有版本标签，外壳版本见 `sw.js`；未配置快照地址时显示标明「示例数据」的虚构公司 |
 | 在线地址 Live | [huiiim.github.io/helm](https://huiiim.github.io/helm/)（GitHub Pages，公开静态页，无需登录） |
-| 形态 Form | 静态 PWA：`index.html`、`sw.js`、`manifest.webmanifest`；零依赖、无服务端 |
+| 形态 Form | 静态 PWA：`index.html`、`demo-snapshot.json`、`sw.js`、`manifest.webmanifest`；零依赖、无服务端 |
 | 语言 Languages | 界面简体中文与 English |
 | 许可证 Licence | 专有 Proprietary（[LICENSE](LICENSE)） |
 | 联系 Contact | 安全漏洞：[SECURITY.md](SECURITY.md) · 产品：[vertciti.com](https://vertciti.com) |
@@ -214,6 +214,14 @@ node tests/contract-check.js       # 快照契约与全部 fixture
 - Tests: `shortcutFlow` in `tests/live/inbox.live.js` (both widths). It checks the sheet row by row against the registry; G then B / S / T / C / M; the 1.5 s window; text fields (including Ctrl+K inside one); composing `?`; shortcuts blocked behind the open sheet; and Ctrl+K behind the sheet (no palette, browser default prevented).
 - Service worker: helm-shell-v22. #35/#36: the dispatcher no longer tests `?` itself. `?` reaches the registry like every other key, and the sheet's close-on-`?` looks up the binding whose action is `help`. As a result Ctrl/⌘+`?` no longer opens the sheet: only registry bindings act, and `?` alone still does. The dispatcher's "Esc keeps its browser default" test reads `k!=='Escape'` (the raw key) instead of the built registry name, with the same behaviour.
 
+## Demo fallback (2026-12-31)
+
+- With **no snapshot URL configured**, the page fetches the same-origin `demo-snapshot.json` (a fictional company, contract v2) and renders it with a **DEMO / 示例数据** label in the top bar, in a banner on every view and in the detail sheets. This replaces the empty local-only first screen and supersedes the "empty = no network call" rule of Slice 2: the only request is to the page's own site. If the file cannot be loaded, the page is local-only as before.
+- With **a snapshot URL configured**, nothing changes: `demo-snapshot.json` is never requested, and a failing URL shows its own error or cache, never the demo.
+- The demo is one fixed day; all its timestamps are moved by the same amount in the browser so the day ends now. The file itself is not changed.
+- Isolation: demo data is never written to `fit.snapshot.cache.v1`. Demo decisions go to `sessionStorage` (`helm.demo.decisions.v1`), never to the real log `helm.decisions.v1`. An answer that arrives after the URL was set or cleared is dropped.
+- Checks: `node tests/contract-check.js` also validates `demo-snapshot.json`; `tests/live/inbox.live.js` adds `demoFlow`. CSP script hash updated. Service worker: helm-shell-v24.
+
 ## 安全 Security
 
 漏洞请按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 issue。数据存在哪里、怎么清除，见 [docs/PRIVACY.md](docs/PRIVACY.md)。
@@ -228,3 +236,22 @@ contained herein.
 ---
 
 Jiahui Miao — Participates in 3GPP working on 6G core network standards; founder of vertciti, building [N=1 personal AI infrastructure](https://vertciti.com/en/answers/n1-personal-ai/).
+
+## Ontology console (2026-12-31, shell v31)
+
+The interface is organised as objects, links and actions, all derived from snapshot v2. It replaces the phone cockpit and the desktop Wall described above; the snapshot client, demo fallback, local decision log, realtime channel and shortcut registry are kept.
+
+- Objects: Goal, Decision, QueueItem, plus Activity, Briefing and TeamHealth. Links: `subject_ref`, resolved to a goal first, then a decision; an unresolved reference stays visible as dangling. Actions: approve / reject on a QueueItem, with parameters, submission conditions and the transition the snapshot records. The viewer writes nothing to the source.
+- Views (`#/view/type:id`): Overview, Objects, Actions, Link graph, Ontology; on this device: Plan, Team, Journal, Settings. Object detail (properties, links, timeline, action) opens beside any of the first five.
+- Link graph: an SVG canvas with every object of the snapshot, placed by a deterministic force layout; type is shown by shape and label (nodes are gray), with a legend that is always on screen. Mouse: drag a node, drag the ground to pan, wheel to zoom, Shift+drag (or "Zoom to area") for a region. Touch: one finger pans, two fingers zoom, a long press picks a node up, a tap opens it. "Fit" frames everything. Filters and "Search around" (ring by ring, out and back) only show or hide; they never move a node. Objects without a link stay in a marked zone under the network. The earlier column form is the second option of the Graph / Columns switch.
+- Graph pointer targets, top first: the drawn shape of a node, the line of a link, the 14 px strip around a link, then the halo and label of a node. A label therefore never covers a link, and off the links it still opens, drags and lights up its node. Where strips of several links overlap, the nearest line is meant; highlight, tooltip and click agree on it. A tap is read where the finger went down, and next to a small node the nearer of its rim and the line counts.
+- Graph positions: dragging stores the arrangement in `localStorage['helm.graph.v1']` under the snapshot identity (source URL or `demo`, plus `generation_seq`; the last 8 are kept). A new generation of the same source starts from the last arrangement and places only objects it does not know; activity entries have no id, so they are placed anew. "Reset layout" deletes the stored arrangements of that source.
+- Ctrl/Cmd-K searches objects and commands; `type:queue state:pending` filters. New keys: G O, G A, G L, G Y, T.
+- Charts on the overview: queue by state, pending by waiting time, goal freshness, health tiles, activity timeline, actor × state matrix. Each figure opens the objects behind it: Longest wait opens that item, Data freshness opens the source details. Stale goals and Healthy agents have only totals in snapshot v2, so they cannot open the exact objects. Ages are measured at `generated_at`, in four bands: 3h+, 1–3h, 30–60 min, under 30 min. All four always show, also at zero. In Actions, Pending lists its items under the bands; All shows the bands of every pending item in one row, with a note that ageing counts pending items only.
+- Object filters are histograms: bar length is the object count under the other filters.
+- Trends: every live snapshot adds one point keyed by `generation_seq` to `localStorage['helm.history.v1']` (counts only, 240 points, one source URL). A change or a line appears only from the second generation this browser has seen; missing generations are not filled in; the demo and cached copies are never recorded. A generation number that goes back on newer data starts a new history.
+- Not drawn, because the contract has no fields for them: maps, Gantt charts, waterfalls, and health per named seat (`fleet_health` holds totals only, so tiles are unnamed).
+- `demo-snapshot.json` has an extra `demo_local` section (two plan entries, one decision-log entry). It is read only in demo mode, labelled, and never stored with your own data.
+- Until the first answer arrives every view says only that it is loading.
+- Colour (HELM-SUP-005 "SIGNAL"): every colour is a token in the two `:root` blocks of `index.html`, light (warm paper, the default) and dark (graphite paper). Data wears gray. Signal orange `#FF4713` marks only what awaits the chairman's decision, the primary action of a surface and the generation / freshness marker. State chips: pending = signal, approved = healthy, executed = muted, rejected = down. Healthy / degraded / down fill a block only in the health tiles. No blue, no pure red or green. In light the three status colours also differ in grayscale: relative luminance down 0.113, healthy 0.174, degraded 0.226. Small signal text in light uses `#D63A0E`; text on a signal fill is ink. The theme chosen with the toggle is stored in `localStorage['helm.theme']` and applied before first paint. The service worker loads the page from the network first (cached shell when offline or after 3 s), so an update never paints the previous release's colours first.
+- Tests: `tests/live/inbox.live.js` adds `loadingFlow`, `demoLocalFlow`, `ontologyFlow`, `vizFlow`, `acceptanceFlow`, `graphFlow`, `linkHitFlow` (39 links, each opened by a real click or tap) and `colorFlow` (colour literals, orange whitelist, chip mapping, one signal card per view, contrast of every visible text, in both modes; `HELM_AUDIT=1` prints the inventory) and `firstFrameFlow` (pixels of the first frames, update and offline start). Service worker: helm-shell-v31.

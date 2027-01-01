@@ -7,11 +7,12 @@ No release tags yet. Entries before 2026-12-27 were reconstructed from `git log`
 ## [Unreleased]
 
 ### Added
-- 标准基线：CODEOWNERS、`.editorconfig`、Dependabot、gitleaks、CodeQL、依赖审查、OpenSSF Scorecard；PR 上运行 `node-check` 与 `contract-check`。
+- 标准基线：CODEOWNERS、`.editorconfig`、Dependabot、gitleaks、依赖审查、OpenSSF Scorecard；PR 上运行 `node-check` 与 `contract-check`。
 - 产品一页纸、架构入口、运行手册、数据处理说明；README 增加事实表与快速开始。
 
 ## 2026-12
 
+- 本体操作台、可交互关系图、默认浅色主题与 SIGNAL 配色；未配置快照地址时显示标明的示例数据（合入 12-31，外壳 v24 至 v31）。
 - 专有许可证入仓，README 写明（12-15）。
 - 每次构建归档 CycloneDX SBOM（合入 12-19）。
 - 任何金额的付款都需要本人签字（12-11）。

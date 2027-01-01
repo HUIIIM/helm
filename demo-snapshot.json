@@ -1,0 +1,421 @@
+{
+  "projection_version": 2,
+  "generation_seq": 128,
+  "generated_at": "2026-12-30T22:00:00Z",
+  "briefing": {
+    "kind": "daily",
+    "date": "2026-12-30",
+    "display_title": "Pinewick Lanterns (fictional): 4 items need you",
+    "summary": "The new product page is ready and loads in 1.6 s. Three wholesale accounts signed. Six parcels are late and the apology is drafted. One agent is running slowly; nothing is down."
+  },
+  "goals": [
+    {
+      "id": "demo-goal-spring",
+      "display_title": "Launch the spring lantern collection"
+    },
+    {
+      "id": "demo-goal-returns",
+      "display_title": "Cut return rate on the folding lantern below 3%"
+    },
+    {
+      "id": "demo-goal-wholesale",
+      "display_title": "Open 20 wholesale accounts in mountain towns"
+    },
+    {
+      "id": "demo-goal-site",
+      "display_title": "Make the product pages load in under 2 seconds"
+    },
+    {
+      "id": "demo-goal-support",
+      "display_title": "Answer every customer message within 4 hours"
+    },
+    {
+      "id": "demo-goal-supplier",
+      "display_title": "Qualify a second glass supplier"
+    },
+    {
+      "id": "demo-goal-photos",
+      "display_title": "Reshoot the catalogue photos"
+    },
+    {
+      "id": "demo-goal-cash",
+      "display_title": "Keep 6 months of operating cash"
+    },
+    {
+      "id": "demo-goal-repair",
+      "display_title": "Start a repair-instead-of-replace programme"
+    },
+    {
+      "id": "demo-goal-unlisted-1",
+      "display_title": null
+    },
+    {
+      "id": "demo-goal-unlisted-2",
+      "display_title": null
+    },
+    {
+      "id": "demo-goal-unlisted-3",
+      "display_title": null
+    }
+  ],
+  "decisions": [
+    {
+      "id": "demo-dec-price",
+      "date": "2026-12-30T17:40:00Z",
+      "display_title": "Hold the folding lantern price through winter",
+      "subject_ref": "demo-goal-returns"
+    },
+    {
+      "id": "demo-dec-glass",
+      "date": "2026-12-30T16:10:00Z",
+      "display_title": "Order samples from two glass makers before choosing",
+      "subject_ref": "demo-goal-supplier"
+    },
+    {
+      "id": "demo-dec-reply",
+      "date": "2026-12-30T14:55:00Z",
+      "display_title": "Use the new reply template for late parcels",
+      "subject_ref": "demo-goal-support"
+    },
+    {
+      "id": "demo-dec-ads",
+      "date": "2026-12-30T13:30:00Z",
+      "display_title": "Do not run paid ads until the new pages are live",
+      "subject_ref": "demo-goal-site"
+    }
+  ],
+  "team": {
+    "workspaces": 5,
+    "goals": 12
+  },
+  "overview": {
+    "goals_total": 12,
+    "goals_named": 9,
+    "goals_activity_buckets": {
+      "updated_last_24h": 7,
+      "updated_last_7d": 3,
+      "older": 2
+    },
+    "recent_activity": [
+      {
+        "type": "approval",
+        "date": "2026-12-30T21:30:00Z",
+        "display_title": "Wholesale discount sent for approval",
+        "subject_ref": "demo-goal-wholesale"
+      },
+      {
+        "type": "goal",
+        "date": "2026-12-30T21:10:00Z",
+        "display_title": "3 new wholesale accounts signed today",
+        "subject_ref": "demo-goal-wholesale"
+      },
+      {
+        "type": "approval",
+        "date": "2026-12-30T20:45:00Z",
+        "display_title": "Late-parcel apology drafted for 6 customers",
+        "subject_ref": "demo-goal-support"
+      },
+      {
+        "type": "goal",
+        "date": "2026-12-30T19:05:00Z",
+        "display_title": "Rebuilt product page passed its speed check",
+        "subject_ref": "demo-goal-site"
+      },
+      {
+        "type": "decision",
+        "date": "2026-12-30T17:40:00Z",
+        "display_title": "Folding lantern price held through winter",
+        "subject_ref": "demo-goal-returns"
+      },
+      {
+        "type": "goal",
+        "date": "2026-12-30T16:35:00Z",
+        "display_title": "Spring collection: 4 of 6 samples approved",
+        "subject_ref": "demo-goal-spring"
+      },
+      {
+        "type": "decision",
+        "date": "2026-12-30T16:10:00Z",
+        "display_title": "Two glass makers shortlisted for samples",
+        "subject_ref": "demo-goal-supplier"
+      },
+      {
+        "type": "goal",
+        "date": "2026-12-30T15:05:00Z",
+        "display_title": "60 spare hinges ordered for the repair pilot",
+        "subject_ref": "demo-goal-repair"
+      },
+      {
+        "type": "decision",
+        "date": "2026-12-30T14:55:00Z",
+        "display_title": "New reply template in use",
+        "subject_ref": "demo-goal-support"
+      },
+      {
+        "type": "goal",
+        "date": "2026-12-30T12:50:00Z",
+        "display_title": "Size guide live on the folding lantern page",
+        "subject_ref": "demo-goal-returns"
+      }
+    ],
+    "staleness": 2
+  },
+  "fleet_health": {
+    "healthy": 7,
+    "degraded": 1,
+    "down": 0
+  },
+  "queue": {
+    "status": "connected",
+    "count": 9,
+    "dropped": 0,
+    "items": [
+      {
+        "queue_id": "demo-q-01",
+        "kind": "spend",
+        "state": "pending",
+        "actor": "Buyer agent",
+        "requested_at": "2026-12-30T18:20:00Z",
+        "subject_ref": "demo-goal-supplier",
+        "effect": {
+          "summary": "One-off sample order",
+          "changes": [
+            {
+              "field": "Sample budget",
+              "from": "$0",
+              "to": "$240"
+            },
+            {
+              "field": "Makers contacted",
+              "from": 0,
+              "to": 2
+            }
+          ]
+        },
+        "content_hash": "sha256:f9c30b0e0c81babf5db381ef44da06c77c953748b285443e5524f25d6efe7af4",
+        "decided_at": null,
+        "decided_via": null,
+        "decided_by": null,
+        "decision_note": null,
+        "display_title": "Pay for glass samples from two makers"
+      },
+      {
+        "queue_id": "demo-q-02",
+        "kind": "publish",
+        "state": "pending",
+        "actor": "Web agent",
+        "requested_at": "2026-12-30T19:05:00Z",
+        "subject_ref": "demo-goal-site",
+        "effect": {
+          "summary": "Replace the live page",
+          "changes": [
+            {
+              "field": "Load time",
+              "from": "4.1 s",
+              "to": "1.6 s"
+            },
+            {
+              "field": "Photos",
+              "from": 3,
+              "to": 8
+            }
+          ]
+        },
+        "content_hash": "sha256:0eac7c884bd443cdc9b08cc569afeacc72200dff748bcc66d3bafcb6133ccbb3",
+        "decided_at": null,
+        "decided_via": null,
+        "decided_by": null,
+        "decision_note": null,
+        "display_title": "Publish the rebuilt lantern product page"
+      },
+      {
+        "queue_id": "demo-q-03",
+        "kind": "customer_message",
+        "state": "pending",
+        "actor": "Support agent",
+        "requested_at": "2026-12-30T20:45:00Z",
+        "subject_ref": "demo-goal-support",
+        "effect": "Email 6 customers whose parcels are more than 5 days late, and offer to refund shipping.",
+        "content_hash": "sha256:83677c943b11ba37fb0c242487bbce884c860bafaeead6adbbc7b1fe833227bf",
+        "decided_at": null,
+        "decided_via": null,
+        "decided_by": null,
+        "decision_note": null,
+        "display_title": "Send an apology and refund offer for 6 late parcels"
+      },
+      {
+        "queue_id": "demo-q-04",
+        "kind": "price_change",
+        "state": "pending",
+        "actor": "Sales agent",
+        "requested_at": "2026-12-30T21:30:00Z",
+        "subject_ref": "demo-goal-wholesale",
+        "effect": {
+          "summary": "Applies to new accounts only",
+          "changes": [
+            {
+              "field": "First-order discount",
+              "from": "5%",
+              "to": "12%"
+            },
+            {
+              "field": "Minimum order",
+              "from": "10 units",
+              "to": "24 units"
+            }
+          ]
+        },
+        "content_hash": "sha256:7afab71f8397bbaf571b38c3eca2794cace1d4406acb8f2f367ce08b22cea4c9",
+        "decided_at": null,
+        "decided_via": null,
+        "decided_by": null,
+        "decision_note": null,
+        "display_title": "Offer 12% off first wholesale orders"
+      },
+      {
+        "queue_id": "demo-q-05",
+        "kind": "publish",
+        "state": "approved",
+        "actor": "Content agent",
+        "requested_at": "2026-12-30T13:10:00Z",
+        "subject_ref": "demo-goal-photos",
+        "effect": "Hold one studio day next month. Free to cancel up to 7 days before.",
+        "content_hash": "sha256:f869d9e1458b3c29155335cd6d22c742f61a29128daa45bb728afef12977885f",
+        "decided_at": "2026-12-30T15:20:00Z",
+        "decided_via": "helm-demo",
+        "decided_by": "Founder",
+        "decision_note": "Good slot. Keep the free cancellation.",
+        "display_title": "Book the studio for the catalogue reshoot"
+      },
+      {
+        "queue_id": "demo-q-06",
+        "kind": "process_change",
+        "state": "approved",
+        "actor": "Support agent",
+        "requested_at": "2026-12-30T14:05:00Z",
+        "subject_ref": "demo-goal-support",
+        "effect": {
+          "summary": "Support template",
+          "changes": [
+            {
+              "field": "Average reply length",
+              "from": "180 words",
+              "to": "70 words"
+            }
+          ]
+        },
+        "content_hash": "sha256:20c1122f848726bd09190de91e9000f58575da59a1795cf281ce82082fdca050",
+        "decided_at": "2026-12-30T14:55:00Z",
+        "decided_via": "helm-demo",
+        "decided_by": "Founder",
+        "decision_note": "Shorter and clearer. Use it from today.",
+        "display_title": "Adopt the new reply template for late parcels"
+      },
+      {
+        "queue_id": "demo-q-07",
+        "kind": "spend",
+        "state": "rejected",
+        "actor": "Marketing agent",
+        "requested_at": "2026-12-30T12:40:00Z",
+        "subject_ref": "demo-goal-spring",
+        "effect": {
+          "summary": "Ad test",
+          "changes": [
+            {
+              "field": "Daily budget",
+              "from": "$0",
+              "to": "$60"
+            }
+          ]
+        },
+        "content_hash": "sha256:4bb994b8ef062e16c4a301aedfdf9804499835acdb47b51ef80d285e1ea2e298",
+        "decided_at": "2026-12-30T13:30:00Z",
+        "decided_via": "helm-demo",
+        "decided_by": "Founder",
+        "decision_note": "Too early. The product pages are still slow; ask again once they are live.",
+        "display_title": "Start paid ads for the spring collection"
+      },
+      {
+        "queue_id": "demo-q-08",
+        "kind": "publish",
+        "state": "executed",
+        "actor": "Web agent",
+        "requested_at": "2026-12-30T12:15:00Z",
+        "subject_ref": "demo-goal-returns",
+        "effect": "Add a photo with hand-for-scale and a dimensions table to the page.",
+        "content_hash": "sha256:ba175d110b75b82203a19c00cf45eab7245fc077cf59cfe42f47a39e430d9f64",
+        "decided_at": "2026-12-30T12:50:00Z",
+        "decided_via": "helm-demo",
+        "decided_by": "Founder",
+        "decision_note": "Yes. Size surprises are the top return reason.",
+        "display_title": "Add a size guide to the folding lantern page"
+      },
+      {
+        "queue_id": "demo-q-09",
+        "kind": "vendor",
+        "state": "executed",
+        "actor": "Buyer agent",
+        "requested_at": "2026-12-30T12:30:00Z",
+        "subject_ref": "demo-goal-repair",
+        "effect": {
+          "summary": "Restock",
+          "changes": [
+            {
+              "field": "Spare hinges in stock",
+              "from": 4,
+              "to": 60
+            }
+          ]
+        },
+        "content_hash": "sha256:f4064b058cf7d4704de8757c4d95ab91f6ed79e8c836a291ecc864bc886f43d7",
+        "decided_at": "2026-12-30T15:05:00Z",
+        "decided_via": "helm-demo",
+        "decided_by": "Founder",
+        "decision_note": "Approved. Small order, and it unblocks the pilot.",
+        "display_title": "Order spare hinges for the repair pilot"
+      }
+    ]
+  },
+  "demo_local": {
+    "plan": [
+      {
+        "display_title": "Compare the two glass sample quotes",
+        "time": "09:30-10:15",
+        "quadrant": "urgent-important",
+        "done": false
+      },
+      {
+        "display_title": "Draft the repair pilot checklist",
+        "time": "14:00-15:00",
+        "quadrant": "not-urgent-important",
+        "done": false
+      }
+    ],
+    "decision_log": [
+      {
+        "log_id": "demo-log-01",
+        "seq": 1,
+        "queue_id": "demo-q-05",
+        "action": "approve",
+        "proposed_state": "approved",
+        "decision_note": "Approve. One studio day is enough, and it can be cancelled free of charge.",
+        "decided_at": "2026-12-30T15:12:00Z",
+        "reviewed_at": "2026-12-30T15:10:00Z",
+        "decided_via": "helm-pwa-local-log",
+        "supersedes": null,
+        "basis": {
+          "content_hash": "sha256:f869d9e1458b3c29155335cd6d22c742f61a29128daa45bb728afef12977885f",
+          "kind": "publish",
+          "state": "pending",
+          "subject_ref": "demo-goal-photos",
+          "requested_at": "2026-12-30T13:10:00Z",
+          "generation_seq": 128,
+          "projection_version": 2,
+          "snapshot_state": "demo",
+          "snapshot_fetched_at": null
+        },
+        "delivery": "local_only"
+      }
+    ]
+  }
+}

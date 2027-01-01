@@ -1,6 +1,6 @@
 # Helm：产品一页纸
 
-> 状态：active · early · 版本：无标签，外壳 `v23` · 更新：2026-12-27
+> 状态：active · early · 版本：无标签，外壳版本见 `sw.js` · 更新：2027-01-01
 > 所属：[vertciti](https://vertciti.com)
 
 ## 一句话
@@ -18,7 +18,7 @@ Miao 在手机和电脑上打开 Helm，看晨间简报、日程、AI 团队进�
 
 ## 怎么用（三步）
 1. 打开 [huiiim.github.io/helm](https://huiiim.github.io/helm/)，可安装到手机主屏。
-2. 需要公司数据时，在「我的」里填一个 https 快照地址；不填则只用本机数据。
+2. 需要公司数据时，在「我的」里填一个 https 快照地址；不填则显示标明「示例数据」的虚构公司。
 3. 早上看简报，处理等待决定的事项；电脑上用 Wall 集中查看。
 
 ## 为什么是我们（差异化）
@@ -29,9 +29,9 @@ Miao 在手机和电脑上打开 Helm，看晨间简报、日程、AI 团队进�
 | 令牌 | 只在页面内存 | 取决于各工具 |
 
 ## 证据
-- 测试：`node tests/node-check.js` 与 `node tests/contract-check.js`，2026-12-27 本地通过（快捷键自测 161 例；8 个 fixture 全部符合预期）。
+- 测试：`node tests/node-check.js` 与 `node tests/contract-check.js`，2027-01-01 本地通过（快捷键自测 161 例；8 个 fixture 全部符合预期）。
 - 浏览器级测试 `tests/live/inbox.live.js` 存在，但不在 CI 中运行。
-- 不能证明的：没有真实使用数据；公开页面能打开，不代表真实快照已接入。
+- 不能证明的：没有真实使用数据；公开页面默认显示的是示例数据，不代表真实快照已接入。
 
 ## 边界与风险
 - 不做：账号、多用户、统计分析。

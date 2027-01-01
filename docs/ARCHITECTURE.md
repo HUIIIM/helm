@@ -6,7 +6,8 @@
 ```
 index.html（界面与全部逻辑） ──GET，仅 https──▶ 快照地址（用户在「我的」里配置，可空）
       │                       ──SSE，可选──────▶ 实时通道（令牌只在页面内存）
-      ├─ localStorage：本机状态、快照地址、最近一份可用快照
+      ├─ demo-snapshot.json：没有配置快照地址时读取的同源示例数据
+      ├─ localStorage：本机状态、快照地址、最近一份可用快照、决定记录、计数历史
       └─ sw.js：只缓存外壳文件；不碰跨源请求、带 Authorization 的请求和 .json
 ```
 
