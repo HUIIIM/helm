@@ -1036,6 +1036,20 @@ async function vizFlow(browser, w, h) {
     const vis = await p.evaluate(() => new Set([...document.querySelectorAll('#opsBody .row')].filter(e => { const q = e.querySelector('.t').getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight; }).map(e => e.dataset.obj)).size);
     ok(vis >= 12, 'first screen lists at least 12 objects (3 x the 4 of the old one)', vis); console.log('  objects listed on the first screen: ' + vis);
   }
+  // a briefing of any length: beside the timeline it takes three lines and the lists keep their place; elsewhere it shows in full; the detail always has all of it
+  for (const locale of ['zh-CN', 'en-US']) {
+    const top = [], text = n => 'A sentence of the briefing that goes on for a while. '.repeat(n).trim();
+    for (const k of [1, 40]) {
+      const E = JSON.parse(JSON.stringify(D)); E.briefing.summary = text(k);
+      const o = await open(browser, w, h, '', { view: 'ops', locale, route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(E) })) }), sum = o.page.locator('.brief .sum');
+      top.push(await o.page.evaluate(() => document.querySelector('.ops>.first').getBoundingClientRect().top)); if (k === 1) { await o.ctx.close(); continue; }
+      const all = await o.page.locator('.brief h2 button').count(); const m = await sum.count() ? await sum.evaluate(e => [Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)), e.scrollHeight > e.clientHeight + 1]) : [];
+      ok(w >= 1024 ? m[0] === 3 && m[1] : m[0] > 3 && !m[1], `long briefing, ${locale}: ${w >= 1024 ? 'three lines beside the timeline' : 'shown in full'}`, m);
+      await o.page.locator('.brief h2 button, .brief .pad button').first().click(); await o.page.locator('#dTitle').waitFor();
+      ok(all === 1 && (await o.page.locator('#detailBody').textContent()).includes(text(k)), `long briefing, ${locale}: "View all" opens the whole text`); ok(o.errs.length === 0, 'zero page errors (long briefing)', o.errs); await o.ctx.close();
+    }
+    ok(w < 1024 || top[1] - top[0] < 30, `long briefing, ${locale}: the lists under it stay in place`, top); console.log(`  lists start at ${top.map(Math.round).join(' px with a one-line briefing, ')} px with a long one`);
+  }
   const cut = () => p.evaluate(() => [...document.querySelectorAll('.row .t,.c-title .t,.gn .t,#dTitle')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).map(e => e.textContent));
   for (const v of ['v-ops', 'v-objects', 'v-actions', 'v-graph']) { await nav(p, v); const c = await cut(); ok(c.length === 0, 'no truncated title in ' + v, c.slice(0, 3)); }
   await nav(p, 'v-ops'); await p.locator('[data-fk="k:vPend"]').click();
@@ -1467,22 +1481,6 @@ async function linkFocusFlow(browser, w, h) {
   if (w >= 1024) { await p.evaluate(k => { location.hash = '#/graph/' + k; }, 'goal:' + F.goals[0].id); await p.locator('#dTitle').waitFor(); await focus(ks[2]); await p.goBack(); await p.locator('#detail').waitFor({ state: 'hidden' }); await p.waitForTimeout(80); ok(await now() === ks[2], 'Back keeps it too', await now()); }
   ok(r.errs.length === 0, 'zero page errors (link focus)', r.errs); await r.ctx.close();
 }
-// A long briefing with long titles: the lists stay on the first desktop screen, and the whole text stays within reach.
-async function longBriefingFlow(browser, w, h) {
-  console.log(`\n== long briefing @ ${w}x${h}`);
-  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), text = Array.from({ length: 14 }, (_, i) => `Sentence ${i + 1} of a briefing that goes on.`).join(' ') + ' ' + 'x'.repeat(300) + ' The very end.', wide = w >= 1024;
-  D.briefing.summary = text; D.briefing.display_title = 'A briefing with a title that needs a second line in its card'; for (const x of [...D.goals, ...D.decisions, ...D.queue.items, ...D.overview.recent_activity]) x.display_title += ' with some more words so that it wraps';
-  for (const locale of ['zh-CN', 'en-US']) {
-    const r = await open(browser, w, h, '', { view: 'ops', locale, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
-    const m = await p.evaluate(() => { const s = document.querySelector('.brief .sum'), b = e => e.getBoundingClientRect(); return { cut: s.scrollHeight > s.clientHeight + 1, text: s.textContent, list: b(document.querySelector('#opsBody .first')).top, rows: [...document.querySelectorAll('#opsBody .row')].filter(e => { const q = b(e.querySelector('.t')); return q.top >= 0 && q.bottom <= innerHeight; }).length, over: document.documentElement.scrollWidth - innerWidth }; });
-    ok(m.text === text && m.cut === wide, `${locale}: ${wide ? 'the card shows the start of the text' : 'the phone shows the whole text'}`, m); ok(m.over <= 0, locale + ': no sideways scrolling', m.over);
-    if (wide) { ok(m.rows >= 12, locale + ': first screen still lists at least 12 objects', m); console.log(`  lists start at ${Math.round(m.list)} px, ${m.rows} objects on the first screen`); }
-    await p.screenshot({ path: path.join(SHOTS, `long-briefing-${locale}-${w}.png`) });
-    if (wide) { await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(80); ok(await p.evaluate(() => { const s = document.querySelector('.brief .sum'); return s.scrollHeight > s.clientHeight + 1; }), locale + ': also in a narrower window'); await p.setViewportSize({ width: w, height: h }); }
-    await p.locator('.brief h2 button').click(); await p.locator('#dTitle').waitFor(); ok((await p.locator('#detailBody').textContent()).includes(text), locale + ': "View all" opens the whole text');
-    ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, locale + ': zero page errors and CSP violations', r.errs); await r.ctx.close();
-  }
-}
 
 async function stateFixtures(browser, w, h) {
   console.log(`\n== not-connected / empty / legacy / local-only @ ${w}x${h}`);
@@ -1568,7 +1566,6 @@ async function stateFixtures(browser, w, h) {
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('linkHitFlow')) await linkHitFlow(browser, w, h);
     if (run('linkFocusFlow')) await linkFocusFlow(browser, w, h);
-    if (run('longBriefingFlow')) await longBriefingFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
