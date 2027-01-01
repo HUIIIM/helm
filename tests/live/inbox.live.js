@@ -1349,6 +1349,12 @@ async function graphFlow(browser, w, h) {
     ok((await p.locator('#dTitle').textContent()) === D.goals.find(g => g.id === 'demo-goal-support').display_title, 'a tap (12 px off the centre) opens the detail', await p.locator('#dTitle').textContent());
     await p.locator('#detail [data-sa="ring"]').tap(); await settle(); ok(!(await p.locator('#detail').isVisible()) && await p.locator(N + ':not(.out)').count() === 1 + [...D.decisions, ...q, ...act].filter(x => x.subject_ref === 'demo-goal-support').length && JSON.stringify(await view()) === JSON.stringify(v3), 'Search around from the detail returns to the canvas with the first ring, view unchanged');
     await p.locator('[data-sa="all"]').tap();
+    // a quick drag (no rest before the finger lifts), then a tap at once: the tap counts, on a control and on a node
+    const flick = async () => { await touch('touchStart', [c]); for (let i = 1; i <= 4; i++) { await touch('touchMove', [[c[0] + 15 * i, c[1] + 10 * i]]); await p.waitForTimeout(8); } await touch('touchEnd', []); }, press = async q => { await touch('touchStart', [q]); await touch('touchEnd', []); await settle(); };
+    const fb = await p.locator('[data-gv="fit"]').boundingBox(), fit = [fb.x + fb.width / 2, fb.y + fb.height / 2]; await press(fit); await p.waitForTimeout(700); const f0 = await view(); let took = 0;
+    for (let i = 0; i < 5; i++) { await flick(); await press(fit); if (JSON.stringify(await view()) === JSON.stringify(f0)) took++; await p.waitForTimeout(700); }
+    ok(took === 5, 'a tap on Fit right after a quick drag is not lost (5 of 5)', took);
+    await press(fit); await p.waitForTimeout(700); const g0 = await at('goal:demo-goal-support'); await flick(); await press([g0[0] + 60, g0[1] + 40]); ok((await p.evaluate(() => decodeURIComponent(location.hash))) === '#/graph/goal:demo-goal-support', 'nor is a tap on a node', await p.evaluate(() => location.hash)); await closeDetail(p); await press(fit);
   }
   // 4. filters move nothing; unlinked objects never go; rings out and back
   const v0 = await view(), kept = async () => { const x = await pos(); return Object.keys(x).every(k => x[k] === p0[k]) && JSON.stringify(await view()) === JSON.stringify(v0); };
