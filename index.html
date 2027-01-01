@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-sD7SRHFysjsVCVMac99AYuPMZrausdVAcY6arsi6ISs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-d/e48ImPfn+Pja0+QxErztU9EZZ7crrWPgFA7Wpo/Lk='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -1505,15 +1505,9 @@ function gvPaint(key){
       var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,r=Math.min(d*.8,(gv.by[e.z].r+4)*nk),s=6*nk,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
       var ln='M'+f(p[0])+' '+f(p[1])+'L'+f(x)+' '+f(y);
       e.ln.setAttribute('d',ln+'M'+f(x-ux*s*1.5-uy*s)+' '+f(y-uy*s*1.5+ux*s)+'L'+f(x)+' '+f(y)+'L'+f(x-ux*s*1.5+uy*s)+' '+f(y-uy*s*1.5-ux*s));e.hit.setAttribute('d',ln);e.wd.setAttribute('d',ln);e.s=[p[0],p[1],x,y]});
-    if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk;gvOrder()}
+    if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
   gvLabels(lk,nk);
-}
-/* Links to one goal can lie on one line. The shorter is painted last: the longer one still shows beyond the far node of the shorter. */
-function gvOrder(){
-  var far=function(e){var p=gv.pos[e.a],q=gv.pos[e.z];return p&&q?Math.hypot(p[0]-q[0],p[1]-q[1]):0},s=gv.eel.map(function(e){return[far(e),e]}).sort(function(a,b){return b[0]-a[0]}).map(function(x){return x[1]});
-  if(s.every(function(e,i){return e===gv.eel[i]}))return;
-  gv.eel=s;s.forEach(function(e){e.wd.parentNode.appendChild(e.wd);e.ln.parentNode.appendChild(e.ln);e.hit.parentNode.appendChild(e.hit)});
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
 function gvLabels(lk,nk){
@@ -1529,19 +1523,21 @@ function gvLabels(lk,nk){
 var gp={pts:{},mode:null,want:null,node:null,timer:null,mute:false,touch:false,raf:0,dirty:null};
 function gvFrame(k){gp.dirty=gp.dirty===null||gp.dirty===k?k:'*';if(!gp.raf)gp.raf=requestAnimationFrame(function(){gp.raf=0;var d=gp.dirty;gp.dirty=null;if(gv.svg&&gv.stage.isConnected)gvPaint(d&&d!=='*'?d:null)})}
 function gvXY(ev){var r=gv.stage.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
-/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last. */
+/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
+   Lines within half a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
-  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,best=null,bd=Infinity;
-  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k-(e.hit===on?.5:0);if(d<bd){bd=d;best=e.hit}});
-  gv.ld=Math.max(0,bd);return best||on;
+  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,min=Infinity,best=null;
+  var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(dx,dy)}});
+  c.forEach(function(o){if(o.d<=min+.5&&(!best||o.l<best.l))best=o});
+  gv.ld=min;return best?best.e.hit:on;
 }
 function gvMode(m){gp.mode=m;clearTimeout(gp.timer);if(gv.stage)gv.stage.setAttribute('data-mode',m||'')}
 function gvPick(){gvMode('drag');var e=gv.el[gp.node],p=gv.pos[gp.node];if(!e||!p){gvMode('none');return}gp.from=[p[0],p[1]];e.g.classList.add('drag')}
 function gvBoxDraw(q){var m=gv.stage.querySelector('.g-mq'),s=gp.start;m.hidden=!q;if(q){m.style.left=Math.min(s[0],q[0])+'px';m.style.top=Math.min(s[1],q[1])+'px';m.style.width=Math.abs(q[0]-s[0])+'px';m.style.height=Math.abs(q[1]-s[1])+'px'}}
 function gvArea(on){gv.area=on;var b=document.querySelector('#gBody [data-gv="area"]');if(b)b.setAttribute('aria-pressed',on?'true':'false');if(gv.stage)gv.stage.classList.toggle('area',on)}
 function gvEnd(ok){
-  var m=gp.mode,k=gp.node;if(m==='drag'){var e=gv.el[k];if(e)e.g.classList.remove('drag');if(gp.moved&&gv.by[k]){gvSave();gvOrder()}}
+  var m=gp.mode,k=gp.node;if(m==='drag'){var e=gv.el[k];if(e)e.g.classList.remove('drag');if(gp.moved&&gv.by[k])gvSave()}
   if(m==='area'){var s=gp.start,q=gp.last;gvBoxDraw(null);if(ok&&q&&Math.abs(q[0]-s[0])>8&&Math.abs(q[1]-s[1])>8){gvRegion(Math.min(s[0],q[0]),Math.min(s[1],q[1]),Math.max(s[0],q[0]),Math.max(s[1],q[1]));gvFrame(null)}gvArea(false)}
   gvMode(null);gp.node=null;gp.want=null;
 }

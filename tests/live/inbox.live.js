@@ -56,6 +56,10 @@ async function open(browser, w, h, fixture, opts) {
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
   await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
+  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within half a pixel, the shorter. Null when something else is on top.
+  await page.addInitScript(() => { window.__linkOf = (x, y) => { const t = document.elementFromPoint(x, y); if (!t || !t.matches('#gBody .hit,#gBody .wd')) return null;
+    const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(dx, dy), e]; }), m = Math.min(...c.map(v => v[0]));
+    return c.filter(v => v[0] <= m + .5).sort((v, w) => v[1] - w[1])[0][2]; }; });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
   await page.goto(BASE + '/index.html#/' + (opts.view || 'actions'));
@@ -1043,7 +1047,7 @@ async function vizFlow(browser, w, h) {
   await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
   ok((await p.locator('#detailBody').textContent()).includes('subject_ref') && (await p.evaluate(() => location.hash)).includes('link%3A') && await p.locator('#detailBody .row').count() === 2, 'an edge opens the link with both ends (keyboard)');
   await closeDetail(p);
-  const free = await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => { for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); if (document.elementFromPoint(m.x, m.y) === e) return [m.x, m.y]; } return null; }));
+  const free = await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => { for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); if (window.__linkOf(m.x, m.y) === e) return [m.x, m.y]; } return null; }));
   ok(free.length > 0 && free.every(Boolean), 'every edge can be reached with the pointer', free.filter(x => !x).length); const at = free.find(Boolean);
   await p.mouse.click(at[0], at[1]); ok((await p.evaluate(() => location.hash)).includes('link%3A'), 'an edge opens the link (pointer)', [at, await p.evaluate(a => [location.hash, document.elementFromPoint(a[0], a[1]).outerHTML.slice(0, 200)], at)]); await closeDetail(p);
   if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"] .sh').hover(); ok(await p.locator('#gBody .nodes .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
@@ -1405,7 +1409,7 @@ async function linkHitFlow(browser, w, h) {
     const box = e => e.getBoundingClientRect(), bd = [...document.querySelectorAll('#gBody .nodes .bd')].map(box), lb = [...document.querySelectorAll('#gBody .lb:not(.hid) text')].map(box);
     return [...document.querySelectorAll('#gBody path.hit')].map(e => { const L = e.getTotalLength(), pts = []; let lab = null, under = 0;
       for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(L * i / 40).matrixTransform(e.getScreenCTM()), rim = Math.min(...bd.map(b => Math.hypot(b.x + b.width / 2 - m.x, b.y + b.height / 2 - m.y) - b.width / 2)), on = lb.some(b => m.x > b.left + 1 && m.x < b.right - 1 && m.y > b.top + 1 && m.y < b.bottom - 1);
-        if (on && rim > 4) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim]; } if (document.elementFromPoint(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
+        if (on && rim > 4) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim]; } if (window.__linkOf(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
       return { k: e.dataset.obj, at: pts.sort((a, b) => b[2] - a[2])[0], lab }; }); });
   let L = await scan(); ok(L.length === 39 && L.every(x => x.at), 'every link can be reached with the pointer (39)', [L.length, L.filter(x => !x.at).map(x => x.k)]);
   const open1 = async pick => { const bad = []; let n = 0; for (const k of L.map(x => x.k)) { const x = (await scan()).find(y => y.k === k), q = pick(x); if (!q) continue; n++; await press(q[0], q[1]); await p.waitForTimeout(30); const s = await hash(); if (s !== k) bad.push([k, s]); await back(); } return [n, bad]; };
@@ -1427,16 +1431,20 @@ async function linkHitFlow(browser, w, h) {
     ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
   }
   await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
-  // two links of one goal on one line, the far one is later in the data, both stay open to the pointer
-  const q0 = D.queue.items[0]; D.goals.push({ id: 'line-goal', display_title: 'Line goal' }); D.queue.items.push({ ...q0, queue_id: 'line-near', display_title: 'Near', subject_ref: 'line-goal' }, { ...q0, queue_id: 'line-far', display_title: 'Far', subject_ref: 'line-goal' });
-  await p.evaluate(() => localStorage.removeItem('helm.graph.v1')); await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100);
-  const gid = await p.evaluate(() => { const at = {}; document.querySelectorAll('#gBody .nodes>.gn').forEach(e => { const m = e.getAttribute('transform').match(/-?[\d.]+/g).map(Number); at[e.dataset.n] = m; }); return at; }), low = Math.max(...Object.values(gid).map(v => v[1])) + 120;
-  const place = (k, x) => { gid[k] = [x, low]; }; place('goal:line-goal', 0); place('queue:line-near', 90); place('queue:line-far', 180);
-  await p.evaluate(([at, seq]) => { const loose = new Set([...document.querySelectorAll('#gBody .nodes>.gn')].map(e => e.dataset.n).filter(k => ![...document.querySelectorAll('#gBody path.ln')].some(l => l.dataset.a === k || l.dataset.z === k))), pos = {}; for (const k in at) pos[k] = [at[k][0], at[k][1], loose.has(k)]; localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos }] })); }, [gid, D.generation_seq]);
-  await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back();
-  const line = (await scan()).filter(x => x.k.startsWith('link:queue:line-')), got = []; for (const x of line) { if (x.at) await press(x.at[0], x.at[1]); await p.waitForTimeout(30); got.push(await hash()); await back(); }
-  const flat = await p.evaluate(() => ['near', 'far'].map(k => [...document.querySelectorAll('#gBody .nodes>.gn')].find(e => e.dataset.n === 'queue:line-' + k).getAttribute('transform').split(' ')[1]));
-  ok(flat[0] === flat[1] && line.length === 2 && got.every((g, i) => g === line[i].k), 'two links on one line: each opens with its own press', [flat, line.map(x => [x.k, !!x.at]), got]);
+  // two links of one goal on one line: the shorter opens over its whole strip, the longer beyond it, whatever their order in the data and the direction of the line
+  const q0 = D.queue.items[0], item = k => ({ ...q0, queue_id: 'line-' + k, display_title: k, subject_ref: 'line-goal' }); D.goals = [{ id: 'line-goal', display_title: 'Line goal' }]; D.decisions = []; D.overview.recent_activity = [];
+  const spots = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gBody .nodes>.gn')].map(e => { const b = e.querySelector('.bd').getBoundingClientRect(); return [e.dataset.n.split(':')[1], [b.x + b.width / 2, b.y + b.height / 2]]; }))), links = () => p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => e.dataset.obj));
+  const strip = async (a, b, want) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (a[1] - b[1]) / L, ny = (b[0] - a[0]) / L, bad = []; for (const o of [0, 1, -3, 3, -6, 6]) { const at = [(a[0] + b[0]) / 2 + nx * o, (a[1] + b[1]) / 2 + ny * o]; await press(at[0], at[1]); await p.waitForTimeout(30); const g = await hash(); if (g !== 'link:queue:line-' + want) bad.push([want, o, g]); await back(); } return bad; };
+  for (const order of [['near', 'far'], ['far', 'near']]) for (const deg of [0, 30, 90]) {
+    D.queue.items = order.map(item); const ray = l => [l * Math.cos(deg * Math.PI / 180), l * Math.sin(deg * Math.PI / 180), false], pos = { 'goal:line-goal': ray(0), 'queue:line-near': ray(110), 'queue:line-far': ray(220) };
+    await p.evaluate(([seq, pos]) => localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos }] })), [D.generation_seq, pos]);
+    await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back(); const c = await spots(), name = `${deg} degrees, ${order[0]} first`, was = await links();
+    bad = [...await strip(c['line-goal'], c['line-near'], 'near'), ...await strip(c['line-near'], c['line-far'], 'far')]; ok(bad.length === 0, `two links on one line (${name}): each opens over its whole strip`, bad);
+    ok(JSON.stringify(was) === JSON.stringify(order.map(k => 'link:queue:line-' + k)), `two links on one line (${name}): Tab order is that of the data`, was);
+    if (phone || deg) continue;
+    await p.mouse.move(c['line-near'][0], c['line-near'][1]); await p.mouse.down(); await p.mouse.move(c['line-far'][0] + 70, c['line-far'][1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(60); await back(); const d = await spots();
+    bad = [...await strip(d['line-goal'], d['line-far'], 'far'), ...await strip(d['line-far'], d['line-near'], 'near')]; ok(d['line-near'][0] > d['line-far'][0] && bad.length === 0 && JSON.stringify(await links()) === JSON.stringify(was), `two links on one line (${name}): also after a drag swaps them, Tab order kept`, [d, bad, await links()]);
+  }
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
 }
 
