@@ -56,6 +56,10 @@ async function open(browser, w, h, fixture, opts) {
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
   await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
+  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within half a pixel, the shorter. Null when something else is on top.
+  await page.addInitScript(() => { window.__linkOf = (x, y) => { const t = document.elementFromPoint(x, y); if (!t || !t.matches('#gBody .hit,#gBody .wd')) return null;
+    const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(dx, dy), e]; }), m = Math.min(...c.map(v => v[0]));
+    return c.filter(v => v[0] <= m + .5).sort((v, w) => v[1] - w[1])[0][2]; }; });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
   await page.goto(BASE + '/index.html#/' + (opts.view || 'actions'));
@@ -1043,9 +1047,7 @@ async function vizFlow(browser, w, h) {
   await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
   ok((await p.locator('#detailBody').textContent()).includes('subject_ref') && (await p.evaluate(() => location.hash)).includes('link%3A') && await p.locator('#detailBody .row').count() === 2, 'an edge opens the link with both ends (keyboard)');
   await closeDetail(p);
-  // within reach: somewhere along it the pointer lights up this link and no other
-  const free = []; for (const ps of await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => [e.dataset.obj, [20, 12, 28, 6, 34, 9, 16, 24, 31, 3, 37].map(i => { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); return [m.x, m.y]; })]))) {
-    let at = null; for (const q of ps[1]) { await p.mouse.move(q[0], q[1]); if (await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit.nb')].map(e => e.dataset.obj).join()) === ps[0]) { at = q; break; } } free.push(at); }
+  const free = await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => { for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); if (window.__linkOf(m.x, m.y) === e) return [m.x, m.y]; } return null; }));
   ok(free.length > 0 && free.every(Boolean), 'every edge can be reached with the pointer', free.filter(x => !x).length); const at = free.find(Boolean);
   await p.mouse.click(at[0], at[1]); ok((await p.evaluate(() => location.hash)).includes('link%3A'), 'an edge opens the link (pointer)', [at, await p.evaluate(a => [location.hash, document.elementFromPoint(a[0], a[1]).outerHTML.slice(0, 200)], at)]); await closeDetail(p);
   if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"] .sh').hover(); ok(await p.locator('#gBody .nodes .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
@@ -1394,37 +1396,25 @@ async function graphFlow(browser, w, h) {
   ok(o.errs.length === 0, 'zero page errors (graph, own source)', o.errs); await o.ctx.close();
 }
 
-// What a place among the links means, as the README puts it: the nearest line, and where two links to one goal lie within a pixel, the shorter.
-const MEANT = () => { window.__meant = (x, y) => {
-  const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return { e, z: e.dataset.z, l: Math.hypot(dx, dy), d: Math.hypot(a.x + u * dx - x, a.y + u * dy - y) }; });
-  let best = H.reduce((m, s) => s.d < m.d ? s : m); const d = best.d; for (const s of H) if (s.z === best.z && s.d < d + 1 && s.l < best.l) best = s; return best.e; }; };
 // Links under labels, halos and each other: 39 made-up links on the demo goals, every one opened with a real click (tap on the phone).
 async function linkHitFlow(browser, w, h) {
   console.log(`\n== graph canvas: links under labels @ ${w}x${h}`);
   const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), phone = w < 1024, all = () => [...D.decisions, ...D.queue.items, ...D.overview.recent_activity].filter(x => x.subject_ref), goals = D.goals.slice(0, 6).map(g => g.id);
   for (let i = 0; all().length < 39; i++) { const ref = goals[[0, 0, 1, 0, 2, 1, 3][i % 7]]; if (i % 2) D.decisions.push({ ...D.decisions[0], id: 'hit-d-' + i, display_title: 'A decision with a fairly long title ' + i, subject_ref: ref }); else D.queue.items.push({ ...D.queue.items[0], queue_id: 'hit-q-' + i, display_title: 'A queue item with a fairly long title ' + i, subject_ref: ref }); }
-  const M = all().length;
   const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', touch: phone, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
-  await p.addInitScript(MEANT); await p.evaluate(MEANT);
   const press = (x, y) => phone ? p.touchscreen.tap(x, y) : p.mouse.click(x, y), hash = () => p.evaluate(() => decodeURIComponent(location.hash).replace('#/graph', '').slice(1)), N = '#gBody .nodes>.gn';
-  let zoom = 0;
-  const back = async () => { if (await hash()) { await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); } await p.evaluate(z => { const g = k => document.querySelector(`[data-gv="${k}"]`); g('fit').click(); for (let i = 0; i < z; i++) g('in').click(); }, zoom); await p.waitForTimeout(30); }; // opening moves the view: frame it again
+  const back = async () => { if (await hash()) { await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); } await p.evaluate(() => document.querySelector('[data-gv="fit"]').click()); await p.waitForTimeout(30); }; // opening moves the view: frame it again
   // points of every link where the pointer finds that link, the roomiest first; "lab": points that lie on a shown label
   const scan = () => p.evaluate(() => {
-    const box = e => e.getBoundingClientRect(), st = box(document.querySelector('.g-stage')), bd = [...document.querySelectorAll('#gBody .nodes .bd')].map(box), lb = [...document.querySelectorAll('#gBody .lb:not(.hid) text')].map(box);
-    // links drawn within half a pixel of a point: no pointer can tell them apart there
-    const H = [...document.querySelectorAll('#gBody path.hit')].map(e => [e.dataset.obj, ...[0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM()))]);
-    const same = m => H.filter(([, a, b]) => { const dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a.x + u * dx - m.x, a.y + u * dy - m.y) < .5; }).map(x => x[0]);
+    const box = e => e.getBoundingClientRect(), bd = [...document.querySelectorAll('#gBody .nodes .bd')].map(box), lb = [...document.querySelectorAll('#gBody .lb:not(.hid) text')].map(box);
     return [...document.querySelectorAll('#gBody path.hit')].map(e => { const L = e.getTotalLength(), pts = []; let lab = null, under = 0;
       for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(L * i / 40).matrixTransform(e.getScreenCTM()), rim = Math.min(...bd.map(b => Math.hypot(b.x + b.width / 2 - m.x, b.y + b.height / 2 - m.y) - b.width / 2)), on = lb.some(b => m.x > b.left + 1 && m.x < b.right - 1 && m.y > b.top + 1 && m.y < b.bottom - 1);
-        if (on && rim > 4 && m.x > st.left && m.x < st.right && m.y > st.top && m.y < st.bottom) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim, same(m)]; } const t = document.elementFromPoint(m.x, m.y); if (t && t.matches('.gcv .hit,.gcv .wd') && __meant(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
+        if (on && rim > 4) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim]; } if (window.__linkOf(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
       return { k: e.dataset.obj, at: pts.sort((a, b) => b[2] - a[2])[0], lab }; }); });
-  let L = await scan(); const can = L.filter(x => x.at).length; ok(L.length === M && can === M, `every link can be reached with the pointer (${can}/${M})`, [L.length, L.filter(x => !x.at).map(x => x.k)]);
-  const open1 = async pick => { const bad = []; let n = 0; for (const k of L.map(x => x.k)) { const x = (await scan()).find(y => y.k === k), q = pick(x); if (!q) continue; n++; await press(q[0], q[1]); await p.waitForTimeout(30); const s = await hash(); if (s !== k && !(q[3] || []).includes(s)) bad.push([k, s]); await back(); } return [n, bad]; };
-  let [n, bad] = await open1(x => x.at); ok(n === M && bad.length === 0, `a ${phone ? 'tap' : 'click'} on each link opens that link (${n - bad.length}/${M})`, bad);
-  // a phone shows few labels at first: zoom in until one lies on a link
-  while (zoom < 8 && !(await scan()).some(x => x.lab)) { zoom++; await back(); }
-  [n, bad] = await open1(x => x.lab); ok(n > 0 && bad.length === 0, `also where a label lies on it (${n} links)`, [n, bad]); console.log('  links pressed through a label: ' + n + ', zoom steps: ' + zoom); zoom = 0; await back();
+  let L = await scan(); ok(L.length === 39 && L.every(x => x.at), 'every link can be reached with the pointer (39)', [L.length, L.filter(x => !x.at).map(x => x.k)]);
+  const open1 = async pick => { const bad = []; let n = 0; for (const k of L.map(x => x.k)) { const x = (await scan()).find(y => y.k === k), q = pick(x); if (!q) continue; n++; await press(q[0], q[1]); await p.waitForTimeout(30); const s = await hash(); if (s !== k) bad.push([k, s]); await back(); } return [n, bad]; };
+  let [n, bad] = await open1(x => x.at); ok(n === 39 && bad.length === 0, `a ${phone ? 'tap' : 'click'} on each link opens that link (${n - bad.length}/39)`, bad);
+  [n, bad] = await open1(x => x.lab); ok(n > 0 && bad.length === 0, `also where a label lies on it (${n} links)`, [n, bad]); console.log('  links pressed through a label: ' + n);
   // labels and nodes keep their own use
   const spot = () => p.evaluate(() => { for (const u of document.querySelectorAll('#gBody .un[data-obj]')) { const b = u.querySelector('.lh').getBoundingClientRect(); for (let i = 1; i < 12; i++) { const x = b.left + b.width * i / 12, y = b.top + b.height / 2, e = b.width && document.elementFromPoint(x, y); if (e && e.matches('.lh') && e.parentNode === u) return { k: u.dataset.obj, x, y }; } } return null; });
   let s = await spot(); await press(s.x, s.y); await p.waitForTimeout(30); ok(await hash() === s.k, 'a label off the links still opens its object', [s, await hash()]); await back();
@@ -1437,32 +1427,33 @@ async function linkHitFlow(browser, w, h) {
     ok(Math.hypot(b[0] - a[0] - 30, b[1] - a[1] - 20) < 2 && await hash() === '', 'a label still drags its node', [a, b]);
     bad = []; for (const x of await scan()) { await p.mouse.move(x.at[0], x.at[1]); const q = await p.evaluate(() => [[...document.querySelectorAll('#gBody .hit.nb')].map(e => e.dataset.obj).join(), document.getElementById('tip').textContent]), tip = await p.evaluate(k => [...document.querySelectorAll('#gBody .hit')].find(e => e.dataset.obj === k).dataset.tip, x.k); if (q[0] !== x.k || q[1] !== tip) bad.push([x.k, q]); }
     ok(bad.length === 0, 'highlight and tooltip name the link a click would open', bad.slice(0, 3));
-    // a pointer can rest between pixels, a mouse event cannot say so: take places where the whole pixel would mean another link
-    const edge = await p.evaluate(() => {
-      const out = [], seen = new Set(); for (const e of document.querySelectorAll('#gBody path.hit')) for (let i = 2; i < 78; i++) for (const o of [-3.3, -1.7, .6, 2.4]) { const m = e.getPointAtLength(e.getTotalLength() * i / 80).matrixTransform(e.getScreenCTM()), x = m.x + o, y = m.y + o / 2, t = document.elementFromPoint(x, y); if (!t || !t.matches('.gcv .hit,.gcv .wd')) continue; const a = __meant(x, y).dataset.obj, b = __meant(Math.floor(x), Math.floor(y)).dataset.obj; if (a !== b && !seen.has(a + b)) { seen.add(a + b); out.push([x, y]); } }
-      return out.slice(0, 16); });
-    bad = []; for (const [x, y] of edge) { await p.mouse.move(x, y); const q = await p.evaluate(() => { const e = [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && e[0].dataset.tip === document.getElementById('tip').textContent]; }); await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); await p.mouse.move(2, 2); }
-    ok(edge.length >= 3 && bad.length === 0, `the same between pixels, where lines nearly meet (${edge.length} places)`, [edge.length, bad.slice(0, 3)]);
     const g = await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), e = (await scan())[0].at; await p.mouse.move(e[0], e[1]); await p.mouse.down(); await p.mouse.move(e[0] + 30, e[1] + 20, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60);
     ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
+    // a pointer can rest between pixels, a mouse event cannot say so: take places where the whole pixel would mean another link
+    const edge = await p.evaluate(() => {
+      const out = [], seen = {}; for (const e of document.querySelectorAll('#gBody path.hit')) for (let i = 4; i < 156; i++) for (const o of [-3.3, -1.7, .6, 2.4]) { const m = e.getPointAtLength(e.getTotalLength() * i / 160).matrixTransform(e.getScreenCTM()), x = m.x + o, y = m.y + o / 2, a = __linkOf(x, y)?.dataset.obj, b = a && __linkOf(Math.floor(x), Math.floor(y))?.dataset.obj, k = a + b; if (b && a !== b && (seen[k] = (seen[k] || 0) + 1) < 4) out.push([x, y]); }
+      return out.slice(0, 24); });
+    // on the rim of a node the pointer can be on the node, which lights up its links too: then tooltip and click mean the node
+    let links = 0; bad = []; for (const [x, y] of edge) { await p.mouse.move(2, 2); await p.mouse.move(x, y); const q = await p.evaluate(() => { const n = document.querySelector('#gBody .gn.at'), e = n ? [n] : [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && (e[0].dataset.tip || '') === (document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent), !n]; }); if (q[2]) links++; await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); } await p.mouse.move(2, 2);
+    ok(links >= 3 && bad.length === 0, `the same between pixels, where lines nearly meet (${links} places on links, ${edge.length - links} on nodes)`, [links, bad.length, bad.slice(0, 3)]);
   }
   await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
-  // two links of one goal on one line, whatever the snapshot holds: the far one is later in the data, both stay open to the pointer
-  const q0 = D.queue.items[0]; D.goals.push({ id: 'line-goal', display_title: 'Line goal' }); D.queue.items.push({ ...q0, queue_id: 'line-near', display_title: 'Near', subject_ref: 'line-goal' }, { ...q0, queue_id: 'line-far', display_title: 'Far', subject_ref: 'line-goal' });
-  await p.evaluate(() => localStorage.removeItem('helm.graph.v1')); await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100);
-  const gid = await p.evaluate(() => { const at = {}; document.querySelectorAll('#gBody .nodes>.gn').forEach(e => { const m = e.getAttribute('transform').match(/-?[\d.]+/g).map(Number); at[e.dataset.n] = m; }); return at; }), low = Math.max(...Object.values(gid).map(v => v[1])) + 120;
-  const place = (k, x) => { gid[k] = [x, low]; }; place('goal:line-goal', 0); place('queue:line-near', 90); gid['queue:line-near'][1] += 1; /* a fraction of a pixel on screen, as layouts give it */ place('queue:line-far', 180);
-  await p.evaluate(([at, seq]) => { const loose = new Set([...document.querySelectorAll('#gBody .nodes>.gn')].map(e => e.dataset.n).filter(k => ![...document.querySelectorAll('#gBody path.ln')].some(l => l.dataset.a === k || l.dataset.z === k))), pos = {}; for (const k in at) pos[k] = [at[k][0], at[k][1], loose.has(k)]; localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos }] })); }, [gid, D.generation_seq]);
-  await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back();
-  const line = (await scan()).filter(x => x.k.startsWith('link:queue:line-')), got = []; for (const x of line) { if (x.at) await press(x.at[0], x.at[1]); await p.waitForTimeout(30); got.push(await hash()); await back(); }
-  const flat = await p.evaluate(() => ['near', 'far'].map(k => [...document.querySelectorAll('#gBody .nodes>.gn')].find(e => e.dataset.n === 'queue:line-' + k).getAttribute('transform').split(' ')[1]));
-  ok(Math.abs(parseFloat(flat[0]) - parseFloat(flat[1])) <= 1.05 && line.length === 2 && got.every((g, i) => g === line[i].k), 'two links on one line: each opens with its own press', [flat, line.map(x => [x.k, !!x.at]), got]);
-  // a finger does not land on the line itself: some pixels beside the shared stretch it is the near one, beside the stretch beyond it the far one
-  bad = []; for (const [k, from, to] of [['near', 'goal:line-goal', 'queue:line-near'], ['far', 'queue:line-near', 'queue:line-far']]) for (const o of [-3, -2, -1, 0, 1, 2, 3]) { const a = await mid(from), b = await mid(to), y = (a[1] + b[1]) / 2 + o; await press((a[0] + b[0]) / 2, y); await p.waitForTimeout(30); if (await hash() !== 'link:queue:line-' + k) bad.push([k, o, await hash()]); await back(); }
-  ok(bad.length === 0, 'also up to 3 px beside the line, on either side', bad);
+  // two links of one goal on one line: the shorter opens over its whole strip, the longer beyond it, whatever their order in the data and the direction of the line
+  const q0 = D.queue.items[0], item = k => ({ ...q0, queue_id: 'line-' + k, display_title: k, subject_ref: 'line-goal' }); D.goals = [{ id: 'line-goal', display_title: 'Line goal' }]; D.decisions = []; D.overview.recent_activity = [];
+  const spots = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gBody .nodes>.gn')].map(e => { const b = e.querySelector('.bd').getBoundingClientRect(); return [e.dataset.n.split(':')[1], [b.x + b.width / 2, b.y + b.height / 2]]; }))), links = () => p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => e.dataset.obj));
+  const strip = async (a, b, want) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (a[1] - b[1]) / L, ny = (b[0] - a[0]) / L, bad = []; for (const o of [0, 1, -3, 3, -6, 6]) { const at = [(a[0] + b[0]) / 2 + nx * o, (a[1] + b[1]) / 2 + ny * o]; await press(at[0], at[1]); await p.waitForTimeout(30); const g = await hash(); if (g !== 'link:queue:line-' + want) bad.push([want, o, g]); await back(); } return bad; };
+  for (const order of [['near', 'far'], ['far', 'near']]) for (const deg of [0, 30, 90]) {
+    D.queue.items = order.map(item); const ray = l => [l * Math.cos(deg * Math.PI / 180), l * Math.sin(deg * Math.PI / 180), false], pos = { 'goal:line-goal': ray(0), 'queue:line-near': ray(110), 'queue:line-far': ray(220) };
+    await p.evaluate(([seq, pos]) => localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos }] })), [D.generation_seq, pos]);
+    await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back(); const c = await spots(), name = `${deg} degrees, ${order[0]} first`, was = await links();
+    bad = [...await strip(c['line-goal'], c['line-near'], 'near'), ...await strip(c['line-near'], c['line-far'], 'far')]; ok(bad.length === 0, `two links on one line (${name}): each opens over its whole strip`, bad);
+    ok(JSON.stringify(was) === JSON.stringify(order.map(k => 'link:queue:line-' + k)), `two links on one line (${name}): Tab order is that of the data`, was);
+    if (phone || deg) continue;
+    await p.mouse.move(c['line-near'][0], c['line-near'][1]); await p.mouse.down(); await p.mouse.move(c['line-far'][0] + 70, c['line-far'][1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(60); await back(); const d = await spots();
+    bad = [...await strip(d['line-goal'], d['line-far'], 'far'), ...await strip(d['line-far'], d['line-near'], 'near')]; ok(d['line-near'][0] > d['line-far'][0] && bad.length === 0 && JSON.stringify(await links()) === JSON.stringify(was), `two links on one line (${name}): also after a drag swaps them, Tab order kept`, [d, bad, await links()]);
+  }
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
 }
-
 // Focus on a link survives new data and Back, and Tab goes through the links in the order of the data.
 async function linkFocusFlow(browser, w, h) {
   console.log(`\n== focus on a link @ ${w}x${h}`);
