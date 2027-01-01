@@ -1042,17 +1042,31 @@ async function vizFlow(browser, w, h) {
     for (const k of [1, 40]) {
       const E = JSON.parse(JSON.stringify(D)); E.briefing.summary = text(k);
       const o = await open(browser, w, h, '', { view: 'ops', locale, route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(E) })) }), sum = o.page.locator('.brief .sum');
-      top.push(await o.page.evaluate(() => document.querySelector('.ops>.first').getBoundingClientRect().top)); if (k === 1) { await o.ctx.close(); continue; }
-      const all = await o.page.locator('.brief h2 button').count(); const m = await sum.count() ? await sum.evaluate(e => [Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)), e.scrollHeight > e.clientHeight + 1]) : [];
-      ok(w >= 1024 ? m[0] === 3 && m[1] : m[0] > 3 && !m[1], `long briefing, ${locale}: ${w >= 1024 ? 'three lines beside the timeline' : 'shown in full'}`, m);
-      await o.page.locator('.brief h2 button, .brief .pad button').first().click(); await o.page.locator('#dTitle').waitFor();
-      ok(all === 1 && (await o.page.locator('#detailBody').textContent()).includes(text(k)), `long briefing, ${locale}: "View all" opens the whole text`); ok(o.errs.length === 0, 'zero page errors (long briefing)', o.errs); await o.ctx.close();
+      top.push(await o.page.evaluate(() => document.querySelector('.ops>.first').getBoundingClientRect().top));
+      const long = k > 1, name = `${long ? 'long' : 'one-line'} briefing, ${locale}`, all = o.page.locator('.brief h2 button'), title = o.page.locator('.brief .pad button'), cutHere = long && w >= 1024, seen = async () => await all.count() === 1 && await all.isVisible();
+      // an app without these elements fails the checks below at once; waiting for them would time out and end the run
+      if (long) { const m = await sum.count() ? await sum.evaluate(e => [Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)), e.scrollHeight > e.clientHeight + 1]) : [];
+        ok(w >= 1024 ? m[0] === 3 && m[1] : m[0] > 3 && !m[1], `${name}: ${w >= 1024 ? 'three lines beside the timeline' : 'shown in full'}`, m); }
+      ok(await seen() === cutHere, `${name}: "View all" ${cutHere ? 'shows, the text is cut' : 'does not show, nothing is cut'}`);
+      for (const [who, c] of [['"View all"', all], ['the title', title]]) {
+        if (c === all && !cutHere) continue; if (!await c.count() || !await c.isVisible()) { ok(false, `${name}: ${who} opens the whole text`, 'not there'); continue; }
+        if (locale === 'zh-CN') await c.click(); else { await c.focus(); await o.page.keyboard.press('Enter'); } await o.page.locator('#dTitle').waitFor(); ok((await o.page.locator('#detailBody').textContent()).includes(text(k)), `${name}: ${who} opens the whole text`);
+        await o.page.keyboard.press('Escape'); await o.page.locator('#detail').waitFor({ state: 'hidden' }); ok(await c.evaluate(e => e === document.activeElement), `${name}: Escape returns the focus to ${who}`, await o.page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
+      }
+      if (cutHere && await seen()) { // the width decides: narrower shows the whole text, and a focus on the button is not lost
+        const size = async (x, want) => { await o.page.setViewportSize({ width: x, height: h }); for (let i = 0; i < 20 && await seen() !== want; i++) await o.page.waitForTimeout(50); return await seen() === want; };
+        await all.focus(); ok(await size(1024, false) && await title.evaluate(e => e === document.activeElement), `${name}: in a narrower window "View all" goes and the title takes its focus`); ok(await size(w, true), `${name}: in the wide window it is back`);
+      }
+      ok(o.errs.length === 0, `zero page errors (${name})`, o.errs); await o.ctx.close();
     }
     const E = JSON.parse(JSON.stringify(D)); E.briefing.summary = 'A word without a break: ' + 'x'.repeat(900);
     const o = await open(browser, w, h, '', { view: 'ops', locale, route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(E) })) }), wide = await o.page.evaluate(() => { const e = document.querySelector('.brief .pad'), r = document.createRange(); r.selectNodeContents(e); return [Math.round(r.getBoundingClientRect().right - e.getBoundingClientRect().right), document.documentElement.scrollWidth - innerWidth, e.scrollWidth - e.clientWidth]; });
     ok(wide.every(v => v <= 1), `briefing, ${locale}: a word without a break stays inside the card`, wide); await o.ctx.close();
     ok(w < 1024 || top[1] - top[0] < 30, `long briefing, ${locale}: the lists under it stay in place`, top); console.log(`  lists start at ${top.map(Math.round).join(' px with a one-line briefing, ')} px with a long one`);
   }
+  for (const by of ['click', 'Enter']) { const row = p.locator('.first .row').first(), twin = await row.evaluate(e => [...document.querySelectorAll('#opsBody button[data-obj]')].filter(x => x.dataset.obj === e.dataset.obj).length);
+    if (by === 'click') await row.click(); else { await row.focus(); await p.keyboard.press('Enter'); } await p.locator('#dTitle').waitFor(); await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' });
+    ok(twin > 1 && await row.evaluate(e => e === document.activeElement), `Escape returns the focus to the list row, not to its mark on the timeline (${by})`, [twin, await p.evaluate(() => document.activeElement.outerHTML.slice(0, 120))]); }
   const cut = () => p.evaluate(() => [...document.querySelectorAll('.row .t,.c-title .t,.gn .t,#dTitle')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).map(e => e.textContent));
   for (const v of ['v-ops', 'v-objects', 'v-actions', 'v-graph']) { await nav(p, v); const c = await cut(); ok(c.length === 0, 'no truncated title in ' + v, c.slice(0, 3)); }
   await nav(p, 'v-ops'); await p.locator('[data-fk="k:vPend"]').click();
