@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-Z0bqY1rklO4s5191j5G0XkqvLJZmtVAc16nhNQAHciM='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-Vh1idIe2eUbCswB3nkmtiEOlVE8IvsUh3UetPhi8EyM='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -416,6 +416,17 @@ pre.inbox-verbatim{font-family:var(--mono);font-size:12px}
 .inbox-entry .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
 .inbox-entry.is-old .what,.inbox-entry.is-old .why{color:var(--sub)}
 .inbox-json{min-height:200px;font-family:var(--mono);font-size:12px}
+.env-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--signal);vertical-align:baseline}
+.env-quote{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.env-quote .k{color:var(--sub)}
+.env-choice{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
+.env-opt{position:relative;margin:0}
+.env-opt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.env-opt span{display:flex;align-items:center;justify-content:center;min-height:36px;border:1px solid var(--edge);border-radius:2px;background:var(--paper);color:var(--ink);font-size:13px;font-weight:600}
+.env-opt input:checked+span{border-color:var(--ink);background:var(--tint);box-shadow:inset 0 0 0 1px var(--ink)}
+.env-opt input:focus-visible+span{outline:2px solid var(--ink);outline-offset:1px}
+.env-thread-t{margin:14px 0 6px;font-size:12px}
+#envBody{display:block;min-height:64px;resize:vertical}
 
 /* command surface, shortcut sheet */
 #cmd-input{border:0;border-bottom:1px solid var(--hairline);background:none;padding:12px;font-size:15px;outline-offset:-2px}
@@ -603,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v41';
+var SHELL_VERSION='v42';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -710,7 +721,7 @@ function cleanApprovalItem(a){if(!a||typeof a!=='object')return null;return{id:a
 function cleanSnapshot(raw){if(!raw||typeof raw!=='object')return null;var out={briefing:null,goals:[],decisions:[],team:null,overview:null,projectionVersion:null,generationSeq:null,pendingApprovals:null,fleetHealth:null};var pv=(raw.projection_version!==undefined&&raw.projection_version!==null)?raw.projection_version:(raw.projectionVersion!==undefined?raw.projectionVersion:null);if(typeof pv==='number'&&isFinite(pv))out.projectionVersion=pv;else if(typeof pv==='string'&&pv.trim()!=='')out.projectionVersion=pv;out.generationSeq=asNumber((raw.generation_seq!==undefined&&raw.generation_seq!==null)?raw.generation_seq:((raw.generationSeq!==undefined&&raw.generationSeq!==null)?raw.generationSeq:(raw.generation!==undefined?raw.generation:null)));var b=raw.briefing;if(Array.isArray(b))b=b[0];if(b&&typeof b==='object'){out.briefing={kind:asString(b.kind),date:asString(b.date),displayTitle:displayTitleOf(b),summary:asString(b.summary)}}if(Array.isArray(raw.goals)){out.goals=raw.goals.filter(function(g){return g&&typeof g==='object'}).map(function(g){return{id:asString(g.id),displayTitle:displayTitleOf(g)}})}if(Array.isArray(raw.decisions)){out.decisions=raw.decisions.filter(function(d){return d&&typeof d==='object'}).map(function(d){return{id:asString(d.id),displayTitle:displayTitleOf(d),date:asString(d.date),subjectRef:asString(d.subjectRef||d.subject_ref)}})}var tm=raw.team;if(tm&&typeof tm==='object'){var tw=asNumber(tm.workspaces);var tg=asNumber(tm.goals);if(tw!==null||tg!==null)out.team={workspaces:tw,goals:tg}}var ov=raw.overview;if(ov&&typeof ov==='object'){var buckets=null;var bk=ov.goals_activity_buckets;if(bk&&typeof bk==='object'){buckets={updated_last_24h:asNumber(bk.updated_last_24h),updated_last_7d:asNumber(bk.updated_last_7d),older:asNumber(bk.older)}}var activity=[];if(Array.isArray(ov.recent_activity)){activity=ov.recent_activity.filter(function(a){return a&&typeof a==='object'}).map(function(a){return{type:asString(a.type),date:asString(a.date),displayTitle:displayTitleOf(a),subjectRef:asString(a.subjectRef||a.subject_ref)}})}out.overview={goals_total:asNumber(ov.goals_total),goals_named:asNumber(ov.goals_named),goals_activity_buckets:buckets,recent_activity:activity,staleness:asNumber(ov.staleness)}}var pa=raw.pending_approvals||raw.pendingApprovals||(ov&&ov.pending_approvals)||(ov&&ov.pendingApprovals);if(pa&&typeof pa==='object'){if(Array.isArray(pa)){out.pendingApprovals={status:null,count:pa.length,items:pa.filter(function(a){return a&&typeof a==='object'}).map(cleanApprovalItem).filter(function(x){return x})} }else{var items=[];if(Array.isArray(pa.items)){items=pa.items.filter(function(a){return a&&typeof a==='object'}).map(cleanApprovalItem).filter(function(x){return x})}out.pendingApprovals={status:asString(pa.status),count:asNumber(pa.count),items:items}}}var fh=raw.fleet_health||raw.fleetHealth||(ov&&ov.fleet_health)||(ov&&ov.fleetHealth);if(fh&&typeof fh==='object'){var health={};var hasHealth=false;for(var k in fh){if(Object.prototype.hasOwnProperty.call(fh,k)){health[k]=fh[k];hasHealth=true}}if(hasHealth)out.fleetHealth=health}out.generatedAt=freshParseTime(raw.generated_at!==undefined&&raw.generated_at!==null?raw.generated_at:raw.generatedAt);var sp=(raw.stream_position!==undefined&&raw.stream_position!==null)?raw.stream_position:raw.streamPosition;out.streamPosition=(typeof sp==='number'&&isFinite(sp))||(typeof sp==='string'&&sp.trim())?String(sp):null;inboxAttachQueue(out,raw);return out}
 function formatAge(ms){if(!(ms>0))return t('ageJustNow');var s=Math.floor(ms/1000);if(s<60)return t('ageJustNow');if(s<3600)return t('ageMin',{n:Math.floor(s/60)});if(s<86400)return t('ageHour',{n:Math.floor(s/3600)});return t('ageDay',{n:Math.floor(s/86400)})}
 function snapshotAgeLabel(){if(!snapshot||!snapshotFetchedAt)return '';return formatAge(Date.now()-snapshotFetchedAt)}
-function fetchSnapshot(){var url=getSnapshotUrl();if(!url){fetchDemoSnapshot();return}demoLeave();snapshotLoading=true;snapshotError='';if(!snapshot)renderSnapshot();fetchSnapshotBounded(url).then(function(raw){if(!getSnapshotUrl())return;var cleaned=cleanSnapshot(raw);if(!cleaned)throw new Error('Invalid snapshot');snapshot=cleaned;snapshotFetchedAt=Date.now();snapshotFromCache=false;snapshotError='';snapshotLoading=false;saveSnapshotCache(cleaned);histRecord();renderSnapshot()}).catch(function(err){if(!getSnapshotUrl())return;snapshotLoading=false;snapshotError=t('snapshotRefreshFailed',{error:(err&&err.message?err.message:'offline')});var cached=loadSnapshotCache();if(cached&&cached.snapshot){var fromCache=cleanSnapshot(cached.snapshot);if(fromCache){snapshot=fromCache;snapshotFetchedAt=cached.fetchedAt||0;snapshotFromCache=true}}renderSnapshot()})}
+function fetchSnapshot(){var url=getSnapshotUrl();if(!url){fetchDemoSnapshot();return}demoLeave();snapshotLoading=true;snapshotError='';if(!snapshot)renderSnapshot();fetchSnapshotBounded(url).then(function(raw){if(!getSnapshotUrl())return;var cleaned=cleanSnapshot(raw);if(!cleaned)throw new Error('Invalid snapshot');snapshot=cleaned;snapshotFetchedAt=Date.now();snapshotFromCache=false;snapshotError='';snapshotLoading=false;saveSnapshotCache(cleaned);histRecord();renderSnapshot();envAfterSnapshot()}).catch(function(err){if(!getSnapshotUrl())return;snapshotLoading=false;snapshotError=t('snapshotRefreshFailed',{error:(err&&err.message?err.message:'offline')});var cached=loadSnapshotCache();if(cached&&cached.snapshot){var fromCache=cleanSnapshot(cached.snapshot);if(fromCache){snapshot=fromCache;snapshotFetchedAt=cached.fetchedAt||0;snapshotFromCache=true}}renderSnapshot();envAfterSnapshot()})}
 /* Freshness (ADR-0001 §4.4): "Live" needs a successful fetch AND data generated within DATA_FRESH_MS of now.
    A snapshot without generated_at, or with a generated_at more than DATA_CLOCK_SKEW_MS in the future, is never Live (fail-closed).
    The cache rule is unchanged: a copy fetched more than 24 h ago is stale. DATA_FRESH_MS = 24 h was ruled in issue #21 (question 6). */
@@ -2147,7 +2158,7 @@ function inboxStore(){return snapshotDemo?sessionStorage:localStorage}
 function inboxLogKey(){return snapshotDemo?'helm.demo.decisions.v1':INBOX_LOG_KEY}
 function inboxSwitchLog(){
   if(inboxSheetMode)inboxCloseSheet();
-  inboxDrafts={};inboxTab='todo';inboxLog=inboxLoadLog();ontoAct={};
+  inboxDrafts={};inboxTab='todo';inboxLog=inboxLoadLog();envDrafts={};envOutbox=envLoadOutbox();ontoAct={};
 }
 function inboxRealLogCount(){try{var d=JSON.parse(localStorage.getItem(INBOX_LOG_KEY));return d&&Array.isArray(d.entries)?d.entries.length:0}catch(e){return 0}}
 function inboxValidEntry(e){return!!(e&&typeof e==='object'&&typeof e.log_id==='string'&&typeof e.queue_id==='string'&&(e.action==='approve'||e.action==='reject'||e.action==='withdraw')&&typeof e.decision_note==='string'&&typeof e.decided_at==='string')}
@@ -2197,7 +2208,7 @@ function inboxSealFor(it){
 }
 function inboxSealText(sl,it){if(!sl)return '';if(sl.seal==='awaiting')return t('inboxSealAwaiting');if(sl.seal==='unknown')return t('inboxSealUnknown');return t(sl.seal==='match'?'inboxSealMatch':'inboxSealDiffer',{s:inboxStateLabel(it.state)})}
 function inboxBucket(it){if(it.state==='pending'){var l=inboxLocalFor(it);return(l.entry&&!l.stale)?'logged':'todo'}return it.state}
-function inboxExportObject(){var o={schema:INBOX_LOG_SCHEMA,exported_at:new Date().toISOString(),shell_version:SHELL_VERSION,delivery:'local_only',note:'Local decision log exported from the Helm PWA. These entries are NOT delivered to the hub; write-back happens through the hub confirmation queue.',entries:inboxLog.slice()};if(snapshotDemo)o.demo=true;return o}
+function inboxExportObject(){var o={schema:INBOX_LOG_SCHEMA,exported_at:new Date().toISOString(),shell_version:SHELL_VERSION,delivery:'local_only',note:'Local decision log exported from the Helm PWA. These entries are NOT delivered to the hub; write-back happens through the hub confirmation queue.',entries:inboxLog.slice(),envelopes:envExportList()};if(snapshotDemo)o.demo=true;return o}
 function inboxExportText(){return JSON.stringify(inboxExportObject(),null,2)}
 function inboxExportFile(){
   try{
@@ -2305,6 +2316,7 @@ function inboxRowHtml(x){
   var miss=[it.requested_at?null:t('inboxRequestedMissing'),it.actor?null:t('inboxActorMissing')];
   var h='<span class="s'+(sum?'':' is-none')+'">'+esc(sum||t('inboxEffectMissing'))+'</span><span class="s mono">'+esc(joinParts([x.state==='pending'?null:ontoFlowText(x),it.subject_ref?'→ '+ontoSubjectText(x):null].concat(miss)))+'</span>';
   if(l.entry||sl)h+='<span class="s inbox-local">'+esc(sl?inboxActLabel(sl.entry.action)+' · '+inboxSealText(sl,it):(l.stale?t('inboxLocalStale'):t('inboxLocalLogged',{a:inboxActLabel(l.entry.action)})))+'</span>';
+  if(envUnreadFor(it.queue_id))h+='<span class="s inbox-local"><span class="env-dot"></span> '+esc(t('envUnread'))+'</span>';
   return ontoRow(x,h);
 }
 /* Pending: the items stand under their ageing band, longest wait first. All: queue order, with the bands of every pending item
@@ -2499,6 +2511,7 @@ function inboxDetailHtml(){
   }
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecEffect'))+'</h3>'+inboxEffectHtml(it)+'</section>';
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecDecision'))+'</h3>'+inboxDecisionHtml(it)+'</section>';
+  h+='<section class="inbox-sec"><h3>'+esc(t('envSecTitle'))+'</h3>'+envSectionHtml(it)+'</section>';
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecFields'))+'</h3>'+inboxFieldsHtml(it)+'</section>';
   var hist=inboxLog.filter(function(e){return e.queue_id===it.queue_id}).reverse();
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecHistory'))+'</h3>'+(hist.length?hist.map(function(e){return inboxEntryHtml(e,null)}).join(''):'<p class="inbox-none">'+esc(t('inboxHistoryNone'))+'</p>')+'</section>';
@@ -2510,7 +2523,7 @@ function inboxLogHtml(){
   h+='<p class="inbox-hint">'+esc(t('inboxLogIntro'))+' '+esc(t('inboxLogNoToken'))+'</p>';
   if(inboxLogNotice==='unreadable'&&!snapshotDemo)h+='<p class="inbox-warn">'+esc(t('inboxLogUnreadable'))+'</p>';
   if(inboxLogMsg)h+='<p class="inbox-warn" role="status">'+esc(inboxLogMsg)+'</p>';
-  var none=inboxLog.length===0;
+  var none=inboxLog.length===0&&envOutbox.length===0;/* envelopes alone also make the export real (ADR-0004 transition path) */
   h+='<div class="inbox-actions"><button type="button" class="btn primary" data-fk="export" data-inbox-export="1"'+(none?' disabled':'')+'>'+esc(t('inboxExport'))+'</button><button type="button" class="btn" data-fk="json" data-inbox-json="1"'+(none?' disabled':'')+' aria-expanded="'+(inboxJsonShown?'true':'false')+'">'+esc(inboxJsonShown?t('inboxHideJson'):t('inboxShowJson'))+'</button></div>';
   if(inboxJsonShown&&!none)h+='<textarea class="inbox-json" readonly aria-label="'+esc(t('inboxJsonLabel'))+'">'+esc(inboxExportText())+'</textarea>';
   h+='<section class="inbox-sec">'+(none?'<p class="inbox-none">'+esc(t('inboxLogEmpty'))+'</p>':inboxLog.slice().reverse().map(function(e){return inboxEntryHtml(e,{showId:true})}).join(''))+'</section>';
@@ -2523,8 +2536,12 @@ function inboxBuildSheet(){
   document.body.appendChild(el);inboxSheetEl=el;inboxSheetBody=el.firstChild;
   /* Desktop: a click on the scrim closes the dialog (the draft is kept in memory). Phone: the sheet is full-screen, so only the Close button closes it. */
   el.addEventListener('click',function(ev){if(ev.target===el){if(isDesktop())inboxCloseSheet();return}inboxHandleClick(ev)});
-  el.addEventListener('input',function(ev){var ta=ev.target;if(!ta||ta.id!=='inboxReason'||!inboxOpenId)return;var dd=inboxDraft(inboxOpenId);dd.reason=ta.value;dd.review=null;inboxUpdateFormUi()});
-  el.addEventListener('change',function(ev){var r=ev.target;if(!r||r.name!=='inboxChoice'||!inboxOpenId)return;var dc=inboxDraft(inboxOpenId);dc.choice=(r.value==='approve'||r.value==='reject')?r.value:null;dc.review=null;inboxUpdateFormUi()});
+  el.addEventListener('input',function(ev){var ta=ev.target;if(!ta||!inboxOpenId)return;
+    if(ta.id==='inboxReason'){var dd=inboxDraft(inboxOpenId);dd.reason=ta.value;dd.review=null;inboxUpdateFormUi();return}
+    if(ta.id==='envBody'){envDraft(inboxOpenId).body=ta.value;envUpdateComposerUi()}});
+  el.addEventListener('change',function(ev){var r=ev.target;if(!r||!inboxOpenId)return;
+    if(r.name==='envKind'){envDraft(inboxOpenId).kind=(ENV_KINDS.indexOf(r.value)>-1)?r.value:'question';envUpdateComposerUi();return}
+    if(r.name!=='inboxChoice')return;var dc=inboxDraft(inboxOpenId);dc.choice=(r.value==='approve'||r.value==='reject')?r.value:null;dc.review=null;inboxUpdateFormUi()});
   el.addEventListener('submit',function(ev){ev.preventDefault();inboxSubmit()});
 }
 function inboxUpdateFormUi(){
@@ -2536,19 +2553,19 @@ function inboxUpdateFormUi(){
 function inboxSheetSig(){
   if(inboxSheetMode==='log')return 'log|'+inboxLog.length+'|'+inboxJsonShown+'|'+inboxLogMsg;
   var it=inboxItemById(inboxOpenId),last=inboxOpenId?inboxLastEntry(inboxOpenId):null;
-  return 'detail|'+JSON.stringify(it)+'|'+(last?last.log_id:'')+'|'+signalState()+'|'+(snapshot?snapshot.generationSeq:'')+'|'+(it?inboxFormState(it)+(inboxDraft(it.queue_id).review?':review':''):'')+'|'+(inboxFlash?inboxFlash.text:'')+'|'+inboxNavList.join(',');
+  return 'detail|'+JSON.stringify(it)+'|'+(last?last.log_id:'')+'|'+signalState()+'|'+(snapshot?snapshot.generationSeq:'')+'|'+(it?inboxFormState(it)+(inboxDraft(it.queue_id).review?':review':''):'')+'|'+(inboxFlash?inboxFlash.text:'')+'|'+inboxNavList.join(',')+'|'+(it?envSigFor(it.queue_id):'');
 }
 function inboxRenderSheet(focusKey){
   if(!inboxSheetEl||!inboxSheetMode)return;
   var a=document.activeElement,fk=focusKey||null,sel=null;
-  if(!fk&&a&&inboxSheetEl.contains(a)&&a.getAttribute){fk=a.getAttribute('data-fk');if(a.id==='inboxReason'){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}}
+  if(!fk&&a&&inboxSheetEl.contains(a)&&a.getAttribute){fk=a.getAttribute('data-fk');if(a.id==='inboxReason'||a.id==='envBody'){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}}
   var top=inboxSheetEl.scrollTop;
   inboxSheetBody.innerHTML=(inboxSheetMode==='log')?inboxLogHtml():inboxDetailHtml();
   inboxSig=inboxSheetSig();
   if(!focusKey)inboxSheetEl.scrollTop=top;
   var n=fk?inboxSheetBody.querySelector('[data-fk="'+fk+'"]'):null;
   if(!n||n.disabled)n=inboxSheetBody.querySelector('[data-fk="close"]');
-  if(n){try{n.focus({preventScroll:!focusKey})}catch(e){n.focus()}if(sel&&n.id==='inboxReason'){try{n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
+  if(n){try{n.focus({preventScroll:!focusKey})}catch(e){n.focus()}if(sel&&(n.id==='inboxReason'||n.id==='envBody')){try{n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
 }
 /* Called after every snapshot render: re-draw the open sheet only when what it shows actually changed, so typing is never interrupted by the periodic refresh. */
 function inboxSyncSheet(){if(!inboxSheetEl||!inboxSheetMode)return;if(inboxSheetSig()!==inboxSig)inboxRenderSheet(null)}
@@ -2571,6 +2588,7 @@ function inboxOpen(id,originEl,navIds){
   if(navIds)inboxNavList=navIds;
   else if(inboxNavList.indexOf(id)<0){var q=inboxQueue();inboxNavList=q?q.items.map(function(x){return x.queue_id}):[id]}
   inboxShowSheet('detail',originEl);
+  envMarkSeen(id);envFetchStatus();
   return true;
 }
 function inboxOpenLog(originEl){inboxLog=inboxLoadLog();inboxLogMsg='';inboxOpenId=null;inboxShowSheet('log',originEl)}
@@ -2620,7 +2638,7 @@ function inboxConfirm(){
   inboxRenderSheet(action==='withdraw'?'reason':(inboxNextTodoId(it.queue_id)?'nexttodo':'redecide'));
 }
 function inboxHandleClick(ev){
-  var el=ev.target&&ev.target.closest?ev.target.closest('[data-inbox-open],[data-inbox-tab],[data-inbox-log],[data-inbox-close],[data-inbox-step],[data-inbox-mode],[data-inbox-nexttodo],[data-inbox-export],[data-inbox-json],[data-inbox-subject-type],[data-inbox-confirm],[data-inbox-back]'):null;
+  var el=ev.target&&ev.target.closest?ev.target.closest('[data-inbox-open],[data-inbox-tab],[data-inbox-log],[data-inbox-close],[data-inbox-step],[data-inbox-mode],[data-inbox-nexttodo],[data-inbox-export],[data-inbox-json],[data-inbox-subject-type],[data-inbox-confirm],[data-inbox-back],[data-env-send],[data-env-refresh]'):null;
   if(!el||el.disabled)return false;
   if(el.hasAttribute('data-inbox-open')){
     var id=el.getAttribute('data-inbox-open'),nav=(inboxGroups()[inboxTab]||[]).map(function(x){return x.queue_id});
@@ -2628,6 +2646,8 @@ function inboxHandleClick(ev){
   }
   if(el.hasAttribute('data-inbox-confirm')){inboxConfirm();return true}
   if(el.hasAttribute('data-inbox-back')){var db=inboxDraft(inboxOpenId);db.review=null;inboxRenderSheet('submit');return true}
+  if(el.hasAttribute('data-env-send')){envSendCurrent();return true}
+  if(el.hasAttribute('data-env-refresh')){envFetchStatus();envFlush();return true}
   if(el.hasAttribute('data-inbox-tab')){var k=el.getAttribute('data-inbox-tab');if(INBOX_TABS.indexOf(k)>-1&&k!==inboxTab){inboxTab=k}inboxRenderHost();return true}
   if(el.hasAttribute('data-inbox-log')){inboxOpenLog(el);return true}
   if(el.hasAttribute('data-inbox-close')){inboxCloseSheet();return true}
@@ -2641,7 +2661,7 @@ function inboxHandleClick(ev){
     return true;
   }
   if(el.hasAttribute('data-inbox-nexttodo')){var nx=inboxNextTodoId(inboxOpenId);if(nx){inboxClearReviews();inboxFlash=null;inboxOpenId=nx;if(inboxNavList.indexOf(nx)<0)inboxNavList=inboxGroups().todo.map(function(x){return x.queue_id});inboxSheetEl.scrollTop=0;inboxRenderSheet('close')}return true}
-  if(el.hasAttribute('data-inbox-export')){if(!inboxLog.length)return true;if(!inboxExportFile()){if(inboxSheetMode!=='log')inboxOpenLog(el);inboxJsonShown=true;inboxLogMsg=t('inboxExportFailed');inboxRenderSheet('json')}return true}
+  if(el.hasAttribute('data-inbox-export')){if(!inboxLog.length&&!envOutbox.length)return true;if(!inboxExportFile()){if(inboxSheetMode!=='log')inboxOpenLog(el);inboxJsonShown=true;inboxLogMsg=t('inboxExportFailed');inboxRenderSheet('json')}return true}
   if(el.hasAttribute('data-inbox-json')){inboxJsonShown=!inboxJsonShown;inboxRenderSheet('json');return true}
   if(el.hasAttribute('data-inbox-subject-type')){var ty=el.getAttribute('data-inbox-subject-type'),rf=el.getAttribute('data-inbox-subject-ref');inboxReturnFocus=null;inboxCloseSheet();ontoSelect(ty+':'+rf);return true}
   return false;
@@ -2655,7 +2675,7 @@ function inboxRenderMe(){
   var h='<h2>'+esc(t('inboxLogTitle'))+'</h2>';
   if(isLoading()){card.innerHTML=h+'<div class="note">'+esc(t('statusLoading'))+'</div>';return}
   h+='<div class="item"><div class="t num">'+esc(t('inboxLogCount',{n:inboxLog.length}))+'</div><div class="d">'+esc(last?t('inboxLogLast',{a:inboxActLabel(last.action),id:last.queue_id,when:lt?lt.text:''}):t('inboxLogEmpty'))+'</div></div>';
-  h+='<div class="btns"><button class="btn" type="button" id="inboxLogOpen" data-inbox-log="1">'+esc(t('inboxLogOpen'))+'</button><button class="btn" type="button" id="inboxLogExport" data-inbox-export="1"'+(inboxLog.length?'':' disabled')+'>'+esc(t('inboxExport'))+'</button></div>';
+  h+='<div class="btns"><button class="btn" type="button" id="inboxLogOpen" data-inbox-log="1">'+esc(t('inboxLogOpen'))+'</button><button class="btn" type="button" id="inboxLogExport" data-inbox-export="1"'+((inboxLog.length||envOutbox.length)?'':' disabled')+'>'+esc(t('inboxExport'))+'</button></div>';
   h+='<div class="note">'+esc(t('inboxNotice'))+' '+esc(t('inboxLogNoToken'))+'</div>';
   var rn=snapshotDemo?inboxRealLogCount():0;if(rn)h+='<div class="note">'+esc(t('demoRealLog',{n:rn}))+'</div>';
   card.innerHTML=h;
@@ -2701,6 +2721,7 @@ function rtTokenLike(u){try{var x=new URL(u);if(x.username||x.password)return tr
    stream_position (v3, read additively here) it seeds Last-Event-ID. */
 var RT_STREAM_KEY='helm.realtime.stream.url';
 var RT_EXCHANGE_KEY='helm.realtime.exchange.url';
+var RT_INTAKE_KEY='helm.realtime.intake.url';
 var RT_MAX_TTL_MS=12*60*60*1000;
 var RT_IDLE_MS=45000;
 var RT_BACKOFF_MS=[1000,2000,4000,8000,15000,30000];
@@ -2709,7 +2730,7 @@ var RT_STR={
 'zh-CN':{
 rtTitle:"实时通道",
 rtIntro:"可选：连接投影出口的实时增量通道。令牌只保存在本页内存中，刷新、关闭、到期（最长 12 小时）或被拒绝时即丢弃，不写入任何存储。未连接时快照照常按代拉取。",
-rtStreamLabel:"实时流地址（https）",rtExchangeLabel:"短码兑换地址（https）",
+rtStreamLabel:"实时流地址（https）",rtExchangeLabel:"短码兑换地址（https）",rtIntakeLabel:"上行收件地址（https）",
 rtCodeLabel:"一次性短码",rtTokenLabel:"令牌（后备：粘贴完整令牌）",
 rtSaveUrls:"保存地址",rtConnectCode:"用短码连接",rtConnectToken:"用令牌连接",rtDisconnect:"断开",
 rtStateOff:"实时通道未连接",rtStateConnecting:"实时通道连接中…",rtStateLive:"实时通道已连接",rtStateReconnecting:"实时通道断线，重连中…",
@@ -2724,7 +2745,7 @@ rtSeparate:"实时通道状态与快照「已连接」分开显示：快照状�
 'en':{
 rtTitle:"Realtime channel",
 rtIntro:"Optional: connect to the projection outlet's realtime delta channel. The token lives only in this page's memory and is dropped on refresh, close, expiry (12 h at most) or refusal; it is never written to storage. Without it the snapshot is still fetched per generation.",
-rtStreamLabel:"Stream URL (https)",rtExchangeLabel:"Short-code exchange URL (https)",
+rtStreamLabel:"Stream URL (https)",rtExchangeLabel:"Short-code exchange URL (https)",rtIntakeLabel:"Uplink intake URL (https)",
 rtCodeLabel:"One-time short code",rtTokenLabel:"Token (fallback: paste the full token)",
 rtSaveUrls:"Save URLs",rtConnectCode:"Connect with code",rtConnectToken:"Connect with token",rtDisconnect:"Disconnect",
 rtStateOff:"Realtime channel not connected",rtStateConnecting:"Realtime channel connecting…",rtStateLive:"Realtime channel connected",rtStateReconnecting:"Realtime channel dropped, reconnecting…",
@@ -2739,6 +2760,7 @@ rtSeparate:"The realtime channel state is shown separately from the snapshot “
 (function(){for(var lc in RT_STR){if(!STR[lc])continue;for(var k in RT_STR[lc]){STR[lc][k]=RT_STR[lc][k]}}})();
 
 var rtToken=null,rtExpiresAt=0,rtState='off',rtReason='',rtCtrl=null,rtIdleTimer=null,rtRetryTimer=null,rtExpiryTimer=null,rtRefetchTimer=null;
+var rtScopes=null;/* scopes declared by the exchange response (ADR-0004 §4.1); null = unknown, and unknown never writes */
 var rtAttempt=0,rtRetryMs=null,rtLastId=null,rtLastIdRaw=null,rtLastAt=0,rtEventCount=0,rtGapCount=0,rtResetCount=0,rtGen=0,rtMsg='';
 function rtGetUrl(key){try{var u=(localStorage.getItem(key)||'').trim();if(u&&!rtUrlOk(u)){localStorage.removeItem(key);return ''}return u}catch(e){return ''}}
 function rtUrlOk(u){return typeof u==='string'&&/^https:\/\//i.test(u)&&!rtTokenLike(u)}
@@ -2747,11 +2769,11 @@ function rtStateLabel(){return t({off:'rtStateOff',connecting:'rtStateConnecting
 function rtClearTimers(){[rtIdleTimer,rtRetryTimer,rtExpiryTimer,rtRefetchTimer].forEach(function(x){if(x)clearTimeout(x)});rtIdleTimer=rtRetryTimer=rtExpiryTimer=rtRefetchTimer=null}
 function rtAbort(){rtGen++;if(rtCtrl){try{rtCtrl.abort()}catch(e){}}rtCtrl=null;if(rtIdleTimer){clearTimeout(rtIdleTimer);rtIdleTimer=null}}
 /* Drop the token and stop everything; the snapshot path is untouched (ADR-0002 §4.1 rule 4). */
-function rtDrop(state,reason){rtToken=null;rtExpiresAt=0;rtAbort();rtClearTimers();rtAttempt=0;rtState=state||'off';rtReason=reason||'';rtRender()}
+function rtDrop(state,reason){rtToken=null;rtExpiresAt=0;rtScopes=null;rtAbort();rtClearTimers();rtAttempt=0;rtState=state||'off';rtReason=reason||'';rtRender()}
 function rtSetState(s){rtState=s;rtRender()}
-function rtStart(token,expiresAtMs){
+function rtStart(token,expiresAtMs,scopes){
   rtAbort();rtClearTimers();
-  rtToken=token;
+  rtToken=token;rtScopes=(Array.isArray(scopes))?scopes.filter(function(s){return typeof s==='string'}):null;
   var cap=Date.now()+RT_MAX_TTL_MS;
   rtExpiresAt=(typeof expiresAtMs==='number'&&isFinite(expiresAtMs)&&expiresAtMs<cap)?expiresAtMs:cap;
   rtExpiryTimer=setTimeout(function(){rtDrop('expired','')},Math.max(0,rtExpiresAt-Date.now()));
@@ -2841,7 +2863,8 @@ function rtExchange(code){
     var tok=(j&&typeof j.token==='string'&&j.token.trim())?j.token.trim():null;
     if(!tok){rtDrop('off','');rtMsg=t('rtExchangeBad');rtRender();return}
     var exp=(j&&typeof j.expires_at==='string')?Date.parse(j.expires_at):NaN;
-    rtStart(tok,isNaN(exp)?undefined:exp);
+    rtStart(tok,isNaN(exp)?undefined:exp,(j&&Array.isArray(j.scopes))?j.scopes:null);
+    envOnConnect();
   }).catch(function(err){rtDrop('off','');rtMsg=t('rtExchangeFailed',{error:(err&&err.message)||'offline'});rtRender()});
 }
 
@@ -2863,6 +2886,7 @@ function rtBuildCard(){
     '<div class="rt-state" id="rtState" role="status" aria-live="polite"></div><div class="note" id="rtDetail"></div>'+
     '<form id="rtUrlForm" novalidate><label for="rtStreamUrl" id="rtStreamLabel"></label><input id="rtStreamUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
     '<label for="rtExchangeUrl" id="rtExchangeLabel"></label><input id="rtExchangeUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
+'<label for="rtIntakeUrl" id="rtIntakeLabel"></label><input id="rtIntakeUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
     '<div class="btns"><button class="btn" type="submit" id="rtSaveUrls"></button></div></form>'+
     '<form id="rtCodeForm" novalidate><label for="rtCode" id="rtCodeLabel"></label><input id="rtCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32">'+
     '<div class="btns"><button class="btn" type="submit" id="rtConnectCode"></button></div></form>'+
@@ -2873,10 +2897,10 @@ function rtBuildCard(){
   if(anchor&&anchor.parentNode===me)me.insertBefore(card,anchor.nextSibling);else me.appendChild(card);
   var keep=function(id){var el=document.getElementById(id);var v=el?el.value:'';if(el)el.value='';return (v||'').trim()};
   document.getElementById('rtUrlForm').addEventListener('submit',function(e){e.preventDefault();
-    var s=document.getElementById('rtStreamUrl').value.trim(),x=document.getElementById('rtExchangeUrl').value.trim();
-    if((s&&!rtUrlOk(s))||(x&&!rtUrlOk(x))){rtMsg=t('rtUrlInvalid');rtRender();return}
-    try{if(s)localStorage.setItem(RT_STREAM_KEY,s);else localStorage.removeItem(RT_STREAM_KEY);if(x)localStorage.setItem(RT_EXCHANGE_KEY,x);else localStorage.removeItem(RT_EXCHANGE_KEY)}catch(err){}
-    rtMsg=t('rtUrlsSaved');rtRender()});
+    var s=document.getElementById('rtStreamUrl').value.trim(),x=document.getElementById('rtExchangeUrl').value.trim(),i=document.getElementById('rtIntakeUrl').value.trim();
+    if((s&&!rtUrlOk(s))||(x&&!rtUrlOk(x))||(i&&!rtUrlOk(i))){rtMsg=t('rtUrlInvalid');rtRender();return}
+    try{if(s)localStorage.setItem(RT_STREAM_KEY,s);else localStorage.removeItem(RT_STREAM_KEY);if(x)localStorage.setItem(RT_EXCHANGE_KEY,x);else localStorage.removeItem(RT_EXCHANGE_KEY);if(i)localStorage.setItem(RT_INTAKE_KEY,i);else localStorage.removeItem(RT_INTAKE_KEY)}catch(err){}
+    rtMsg=t('rtUrlsSaved');rtRender();envOnConnect()});
   document.getElementById('rtCodeForm').addEventListener('submit',function(e){e.preventDefault();var c=keep('rtCode');
     if(!rtGetUrl(RT_STREAM_KEY)){rtMsg=t('rtNeedStream');rtRender();return}
     if(!c){rtMsg=t('rtNeedCode');rtRender();return}
@@ -2892,17 +2916,281 @@ function rtRender(){
   var set=function(id,v){var el=document.getElementById(id);if(el)el.textContent=v};
   set('rtTitle',t('rtTitle'));set('rtIntro',t('rtIntro'));set('rtStreamLabel',t('rtStreamLabel'));set('rtExchangeLabel',t('rtExchangeLabel'));
   set('rtCodeLabel',t('rtCodeLabel'));set('rtTokenLabel',t('rtTokenLabel'));set('rtSaveUrls',t('rtSaveUrls'));set('rtConnectCode',t('rtConnectCode'));
-  set('rtConnectToken',t('rtConnectToken'));set('rtDisconnect',t('rtDisconnect'));set('rtSeparate',t('rtSeparate'));
+  set('rtConnectToken',t('rtConnectToken'));set('rtDisconnect',t('rtDisconnect'));set('rtSeparate',t('rtSeparate'));set('rtIntakeLabel',t('rtIntakeLabel'));
   var st=document.getElementById('rtState');if(st){st.textContent=rtStatusLine();st.setAttribute('data-rt-state',rtState)}
   set('rtDetail',rtDetailLine()+(rtReason?(rtDetailLine()?' · ':'')+rtReason:''));
   set('rtMsg',rtMsg);
-  var su=document.getElementById('rtStreamUrl'),xu=document.getElementById('rtExchangeUrl');
+  var su=document.getElementById('rtStreamUrl'),xu=document.getElementById('rtExchangeUrl'),iu=document.getElementById('rtIntakeUrl');
   if(su&&document.activeElement!==su)su.value=rtGetUrl(RT_STREAM_KEY);
   if(xu&&document.activeElement!==xu)xu.value=rtGetUrl(RT_EXCHANGE_KEY);
+  if(iu&&document.activeElement!==iu)iu.value=rtGetUrl(RT_INTAKE_KEY);
   var dc=document.getElementById('rtDisconnect');if(dc)dc.disabled=!rtToken;
   renderProv();
 }
 rtReason=t('rtReasonRefresh');
+/* G8-8 Envelope uplink (ADR-0004, accepted; contract docs/contract/envelope.v1.md).
+   The chairman talks to the owner line from the item sheet: question / annotation / verdict(reject) on a queue
+   item. A message is an envelope: it is appended to the local outbox FIRST (localStorage helm.envelopes.v1,
+   append-only, same storage discipline as the decision log) and only then posted to the hub intake URL with
+   the realtime token — and only when the short-code exchange response declared the write:envelope scope
+   (ADR-0004 §4.1 rule 3; a pasted token's scope is unknown and never writes). Delivery and processing are
+   separate columns, as with the decision log: local_status says whether the hub intake acknowledged the
+   envelope, hub_status comes only from the hub's status projection. The projection is a PUBLIC surface:
+   it is cleaned through a field whitelist on arrival (a smuggled body field is dropped, never rendered,
+   never stored) and held in memory only. Chairman's words live in the local outbox and the hub side; the
+   projection carries status + a redacted summary and nothing else. In demo mode nothing is posted. */
+var ENV_LOG_KEY='helm.envelopes.v1';
+var ENV_LOG_SCHEMA='helm.envelope-log.v1';
+var ENV_SEEN_KEY='helm.envelope.seen.v1';
+var ENV_KINDS=['question','annotation','verdict'];
+var ENV_STR={
+'zh-CN':{
+envSecTitle:"直接沟通",envIntro:"对这一件追问、批注或否决：内容带着对象与基线一起送中枢，处理结果回到本件的沟通记录里，不必离开 Helm。",
+envKindQuestion:"追问",envKindAnnotation:"批注",envKindVerdict:"否决并说明",
+envBodyLabel:"内容",envBodyPh:"想问什么、要批注什么，或否决的理由……",
+envSend:"发送",envRefresh:"刷新回执",
+envHintNeedBody:"先写内容才能发送",envHintReady:"可以发送：{k}",envHintVerdictClosed:"只有待决件可以否决（批准仍走上面的决定区）",
+envChannelReady:"上行通道已连接：发送即投递中枢收件端，结果回本件沟通记录。",
+envChannelNoScope:"当前令牌没有 write:envelope 作用域：信封只存本机。用短码重新连接（兑换响应须明示作用域）后自动补发。",
+envChannelStored:"上行通道未连接：信封先存本机，并随决策日志导出交回中枢；在「我的 · 实时通道」保存上行收件地址并用短码连接后自动补发。",
+envDemoNote:"示例模式：信封只保存在本页，不投递。",
+envQuoteLabel:"引用",envThreadTitle:"本件沟通记录",envThreadNone:"还没有沟通过。",
+envSubmitted:"已记入发件箱。",envSentElsewhere:"（在其他设备上发出，原文不回投影）",envSummaryLabel:"回执摘要",
+envStReceived:"已送达中枢 · 已收",envStDispatched:"已分发",envStInProgress:"处理中",envStDone:"已办结",envStRejected:"已驳回",
+envStConflict:"基线冲突 · 未落正本",envStStored:"未送达 · 本地暂存",envStSentWait:"已提交 · 待回执",envStFailed:"投递失败 · 待补发",
+envUnread:"有新回执"
+},
+'en':{
+envSecTitle:"Talk to the owner line",envIntro:"Ask about, annotate or reject this item: the message travels with the object and its baseline to the hub, and the outcome returns to this item's thread. No need to leave Helm.",
+envKindQuestion:"Ask",envKindAnnotation:"Note",envKindVerdict:"Reject with reason",
+envBodyLabel:"Message",envBodyPh:"What to ask, note, or the reason for rejecting…",
+envSend:"Send",envRefresh:"Refresh receipts",
+envHintNeedBody:"Write something first",envHintReady:"Ready to send: {k}",envHintVerdictClosed:"Only a pending item can be rejected (approvals stay in the decision section above)",
+envChannelReady:"Uplink connected: sending delivers to the hub intake, and the outcome returns to this thread.",
+envChannelNoScope:"The current token has no write:envelope scope: envelopes are stored on this device only. Reconnect with a short code (the exchange response must declare scopes) and stored envelopes are sent automatically.",
+envChannelStored:"Uplink not connected: the envelope is stored on this device, exported with the decision log, and sent automatically once you save the intake URL and connect with a short code under Me · Realtime channel.",
+envDemoNote:"Demo mode: envelopes stay in this tab and are not delivered.",
+envQuoteLabel:"Quote",envThreadTitle:"Thread on this item",envThreadNone:"No messages yet.",
+envSubmitted:"Recorded in the outbox.",envSentElsewhere:"(Sent from another device; the original text is not projected back)",envSummaryLabel:"Reply summary",
+envStReceived:"Delivered to hub · received",envStDispatched:"Dispatched",envStInProgress:"In progress",envStDone:"Done",envStRejected:"Declined",
+envStConflict:"Baseline conflict · not landed",envStStored:"Not delivered · stored locally",envStSentWait:"Submitted · awaiting receipt",envStFailed:"Delivery failed · will retry",
+envUnread:"New reply"
+}};
+(function(){for(var lc in ENV_STR){if(!STR[lc])continue;for(var k in ENV_STR[lc]){STR[lc][k]=ENV_STR[lc][k]}}})();
+
+function envStore(){return snapshotDemo?sessionStorage:localStorage}
+function envLogKey(){return snapshotDemo?'helm.demo.envelopes.v1':ENV_LOG_KEY}
+function envValidEntry(r){return!!(r&&typeof r==='object'&&r.envelope&&typeof r.envelope==='object'&&typeof r.envelope.envelope_id==='string'&&r.envelope.object_ref&&typeof r.envelope.object_ref.id==='string'&&typeof r.local_status==='string')}
+function envLoadOutbox(){
+  var raw=null;
+  try{raw=envStore().getItem(envLogKey())}catch(e){return[]}
+  if(!raw)return[];
+  var entries=null,clean=false;
+  try{var d=JSON.parse(raw);if(d&&Array.isArray(d.entries)){entries=d.entries.filter(envValidEntry);clean=(entries.length===d.entries.length)}}catch(e){}
+  if(!clean){
+    /* Same rule as the decision log: never overwrite bytes we could not fully read; back them up first. */
+    try{envStore().setItem(envLogKey()+'.unreadable.'+Date.now(),raw);envStore().setItem(envLogKey(),JSON.stringify({schema:ENV_LOG_SCHEMA,entries:entries||[]}))}catch(e){}
+  }
+  return entries||[];
+}
+var envOutbox=envLoadOutbox();
+var envHub=null,envHubAt=0,envLastGen=null,envFetching=false,envDrafts={},envFlash=null;
+function envSaveOutbox(){try{envStore().setItem(envLogKey(),JSON.stringify({schema:ENV_LOG_SCHEMA,entries:envOutbox}));return true}catch(e){return false}}
+function envAppend(rec){
+  envOutbox.push(rec);
+  if(!envSaveOutbox()){envOutbox.pop();return false}
+  /* Read back: only report success when the record is really in storage. */
+  var back=envLoadOutbox(),ok=back.some(function(r){return r.envelope.envelope_id===rec.envelope.envelope_id});
+  if(ok)envOutbox=back;
+  return ok;
+}
+function envExportList(){return envOutbox.slice()}
+function envDraft(id){if(!envDrafts[id])envDrafts[id]={kind:'question',body:'',baseline:null};return envDrafts[id]}
+function envIntakeUrl(){return rtGetUrl(RT_INTAKE_KEY)}
+function envCanSend(){return !snapshotDemo&&!!envIntakeUrl()&&!!rtToken&&!!rtScopes&&rtScopes.indexOf('write:envelope')>-1}
+function envCanFetch(){return !snapshotDemo&&!!envIntakeUrl()&&!!rtToken}
+function envKindLabel(k){return t(k==='question'?'envKindQuestion':(k==='annotation'?'envKindAnnotation':'envKindVerdict'))}
+function envStatusLabel(s){return t({received:'envStReceived',dispatched:'envStDispatched',in_progress:'envStInProgress',done:'envStDone',rejected:'envStRejected',conflict:'envStConflict',stored:'envStStored',sent:'envStSentWait',failed:'envStFailed'}[s]||'envStStored')}
+function envQuoteFor(it){
+  var e=it.effect;
+  if(typeof e==='string')return e.slice(0,500);
+  if(e&&typeof e==='object'){var s=asString(e.summary)||asString(e.text)||asString(e.description);if(s)return s.slice(0,500)}
+  return null;
+}
+function envChannelNote(){
+  if(snapshotDemo)return t('envDemoNote');
+  if(envCanSend())return t('envChannelReady');
+  if(envIntakeUrl()&&rtToken)return t('envChannelNoScope');
+  return t('envChannelStored');
+}
+function envFormReady(it){
+  var d=envDraft(it.queue_id),has=d.body.trim().length>0;
+  if(d.kind==='verdict'&&it.state!=='pending')return{ok:false,hint:t('envHintVerdictClosed')};
+  if(!has)return{ok:false,hint:t('envHintNeedBody')};
+  return{ok:true,hint:t('envHintReady',{k:envKindLabel(d.kind)})};
+}
+/* Merged thread: local outbox records (chairman's own words, from this device) folded with the hub projection
+   (status + redacted summary only). The hub status wins for an envelope both sides know. */
+function envMergedThread(queue_id){
+  var list=[],byId={};
+  envOutbox.forEach(function(r){if(r.envelope.object_ref.id===queue_id){var m={env:r.envelope,local:r,hub:null};byId[r.envelope.envelope_id]=m;list.push(m)}});
+  var th=(envHub&&envHub.threads[queue_id])||[];
+  th.forEach(function(hd){var m=byId[hd.envelope_id];if(m)m.hub=hd;else list.push({env:null,local:null,hub:hd})});
+  list.sort(function(a,b){var ca=(a.env?a.env.created_at:(a.hub?a.hub.created_at:''))||'',cb=(b.env?b.env.created_at:(b.hub?b.hub.created_at:''))||'';return ca<cb?-1:(ca>cb?1:0)});
+  return list;
+}
+function envDisplayStatus(m){
+  if(m.hub&&m.hub.status)return m.hub.status;
+  if(m.local){
+    if(m.local.hub_status)return m.local.hub_status;
+    if(m.local.local_status==='received')return 'received';
+    if(m.local.local_status==='conflict')return 'conflict';
+    if(m.local.local_status==='sent')return 'sent';
+    if(m.local.local_status==='failed')return 'failed';
+  }
+  return 'stored';
+}
+function envEntryHtml(m){
+  var kind=m.env?m.env.kind:(m.hub?m.hub.kind:null),when=m.env?m.env.created_at:(m.hub?m.hub.created_at:null),ts=when?inboxTs(when):null;
+  var h='<div class="inbox-entry"><div class="what"><span>'+esc(envKindLabel(kind))+'</span><span class="when">'+esc(ts?ts.text:'')+'</span></div>';
+  if(m.env)h+='<div class="why">'+esc(m.env.body)+'</div>';
+  else h+='<div class="why inbox-none">'+esc(t('envSentElsewhere'))+'</div>';
+  if(m.hub&&m.hub.summary)h+='<div class="why">'+esc(t('envSummaryLabel'))+'：'+esc(m.hub.summary)+'</div>';
+  h+='<div class="tags"><span class="tag">'+esc(envStatusLabel(envDisplayStatus(m)))+'</span></div></div>';
+  return h;
+}
+function envSectionHtml(it){
+  var d=envDraft(it.queue_id);
+  if(!d.baseline)d.baseline={content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null};
+  var rd=envFormReady(it),h='';
+  if(envFlash&&envFlash.id===it.queue_id)h+='<div class="inbox-flash" role="status">'+esc(envFlash.text)+'</div>';
+  h+='<p class="inbox-hint">'+esc(t('envIntro'))+'</p>';
+  var q=envQuoteFor(it);
+  if(q)h+='<div class="env-quote"><span class="k">'+esc(t('envQuoteLabel'))+'</span><span>'+esc(q)+'</span></div>';
+  h+='<div class="basis">'+esc(t('inboxBasis',{h:d.baseline.content_hash||t('inboxBasisNoHash'),g:(d.baseline.generation_seq===null||d.baseline.generation_seq===undefined)?t('inboxBasisNoGen'):d.baseline.generation_seq,s:signalLabel(signalState())}))+'</div>';
+  h+='<div class="env-composer"><div class="env-choice" role="radiogroup" aria-label="'+esc(t('envSecTitle'))+'">';
+  ENV_KINDS.forEach(function(k){h+='<label class="env-opt"><input type="radio" name="envKind" data-fk="envkind-'+k+'" value="'+k+'"'+(d.kind===k?' checked':'')+'><span>'+esc(envKindLabel(k))+'</span></label>'});
+  h+='</div>';
+  h+='<label for="envBody">'+esc(t('envBodyLabel'))+'</label><textarea id="envBody" data-fk="envbody" rows="3" maxlength="4000" placeholder="'+esc(t('envBodyPh'))+'">'+esc(d.body)+'</textarea>';
+  h+='<div class="inbox-form-hint" id="envFormHint" aria-live="polite">'+esc(rd.hint)+'</div>';
+  h+='<div class="inbox-actions"><button type="button" class="btn" id="envSend" data-fk="envsend" data-env-send="1"'+(rd.ok?'':' disabled')+'>'+esc(t('envSend'))+'</button><button type="button" class="btn" data-fk="envrefresh" data-env-refresh="1">'+esc(t('envRefresh'))+'</button></div>';
+  h+='<span class="inbox-note">'+esc(envChannelNote())+'</span></div>';
+  var thread=envMergedThread(it.queue_id);
+  h+='<h4 class="env-thread-t">'+esc(t('envThreadTitle'))+'</h4>';
+  h+=(thread.length?thread.slice().reverse().map(envEntryHtml).join(''):'<p class="inbox-none">'+esc(t('envThreadNone'))+'</p>');
+  return h;
+}
+function envUpdateComposerUi(){
+  var it=inboxItemById(inboxOpenId);if(!it||!inboxSheetBody)return;
+  var rd=envFormReady(it),b=inboxSheetBody.querySelector('#envSend'),hint=inboxSheetBody.querySelector('#envFormHint');
+  if(b)b.disabled=!rd.ok;
+  if(hint)hint.textContent=rd.hint;
+}
+/* Send: baseline re-check first (the item may have changed since the sheet opened), then outbox, then post. */
+function envSendCurrent(){
+  var it=inboxItemById(inboxOpenId);if(!it)return;
+  var d=envDraft(it.queue_id),rd=envFormReady(it);
+  if(!rd.ok){envUpdateComposerUi();return}
+  if(d.baseline&&d.baseline.content_hash!==(it.content_hash||null)){envFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('envbody');return}
+  var env={schema:'helm.envelope.v1',envelope_id:'env-'+newId(),object_ref:{type:'queue',id:it.queue_id},kind:d.kind,action:d.kind==='verdict'?'reject':null,body:d.body.trim(),quote:envQuoteFor(it),baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null},route:'hub',actor:'chairman',created_at:new Date().toISOString()};
+  var rec={envelope:env,local_status:'stored',hub_status:null,sent_at:null};
+  if(!envAppend(rec)){envFlash={id:it.queue_id,text:t('inboxSaveFailed')};inboxRenderSheet('envbody');return}
+  envDrafts[it.queue_id]={kind:'question',body:'',baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null}};
+  envFlash={id:it.queue_id,text:t('envSubmitted')};
+  inboxRenderSheet('envbody');
+  /* envAppend's read-back replaced the outbox array with parsed copies: post the canonical
+     record, or the delivery status would be written to a detached object and lost. */
+  var canonical=envOutbox.filter(function(r){return r.envelope.envelope_id===env.envelope_id})[0]||rec;
+  envPost(canonical).then(function(){inboxSyncSheet()});
+}
+function envPost(rec){
+  if(!envCanSend())return Promise.resolve(false);
+  rec.local_status='sent';envSaveOutbox();
+  return fetch(envIntakeUrl(),{method:'POST',headers:{'Authorization':'Bearer '+rtToken,'Content-Type':'application/json'},body:JSON.stringify(rec.envelope),credentials:'omit',cache:'no-store'}).then(function(res){
+    if(res.status===401){rtDrop('revoked','');rec.local_status='stored';envSaveOutbox();return false}
+    if(res.status===403){rtDrop('forbidden','');rec.local_status='stored';envSaveOutbox();return false}
+    if(!res.ok){rec.local_status='failed';envSaveOutbox();return false}
+    return res.json().then(function(j){
+      var st=(j&&typeof j.status==='string')?j.status:'received';
+      rec.local_status=(st==='conflict')?'conflict':'received';
+      rec.hub_status=st;rec.sent_at=new Date().toISOString();envSaveOutbox();
+      envFetchStatus();
+      return true;
+    });
+  }).catch(function(){rec.local_status='failed';envSaveOutbox();return false});
+}
+function envFlush(){
+  if(!envCanSend())return;
+  envOutbox.filter(function(r){return r.local_status==='stored'||r.local_status==='failed'}).forEach(function(r){envPost(r).then(function(){inboxSyncSheet()})});
+}
+function envOnConnect(){envFlush();envFetchStatus()}
+/* The projection is public: keep only the whitelisted thread fields. Anything else the hub (or an attacker
+   replaying a hub response) puts in — above all a body field — is dropped here and never reaches the DOM
+   or any storage. */
+function envCleanProjection(raw){
+  if(!raw||typeof raw!=='object'||!raw.threads||typeof raw.threads!=='object')return null;
+  var out={generated_at:asString(raw.generated_at),threads:{}};
+  for(var qid in raw.threads){
+    if(!Object.prototype.hasOwnProperty.call(raw.threads,qid))continue;
+    var arr=raw.threads[qid];if(!Array.isArray(arr))continue;
+    out.threads[qid]=arr.filter(function(x){return x&&typeof x==='object'}).map(function(x){
+      return{envelope_id:asString(x.envelope_id),kind:ENV_KINDS.indexOf(x.kind)>-1?x.kind:null,status:asString(x.status),route:asString(x.route),created_at:asString(x.created_at),updated_at:asString(x.updated_at),summary:typeof x.summary==='string'?x.summary:''};
+    }).filter(function(x){return x.envelope_id&&x.status});
+  }
+  return out;
+}
+function envFetchStatus(){
+  if(!envCanFetch()||envFetching)return;
+  envFetching=true;
+  fetch(envIntakeUrl(),{headers:{'Authorization':'Bearer '+rtToken},credentials:'omit',cache:'no-store'}).then(function(res){
+    envFetching=false;
+    if(res.status===401){rtDrop('revoked','');return null}
+    if(res.status===403){rtDrop('forbidden','');return null}
+    if(!res.ok)return null;
+    return res.json();
+  }).then(function(j){
+    if(!j)return;
+    var clean=envCleanProjection(j);if(!clean)return;
+    envHub=clean;envHubAt=Date.now();
+    var changed=false;
+    envOutbox.forEach(function(r){
+      var th=clean.threads[r.envelope.object_ref.id]||[];
+      for(var i=0;i<th.length;i++){if(th[i].envelope_id===r.envelope.envelope_id&&th[i].status&&th[i].status!==r.hub_status){r.hub_status=th[i].status;changed=true}}
+    });
+    if(changed)envSaveOutbox();
+    inboxRenderHost();inboxSyncSheet();
+  }).catch(function(){envFetching=false});
+}
+/* A new snapshot generation is the change signal (ADR-0001 §5): refresh the receipts with it. */
+function envAfterSnapshot(){
+  if(!envCanFetch())return;
+  var g=snapshot?snapshot.generationSeq:null;
+  if(g===envLastGen)return;
+  envLastGen=g;envFetchStatus();
+}
+function envSeenLoad(){try{var d=JSON.parse(localStorage.getItem(ENV_SEEN_KEY));return d&&typeof d==='object'?d:{}}catch(e){return{}}}
+function envSeenSave(s){try{localStorage.setItem(ENV_SEEN_KEY,JSON.stringify(s))}catch(e){}}
+function envUnreadFor(queue_id){
+  var th=(envHub&&envHub.threads[queue_id])||[];if(!th.length)return false;
+  var seen=envSeenLoad()[queue_id]||'';
+  return th.some(function(x){return (x.updated_at||'')>seen});
+}
+function envMarkSeen(queue_id){
+  var th=(envHub&&envHub.threads[queue_id])||[];if(!th.length)return;
+  var s=envSeenLoad(),mx=s[queue_id]||'';
+  th.forEach(function(x){if((x.updated_at||'')>mx)mx=x.updated_at});
+  if(mx&&mx!==s[queue_id]){s[queue_id]=mx;envSeenSave(s)}
+}
+function envSigFor(queue_id){
+  var parts=[];
+  envOutbox.forEach(function(r){if(r.envelope.object_ref.id===queue_id)parts.push(r.envelope.envelope_id+':'+r.local_status+':'+(r.hub_status||''))});
+  var th=(envHub&&envHub.threads[queue_id])||[];
+  th.forEach(function(x){parts.push('h:'+x.envelope_id+':'+x.status+':'+(x.updated_at||''))});
+  var d=envDrafts[queue_id];
+  parts.push('k:'+(d?d.kind:''));
+  if(envFlash&&envFlash.id===queue_id)parts.push('f:'+envFlash.text);
+  return parts.join('|');
+}
 /* G8-7 Shortcut registry (#18 INT-1). One table drives the key dispatcher, the "?" shortcut sheet and the hint line of the overview.
    Kept as strict JSON between the markers so tests/node-check.js can verify it statically: unique keys, every action
    implemented in SC_ACTIONS. Keys: "mod+k" = Ctrl/Cmd+K; "g b" = G then B within SC_SEQ_MS; display-only rows have
