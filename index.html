@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-AEYDFz13OlZUgRzQAt0Xn67DPdP/kYK6tYFhujZe/+A='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-d/e48ImPfn+Pja0+QxErztU9EZZ7crrWPgFA7Wpo/Lk='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -598,7 +598,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v32';
+var SHELL_VERSION='v33';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -1523,12 +1523,14 @@ function gvLabels(lk,nk){
 var gp={pts:{},mode:null,want:null,node:null,timer:null,mute:false,touch:false,raf:0,dirty:null};
 function gvFrame(k){gp.dirty=gp.dirty===null||gp.dirty===k?k:'*';if(!gp.raf)gp.raf=requestAnimationFrame(function(){gp.raf=0;var d=gp.dirty;gp.dirty=null;if(gv.svg&&gv.stage.isConnected)gvPaint(d&&d!=='*'?d:null)})}
 function gvXY(ev){var r=gv.stage.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
-/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last. */
+/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
+   Lines within half a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
-  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,best=null,bd=Infinity;
-  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k-(e.hit===on?.5:0);if(d<bd){bd=d;best=e.hit}});
-  gv.ld=Math.max(0,bd);return best||on;
+  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,min=Infinity,best=null;
+  var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(dx,dy)}});
+  c.forEach(function(o){if(o.d<=min+.5&&(!best||o.l<best.l))best=o});
+  gv.ld=min;return best?best.e.hit:on;
 }
 function gvMode(m){gp.mode=m;clearTimeout(gp.timer);if(gv.stage)gv.stage.setAttribute('data-mode',m||'')}
 function gvPick(){gvMode('drag');var e=gv.el[gp.node],p=gv.pos[gp.node];if(!e||!p){gvMode('none');return}gp.from=[p[0],p[1]];e.g.classList.add('drag')}
