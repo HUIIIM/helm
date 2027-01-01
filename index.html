@@ -2,13 +2,15 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-AuboBa7rxSzHiDmDrq/mJWHyx6N6vxegFeTDaNkARgk='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-Vh1idIe2eUbCswB3nkmtiEOlVE8IvsUh3UetPhi8EyM='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon-padded.svg?v=20270101">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20270101">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png?v=20270101">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=20270101">
 <script>try{if(localStorage.getItem('helm.theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');document.querySelector('meta[name="theme-color"]').setAttribute('content','#141518')}}catch(e){}</script>
 <style>
 /* Helm ontology console. Two themes over one set of tokens: light (default) and dark. The script above applies a saved dark choice before first paint.
@@ -45,6 +47,7 @@ h1,h2,h3{font-size:13px;line-height:18px;font-weight:600}
 /* shell */
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:var(--top);padding:0 12px;background:var(--paper);border-bottom:1px solid var(--hairline)}
 .wordmark{font-weight:700;letter-spacing:.14em;font-size:13px}
+.brandmark{width:26px;height:26px;border-radius:6px;flex:none;display:block}
 .cmd-field{display:flex;align-items:center;gap:8px;flex:1;max-width:560px;height:30px;padding:0 8px;border:1px solid var(--edge);border-radius:2px;background:var(--surface);color:var(--sub)}
 .cmd-field:hover{border-color:var(--ink)}
 .cmd-field kbd{margin-left:auto;font-family:var(--mono);font-size:11px;padding:0 5px;border:1px solid var(--edge);border-radius:2px}
@@ -527,7 +530,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 </style>
 </head>
 <body>
-<header class="topbar"><span class="wordmark">HELM</span>
+<header class="topbar"><img class="brandmark" src="icons/icon-192.png?v=20270101" alt="" width="26" height="26"><span class="wordmark">HELM</span>
 <button class="cmd-field" id="searchBtn" type="button"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14.5 14.5"/></svg><span data-i18n="oCmdOpen">Search objects and commands</span><kbd>Ctrl/⌘ K</kbd></button>
 <div class="top-r"><span class="top-signal num" id="topSignalText">…</span><span class="num mut" id="topClock"></span><button class="icon-btn" id="themeBtn" type="button"></button></div></header>
 <div id="prov" role="group"></div>
@@ -611,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v40';
+var SHELL_VERSION='v42';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
