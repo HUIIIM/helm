@@ -45,6 +45,7 @@ h1,h2,h3{font-size:13px;line-height:18px;font-weight:600}
 /* shell */
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:var(--top);padding:0 12px;background:var(--paper);border-bottom:1px solid var(--hairline)}
 .wordmark{font-weight:700;letter-spacing:.14em;font-size:13px}
+.brandmark{width:26px;height:26px;border-radius:6px;flex:none;display:block}
 .cmd-field{display:flex;align-items:center;gap:8px;flex:1;max-width:560px;height:30px;padding:0 8px;border:1px solid var(--edge);border-radius:2px;background:var(--surface);color:var(--sub)}
 .cmd-field:hover{border-color:var(--ink)}
 .cmd-field kbd{margin-left:auto;font-family:var(--mono);font-size:11px;padding:0 5px;border:1px solid var(--edge);border-radius:2px}
@@ -516,7 +517,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 </style>
 </head>
 <body>
-<header class="topbar"><span class="wordmark">HELM</span>
+<header class="topbar"><img class="brandmark" src="icons/icon-192.png" alt="" width="26" height="26"><span class="wordmark">HELM</span>
 <button class="cmd-field" id="searchBtn" type="button"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14.5 14.5"/></svg><span data-i18n="oCmdOpen">Search objects and commands</span><kbd>Ctrl/⌘ K</kbd></button>
 <div class="top-r"><span class="top-signal num" id="topSignalText">…</span><span class="num mut" id="topClock"></span><button class="icon-btn" id="themeBtn" type="button"></button></div></header>
 <div id="prov" role="group"></div>
