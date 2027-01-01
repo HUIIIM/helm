@@ -56,10 +56,10 @@ async function open(browser, w, h, fixture, opts) {
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
   await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
-  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within half a pixel, the shorter. Null when something else is on top.
+  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within a pixel, the shorter. Null when something else is on top.
   await page.addInitScript(() => { window.__linkOf = (x, y) => { const t = document.elementFromPoint(x, y); if (!t || !t.matches('#gBody .hit,#gBody .wd')) return null;
     const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(dx, dy), e]; }), m = Math.min(...c.map(v => v[0]));
-    return c.filter(v => v[0] <= m + .5).sort((v, w) => v[1] - w[1])[0][2]; }; });
+    return c.filter(v => v[0] <= m + 1).sort((v, w) => v[1] - w[1])[0][2]; }; });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
   await page.goto(BASE + '/index.html#/' + (opts.view || 'actions'));
@@ -1048,6 +1048,9 @@ async function vizFlow(browser, w, h) {
       await o.page.locator('.brief h2 button, .brief .pad button').first().click(); await o.page.locator('#dTitle').waitFor();
       ok(all === 1 && (await o.page.locator('#detailBody').textContent()).includes(text(k)), `long briefing, ${locale}: "View all" opens the whole text`); ok(o.errs.length === 0, 'zero page errors (long briefing)', o.errs); await o.ctx.close();
     }
+    const E = JSON.parse(JSON.stringify(D)); E.briefing.summary = 'A word without a break: ' + 'x'.repeat(900);
+    const o = await open(browser, w, h, '', { view: 'ops', locale, route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(E) })) }), wide = await o.page.evaluate(() => { const e = document.querySelector('.brief .pad'), r = document.createRange(); r.selectNodeContents(e); return [Math.round(r.getBoundingClientRect().right - e.getBoundingClientRect().right), document.documentElement.scrollWidth - innerWidth, e.scrollWidth - e.clientWidth]; });
+    ok(wide.every(v => v <= 1), `briefing, ${locale}: a word without a break stays inside the card`, wide); await o.ctx.close();
     ok(w < 1024 || top[1] - top[0] < 30, `long briefing, ${locale}: the lists under it stay in place`, top); console.log(`  lists start at ${top.map(Math.round).join(' px with a one-line briefing, ')} px with a long one`);
   }
   const cut = () => p.evaluate(() => [...document.querySelectorAll('.row .t,.c-title .t,.gn .t,#dTitle')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis')).map(e => e.textContent));
@@ -1443,6 +1446,30 @@ async function linkHitFlow(browser, w, h) {
     ok(bad.length === 0, 'highlight and tooltip name the link a click would open', bad.slice(0, 3));
     const g = await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), e = (await scan())[0].at; await p.mouse.move(e[0], e[1]); await p.mouse.down(); await p.mouse.move(e[0] + 30, e[1] + 20, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60);
     ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
+    // a pointer can rest between pixels, a mouse event cannot say so: take places where the whole pixel would mean another link
+    await back(); // the places are worked out in the framed view, which every press returns to
+    const edge = await p.evaluate(() => {
+      const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())); return { a, dx: b.x - a.x, dy: b.y - a.y, k: e.dataset.obj }; });
+      const near = (x, y) => { let m = null, d = 1 / 0; for (const s of H) { const u = Math.max(0, Math.min(1, ((x - s.a.x) * s.dx + (y - s.a.y) * s.dy) / (s.dx * s.dx + s.dy * s.dy || 1))), q = Math.hypot(s.a.x + u * s.dx - x, s.a.y + u * s.dy - y); if (q < d) { d = q; m = s.k; } } return m; };
+      const out = [], seen = {}; for (const s of H) for (let i = 10; i < 390; i++) for (const o of [-4.6, -3.3, -1.7, -.4, .6, 1.5, 2.4, 3.8]) { const x = s.a.x + s.dx * i / 400 + o, y = s.a.y + s.dy * i / 400 + o / 2; if (near(x, y) === near(Math.floor(x), Math.floor(y))) continue; const a = __linkOf(x, y)?.dataset.obj, b = a && __linkOf(Math.floor(x), Math.floor(y))?.dataset.obj, k = a + b; if (b && a !== b && (seen[k] = (seen[k] || 0) + 1) % 4 === 1 && seen[k] < 24) out.push([x, y]); }
+      // and close to the rim of each node, where a node and its link meet
+      for (const e of document.querySelectorAll('#gBody path.hit')) { const n = document.querySelector(`#gBody [data-n="${e.dataset.a}"] .bd`).getBoundingClientRect(), L = e.getTotalLength(); for (const far of [1.4, 3.3]) for (let i = 0; i < 400; i++) { const m = e.getPointAtLength(L * i / 400).matrixTransform(e.getScreenCTM()); if (Math.hypot(m.x - n.x - n.width / 2, m.y - n.y - n.height / 2) - n.width / 2 > far) { if (__linkOf(m.x, m.y)) out.push([m.x, m.y]); break; } } }
+      return out; });
+    const vp = () => p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), v0 = await vp();
+    let links = 0; bad = []; for (const [x, y] of edge) { await p.mouse.move(2, 2); await p.mouse.move(x, y); const q = await p.evaluate(() => { const e = [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && !document.getElementById('tip').hidden && e[0].dataset.tip === document.getElementById('tip').textContent, !document.querySelector('#gBody .gn.at')]; }); if (q[2]) links++; await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); if (await vp() !== v0) { bad.push([x, y, 'view moved', v0, await vp()]); break; } } await p.mouse.move(2, 2);
+    ok(links >= 60 && links === edge.length && bad.length === 0, `the same between pixels, where lines nearly meet and beside nodes (${edge.length} places)`, [links, edge.length, bad.length, bad.slice(0, 3)]);
+    // the pointer rests while the wheel zooms about it: every distance grows or shrinks by one factor, so at some places the pixel then means another link
+    const rest = await p.evaluate(() => {
+      const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())); return { a, dx: b.x - a.x, dy: b.y - a.y, l: Math.hypot(b.x - a.x, b.y - a.y), k: e.dataset.obj }; }), out = [], seen = {};
+      const means = (x, y, f) => { const c = H.map(s => { const u = Math.max(0, Math.min(1, ((x - s.a.x) * s.dx + (y - s.a.y) * s.dy) / (s.l * s.l || 1))); return [Math.hypot(s.a.x + u * s.dx - x, s.a.y + u * s.dy - y) * f, s.l, s.k]; }), m = Math.min(...c.map(v => v[0])); return c.filter(v => v[0] <= m + 1).sort((v, w) => v[1] - w[1])[0][2]; };
+      for (const s of H) for (let i = 10; i < 190; i++) for (const o of [-4, -2, -1, 0, 1, 2, 4]) { const x = Math.round(s.a.x + s.dx * i / 200 + o), y = Math.round(s.a.y + s.dy * i / 200 + o / 2), was = means(x, y, 1); for (const d of [-100, 100]) { const then = means(x, y, Math.exp(-d * .0018)), k = was + then + d; if (was !== then && __linkOf(x, y)?.dataset.obj === was && (seen[k] = (seen[k] || 0) + 1) % 2 === 1 && seen[k] < 6) out.push([x, y, d]); } }
+      return out; });
+    let moved = 0; bad = []; for (const [x, y, d] of rest) { await p.mouse.move(2, 2); await p.mouse.move(x, y); const seen = () => p.evaluate(() => { const n = document.querySelector('#gBody .gn.at'), e = n ? [n] : [...document.querySelectorAll('#gBody .hit.nb')], tip = document.getElementById('tip'); return [e.map(x => x.dataset.obj).join(), e.length === 1 && (e[0].dataset.tip || '') === (tip.hidden ? '' : tip.textContent)]; }), a = await seen(), v = await vp(); await p.mouse.wheel(0, d); await p.waitForFunction(v => document.querySelector('#gBody .vp').getAttribute('transform') !== v, v); await p.waitForTimeout(40);
+      const q = await seen(); if (q[0] !== a[0]) moved++; await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, d, a, q, o]); await back(); } await p.mouse.move(2, 2);
+    ok(rest.length >= 5 && moved >= 5 && bad.length === 0, `the same after a zoom under a resting pointer (${rest.length} places, ${moved} then mean another link)`, [rest.length, moved, bad.length, bad.slice(0, 3)]);
+    // a tooltip that belongs to the keyboard focus stays when the view changes under the resting pointer
+    { const at = edge[0], [f, t] = await p.evaluate(a => { const u = __linkOf(a[0], a[1]), e = [...document.querySelectorAll('#gBody path.hit')].find(e => e !== u); return [e.dataset.obj, e.dataset.tip]; }, at); await p.mouse.move(at[0], at[1]); await p.keyboard.press('Shift'); await p.evaluate(f => [...document.querySelectorAll('#gBody path.hit')].find(e => e.dataset.obj === f).focus(), f); const v = await vp(); await p.evaluate(() => document.querySelector('[data-gv="in"]').click()); await p.waitForTimeout(80);
+      ok(await vp() !== v && await p.evaluate(() => document.getElementById('tip').textContent) === t, 'a zoom keeps the tooltip of the focused link'); await p.evaluate(() => document.activeElement.blur()); await back(); await p.mouse.move(2, 2); }
   }
   await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
   // two links of one goal on one line: the shorter opens over its whole strip, the longer beyond it, whatever their order in the data and the direction of the line
@@ -1459,7 +1486,29 @@ async function linkHitFlow(browser, w, h) {
     await p.mouse.move(c['line-near'][0], c['line-near'][1]); await p.mouse.down(); await p.mouse.move(c['line-far'][0] + 70, c['line-far'][1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(60); await back(); const d = await spots();
     bad = [...await strip(d['line-goal'], d['line-far'], 'far'), ...await strip(d['line-far'], d['line-near'], 'near')]; ok(d['line-near'][0] > d['line-far'][0] && bad.length === 0 && JSON.stringify(await links()) === JSON.stringify(was), `two links on one line (${name}): also after a drag swaps them, Tab order kept`, [d, bad, await links()]);
   }
+  // nearly one line: the near item .9 px off it on the screen, pressed near its own end, where the lines are furthest apart
+  for (const side of [1, -1]) {
+    let c; for (const off of [0, 1]) { if (off) { const k = Math.hypot(c['line-near'][0] - c['line-goal'][0], c['line-near'][1] - c['line-goal'][1]) / 110; c.off = side * .9 / k; }
+      await p.evaluate(([seq, d]) => localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos: { 'goal:line-goal': [0, 0, false], 'queue:line-near': [110, d, false], 'queue:line-far': [220, 0, false] } }] })), [D.generation_seq, c ? c.off : 0]);
+      await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back(); c = await spots(); }
+    const g = c['line-goal'], n = c['line-near'], gap = Math.abs(n[1] - g[1]); bad = [];
+    for (const u of [.4, .5, .6, .7]) for (const o of [-3, -1, 0, 1, 3]) { await press(g[0] + (n[0] - g[0]) * u, g[1] + o); await p.waitForTimeout(30); const h = await hash(); if (h !== 'link:queue:line-near') bad.push([u, o, h]); await back(); }
+    ok(gap > .7 && gap < 1 && bad.length === 0, `two links ${gap.toFixed(2)} px apart, ${side > 0 ? 'below' : 'above'}: the near one opens on both sides of the line (${20 - bad.length}/20)`, [gap, bad]);
+  }
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
+}
+// Focus on a link survives new data and Back, and Tab goes through the links in the order of the data.
+async function linkFocusFlow(browser, w, h) {
+  console.log(`\n== focus on a link @ ${w}x${h}`);
+  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')); let gen = 1;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.goals[0].display_title += ' ' + gen; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
+  const keys = () => p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => e.dataset.obj)), now = () => p.evaluate(() => document.activeElement.dataset.obj || document.activeElement.tagName), focus = k => p.evaluate(k => [...document.querySelectorAll('#gBody path.hit')].find(e => e.dataset.obj === k).focus(), k);
+  const ks = await keys(), want = [...F.decisions.map(x => 'link:decision:' + x.id), ...F.queue.items.map(x => 'link:queue:' + x.queue_id), ...F.overview.recent_activity.map((x, i) => 'link:activity:activity-' + i)].filter(k => ks.includes(k));
+  ok(ks.length > 9 && JSON.stringify(ks) === JSON.stringify(want), 'links come in the order of the data', ks);
+  const lost = []; for (const [i, k] of ks.entries()) { await focus(k); gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(([t, g]) => [...document.querySelectorAll('#gBody .gn.goal')].some(e => (e.getAttribute('aria-label') || '').includes(t + ' ' + g)), [F.goals[0].display_title, gen], { timeout: 3000 }); await p.waitForTimeout(40); const a = await now(); if (a !== k) { lost.push([k, a]); continue; } if (ks[i + 1]) { await p.keyboard.press('Tab'); const b = await now(); if (b !== ks[i + 1]) lost.push([k, 'Tab', b]); } }
+  ok(!lost.length, `new data keeps the focus on each link, and Tab goes on to the next (${ks.length - lost.length}/${ks.length})`, lost.slice(0, 4));
+  if (w >= 1024) { await p.evaluate(k => { location.hash = '#/graph/' + k; }, 'goal:' + F.goals[0].id); await p.locator('#dTitle').waitFor(); await focus(ks[2]); await p.goBack(); await p.locator('#detail').waitFor({ state: 'hidden' }); await p.waitForTimeout(80); ok(await now() === ks[2], 'Back keeps it too', await now()); }
+  ok(r.errs.length === 0, 'zero page errors (link focus)', r.errs); await r.ctx.close();
 }
 
 async function stateFixtures(browser, w, h) {
@@ -1545,6 +1594,7 @@ async function stateFixtures(browser, w, h) {
     if (run('vizFlow')) await vizFlow(browser, w, h);
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('linkHitFlow')) await linkHitFlow(browser, w, h);
+    if (run('linkFocusFlow')) await linkFocusFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
