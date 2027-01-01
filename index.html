@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-V7Gc+ZLP74P1fY3BcX2/9nE4Q3oF5FSDJxTs7X2MLkI='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-A+vMjYd1QkfAx4wpzbF+xpYdu+XhF7DQs3vsyFTnebs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -144,10 +144,10 @@ button.kpi:hover{border-color:var(--edge)}
 .lanes{padding:4px 10px 4px}.lane{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center}.lane .tr{position:relative;height:24px;margin:0 8px;border-bottom:1px solid var(--hairline)}.lane.ax .tr{height:16px;border:0}.lane.ax .tr span{position:absolute;transform:translateX(-50%);font-family:var(--mono);font-size:11px;color:var(--sub);white-space:nowrap}.lane.ax .tr span:last-child{transform:translateX(-85%)}
 .ev{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border:1.5px solid var(--ink-2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--surface)}.ev::after{content:"";position:absolute;inset:-7px -3px}.ev.e-pending{border-color:var(--signal)}.ev.e-ok{border-color:var(--g2);background:var(--g2)}.ev.e-bad{border-radius:0;border-color:var(--ink);background:var(--ink)}.ev:hover,.ev.sel{outline:2px solid var(--ink);z-index:2}
 #tip{position:fixed;z-index:80;max-width:min(360px,calc(100vw - 12px));padding:4px 8px;background:var(--surface);border:1px solid var(--edge);border-radius:2px;font-size:12px;line-height:16px;pointer-events:none}
-.brief .pad{color:var(--ink-2)}
+.brief .pad{color:var(--ink-2);overflow-wrap:anywhere}
 .brief b{display:block;color:var(--ink);margin-bottom:4px}
 /* beside the timeline a long briefing must not push the lists off the first screen; the whole text is in its detail */
-@container (min-width:1001px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}}
+@container (min-width:561px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}}
 .hints{padding:0 12px 16px;color:var(--sub);font-size:11px}
 
 /* object browser */
@@ -1512,11 +1512,12 @@ function gvPaint(key){
   }
   gvLabels(lk,nk);
 }
-/* Links to one goal can lie on one line. The shorter is painted last: the longer one still shows beyond the far node of the shorter. */
+/* Links to one goal can lie on one line. The shorter is painted last: the longer one still shows beyond the far node of the shorter.
+   Only the drawn lines move. The links themselves keep the order of the data for Tab, and moving one would take the focus from it. */
 function gvOrder(){
   var far=function(e){var p=gv.pos[e.a],q=gv.pos[e.z];return p&&q?Math.hypot(p[0]-q[0],p[1]-q[1]):0},s=gv.eel.map(function(e){return[far(e),e]}).sort(function(a,b){return b[0]-a[0]}).map(function(x){return x[1]});
   if(s.every(function(e,i){return e===gv.eel[i]}))return;
-  gv.eel=s;s.forEach(function(e){e.wd.parentNode.appendChild(e.wd);e.ln.parentNode.appendChild(e.ln);e.hit.parentNode.appendChild(e.hit)});
+  gv.eel=s;s.forEach(function(e){e.ln.parentNode.appendChild(e.ln)});
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
 function gvLabels(lk,nk){
@@ -1544,7 +1545,7 @@ function gvXY(ev){
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
   q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,best=null,bd=Infinity;
-  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k-(e.hit===on?.5:0);e.pd=d;e.len=dx*dx+dy*dy;if(d<bd){bd=d;best=e}});
+  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;e.pd=d;e.len=dx*dx+dy*dy;if(d<bd){bd=d;best=e}});
   if(best)gv.eel.forEach(function(e){if(e.s&&e.z===best.z&&e.pd<bd+1&&e.len<best.len)best=e});
   gv.ld=Math.max(0,bd);return best?best.hit:on;
 }

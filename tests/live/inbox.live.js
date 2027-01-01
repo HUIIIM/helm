@@ -1043,7 +1043,9 @@ async function vizFlow(browser, w, h) {
   await p.locator('#gBody path.hit').first().focus(); await p.keyboard.press('Enter');
   ok((await p.locator('#detailBody').textContent()).includes('subject_ref') && (await p.evaluate(() => location.hash)).includes('link%3A') && await p.locator('#detailBody .row').count() === 2, 'an edge opens the link with both ends (keyboard)');
   await closeDetail(p);
-  const free = await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => { for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); if (document.elementFromPoint(m.x, m.y) === e) return [m.x, m.y]; } return null; }));
+  // within reach: somewhere along it the pointer lights up this link and no other
+  const free = []; for (const ps of await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => [e.dataset.obj, [20, 12, 28, 6, 34, 9, 16, 24, 31, 3, 37].map(i => { const m = e.getPointAtLength(e.getTotalLength() * i / 40).matrixTransform(e.getScreenCTM()); return [m.x, m.y]; })]))) {
+    let at = null; for (const q of ps[1]) { await p.mouse.move(q[0], q[1]); if (await p.evaluate(() => [...document.querySelectorAll('#gBody path.hit.nb')].map(e => e.dataset.obj).join()) === ps[0]) { at = q; break; } } free.push(at); }
   ok(free.length > 0 && free.every(Boolean), 'every edge can be reached with the pointer', free.filter(x => !x).length); const at = free.find(Boolean);
   await p.mouse.click(at[0], at[1]); ok((await p.evaluate(() => location.hash)).includes('link%3A'), 'an edge opens the link (pointer)', [at, await p.evaluate(a => [location.hash, document.elementFromPoint(a[0], a[1]).outerHTML.slice(0, 200)], at)]); await closeDetail(p);
   if (w >= 1024) { await p.locator('#gBody [data-n="queue:demo-q-01"] .sh').hover(); ok(await p.locator('#gBody .nodes .gn.nb').count() === 2 && await p.locator('#gBody path.ln.nb').count() === 1, 'pointing at a node lights up its link'); }
@@ -1392,6 +1394,10 @@ async function graphFlow(browser, w, h) {
   ok(o.errs.length === 0, 'zero page errors (graph, own source)', o.errs); await o.ctx.close();
 }
 
+// What a place among the links means, as the README puts it: the nearest line, and where two links to one goal lie within a pixel, the shorter.
+const MEANT = () => { window.__meant = (x, y) => {
+  const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return { e, z: e.dataset.z, l: Math.hypot(dx, dy), d: Math.hypot(a.x + u * dx - x, a.y + u * dy - y) }; });
+  let best = H.reduce((m, s) => s.d < m.d ? s : m); const d = best.d; for (const s of H) if (s.z === best.z && s.d < d + 1 && s.l < best.l) best = s; return best.e; }; };
 // Links under labels, halos and each other: 39 made-up links on the demo goals, every one opened with a real click (tap on the phone).
 async function linkHitFlow(browser, w, h) {
   console.log(`\n== graph canvas: links under labels @ ${w}x${h}`);
@@ -1399,6 +1405,7 @@ async function linkHitFlow(browser, w, h) {
   for (let i = 0; all().length < 39; i++) { const ref = goals[[0, 0, 1, 0, 2, 1, 3][i % 7]]; if (i % 2) D.decisions.push({ ...D.decisions[0], id: 'hit-d-' + i, display_title: 'A decision with a fairly long title ' + i, subject_ref: ref }); else D.queue.items.push({ ...D.queue.items[0], queue_id: 'hit-q-' + i, display_title: 'A queue item with a fairly long title ' + i, subject_ref: ref }); }
   const M = all().length;
   const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', touch: phone, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
+  await p.addInitScript(MEANT); await p.evaluate(MEANT);
   const press = (x, y) => phone ? p.touchscreen.tap(x, y) : p.mouse.click(x, y), hash = () => p.evaluate(() => decodeURIComponent(location.hash).replace('#/graph', '').slice(1)), N = '#gBody .nodes>.gn';
   let zoom = 0;
   const back = async () => { if (await hash()) { await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); } await p.evaluate(z => { const g = k => document.querySelector(`[data-gv="${k}"]`); g('fit').click(); for (let i = 0; i < z; i++) g('in').click(); }, zoom); await p.waitForTimeout(30); }; // opening moves the view: frame it again
@@ -1410,7 +1417,7 @@ async function linkHitFlow(browser, w, h) {
     const same = m => H.filter(([, a, b]) => { const dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a.x + u * dx - m.x, a.y + u * dy - m.y) < .5; }).map(x => x[0]);
     return [...document.querySelectorAll('#gBody path.hit')].map(e => { const L = e.getTotalLength(), pts = []; let lab = null, under = 0;
       for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(L * i / 40).matrixTransform(e.getScreenCTM()), rim = Math.min(...bd.map(b => Math.hypot(b.x + b.width / 2 - m.x, b.y + b.height / 2 - m.y) - b.width / 2)), on = lb.some(b => m.x > b.left + 1 && m.x < b.right - 1 && m.y > b.top + 1 && m.y < b.bottom - 1);
-        if (on && rim > 4 && m.x > st.left && m.x < st.right && m.y > st.top && m.y < st.bottom) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim, same(m)]; } if (document.elementFromPoint(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
+        if (on && rim > 4 && m.x > st.left && m.x < st.right && m.y > st.top && m.y < st.bottom) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim, same(m)]; } const t = document.elementFromPoint(m.x, m.y); if (t && t.matches('.gcv .hit,.gcv .wd') && __meant(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
       return { k: e.dataset.obj, at: pts.sort((a, b) => b[2] - a[2])[0], lab }; }); });
   let L = await scan(); const can = L.filter(x => x.at).length; ok(L.length === M && can === M, `every link can be reached with the pointer (${can}/${M})`, [L.length, L.filter(x => !x.at).map(x => x.k)]);
   const open1 = async pick => { const bad = []; let n = 0; for (const k of L.map(x => x.k)) { const x = (await scan()).find(y => y.k === k), q = pick(x); if (!q) continue; n++; await press(q[0], q[1]); await p.waitForTimeout(30); const s = await hash(); if (s !== k && !(q[3] || []).includes(s)) bad.push([k, s]); await back(); } return [n, bad]; };
@@ -1432,9 +1439,7 @@ async function linkHitFlow(browser, w, h) {
     ok(bad.length === 0, 'highlight and tooltip name the link a click would open', bad.slice(0, 3));
     // a pointer can rest between pixels, a mouse event cannot say so: take places where the whole pixel would mean another link
     const edge = await p.evaluate(() => {
-      const H = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())); return { e, a, dx: b.x - a.x, dy: b.y - a.y, l: Math.hypot(b.x - a.x, b.y - a.y), z: e.dataset.z }; });
-      const meant = (x, y) => { let best = null; for (const s of H) { const u = Math.max(0, Math.min(1, ((x - s.a.x) * s.dx + (y - s.a.y) * s.dy) / (s.l * s.l || 1))); s.d = Math.hypot(s.a.x + u * s.dx - x, s.a.y + u * s.dy - y); if (!best || s.d < best.d) best = s; } const d = best.d; for (const s of H) if (s.z === best.z && s.d < d + 1 && s.l < best.l) best = s; return best.e.dataset.obj; };
-      const out = [], seen = new Set(); for (const s of H) for (let i = 2; i < 78; i++) for (const o of [-3.3, -1.7, .6, 2.4]) { const x = s.a.x + s.dx * i / 80 + o, y = s.a.y + s.dy * i / 80 + o / 2, t = document.elementFromPoint(x, y); if (!t || !t.matches('.gcv .hit,.gcv .wd')) continue; const a = meant(x, y), b = meant(Math.floor(x), Math.floor(y)); if (a !== b && !seen.has(a + b)) { seen.add(a + b); out.push([x, y]); } }
+      const out = [], seen = new Set(); for (const e of document.querySelectorAll('#gBody path.hit')) for (let i = 2; i < 78; i++) for (const o of [-3.3, -1.7, .6, 2.4]) { const m = e.getPointAtLength(e.getTotalLength() * i / 80).matrixTransform(e.getScreenCTM()), x = m.x + o, y = m.y + o / 2, t = document.elementFromPoint(x, y); if (!t || !t.matches('.gcv .hit,.gcv .wd')) continue; const a = __meant(x, y).dataset.obj, b = __meant(Math.floor(x), Math.floor(y)).dataset.obj; if (a !== b && !seen.has(a + b)) { seen.add(a + b); out.push([x, y]); } }
       return out.slice(0, 16); });
     bad = []; for (const [x, y] of edge) { await p.mouse.move(x, y); const q = await p.evaluate(() => { const e = [...document.querySelectorAll('#gBody .hit.nb')]; return [e.map(x => x.dataset.obj).join(), e.length === 1 && e[0].dataset.tip === document.getElementById('tip').textContent]; }); await press(x, y); await p.waitForTimeout(30); const o = await hash(); if (o !== q[0] || !q[1]) bad.push([x, y, q, o]); await back(); await p.mouse.move(2, 2); }
     ok(edge.length >= 3 && bad.length === 0, `the same between pixels, where lines nearly meet (${edge.length} places)`, [edge.length, bad.slice(0, 3)]);
@@ -1458,10 +1463,23 @@ async function linkHitFlow(browser, w, h) {
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
 }
 
+// Focus on a link survives new data and Back, and Tab goes through the links in the order of the data.
+async function linkFocusFlow(browser, w, h) {
+  console.log(`\n== focus on a link @ ${w}x${h}`);
+  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')); let gen = 1;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.goals[0].display_title += ' ' + gen; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
+  const keys = () => p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => e.dataset.obj)), now = () => p.evaluate(() => document.activeElement.dataset.obj || document.activeElement.tagName), focus = k => p.evaluate(k => [...document.querySelectorAll('#gBody path.hit')].find(e => e.dataset.obj === k).focus(), k);
+  const ks = await keys(), want = [...F.decisions.map(x => 'link:decision:' + x.id), ...F.queue.items.map(x => 'link:queue:' + x.queue_id), ...F.overview.recent_activity.map((x, i) => 'link:activity:activity-' + i)].filter(k => ks.includes(k));
+  ok(ks.length > 9 && JSON.stringify(ks) === JSON.stringify(want), 'links come in the order of the data', ks);
+  const lost = []; for (const [i, k] of ks.entries()) { await focus(k); gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(([t, g]) => [...document.querySelectorAll('#gBody .gn.goal')].some(e => (e.getAttribute('aria-label') || '').includes(t + ' ' + g)), [F.goals[0].display_title, gen], { timeout: 3000 }); await p.waitForTimeout(40); const a = await now(); if (a !== k) { lost.push([k, a]); continue; } if (ks[i + 1]) { await p.keyboard.press('Tab'); const b = await now(); if (b !== ks[i + 1]) lost.push([k, 'Tab', b]); } }
+  ok(!lost.length, `new data keeps the focus on each link, and Tab goes on to the next (${ks.length - lost.length}/${ks.length})`, lost.slice(0, 4));
+  if (w >= 1024) { await p.evaluate(k => { location.hash = '#/graph/' + k; }, 'goal:' + F.goals[0].id); await p.locator('#dTitle').waitFor(); await focus(ks[2]); await p.goBack(); await p.locator('#detail').waitFor({ state: 'hidden' }); await p.waitForTimeout(80); ok(await now() === ks[2], 'Back keeps it too', await now()); }
+  ok(r.errs.length === 0, 'zero page errors (link focus)', r.errs); await r.ctx.close();
+}
 // A long briefing with long titles: the lists stay on the first desktop screen, and the whole text stays within reach.
 async function longBriefingFlow(browser, w, h) {
   console.log(`\n== long briefing @ ${w}x${h}`);
-  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), text = Array.from({ length: 14 }, (_, i) => `Sentence ${i + 1} of a briefing that goes on.`).join(' ') + ' The very end.', wide = w >= 1024;
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), text = Array.from({ length: 14 }, (_, i) => `Sentence ${i + 1} of a briefing that goes on.`).join(' ') + ' ' + 'x'.repeat(300) + ' The very end.', wide = w >= 1024;
   D.briefing.summary = text; D.briefing.display_title = 'A briefing with a title that needs a second line in its card'; for (const x of [...D.goals, ...D.decisions, ...D.queue.items, ...D.overview.recent_activity]) x.display_title += ' with some more words so that it wraps';
   for (const locale of ['zh-CN', 'en-US']) {
     const r = await open(browser, w, h, '', { view: 'ops', locale, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
@@ -1469,6 +1487,7 @@ async function longBriefingFlow(browser, w, h) {
     ok(m.text === text && m.cut === wide, `${locale}: ${wide ? 'the card shows the start of the text' : 'the phone shows the whole text'}`, m); ok(m.over <= 0, locale + ': no sideways scrolling', m.over);
     if (wide) { ok(m.rows >= 12, locale + ': first screen still lists at least 12 objects', m); console.log(`  lists start at ${Math.round(m.list)} px, ${m.rows} objects on the first screen`); }
     await p.screenshot({ path: path.join(SHOTS, `long-briefing-${locale}-${w}.png`) });
+    if (wide) { await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(80); ok(await p.evaluate(() => { const s = document.querySelector('.brief .sum'); return s.scrollHeight > s.clientHeight + 1; }), locale + ': also in a narrower window'); await p.setViewportSize({ width: w, height: h }); }
     await p.locator('.brief h2 button').click(); await p.locator('#dTitle').waitFor(); ok((await p.locator('#detailBody').textContent()).includes(text), locale + ': "View all" opens the whole text');
     ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, locale + ': zero page errors and CSP violations', r.errs); await r.ctx.close();
   }
@@ -1557,6 +1576,7 @@ async function stateFixtures(browser, w, h) {
     if (run('vizFlow')) await vizFlow(browser, w, h);
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('linkHitFlow')) await linkHitFlow(browser, w, h);
+    if (run('linkFocusFlow')) await linkFocusFlow(browser, w, h);
     if (run('longBriefingFlow')) await longBriefingFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
