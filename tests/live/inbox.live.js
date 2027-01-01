@@ -1537,8 +1537,8 @@ async function linkFocusFlow(browser, w, h) {
 // Focus after closing when the page changed meanwhile: new data takes a control of the object away, or the window takes "View all" away.
 async function focusBackFlow(browser, w, h) {
   console.log(`\n== focus after closing @ ${w}x${h}`);
-  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), it = F.queue.items.find(x => x.state === 'pending' && x.requested_at), key = 'queue:' + it.queue_id; let gen = 1, gone = false;
-  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.briefing.summary = 'A sentence of the briefing that goes on for a while. '.repeat(40); if (gone) d.queue.items.find(x => x.queue_id === it.queue_id).requested_at = null; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
+  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), it = F.queue.items.find(x => x.state === 'pending' && x.requested_at), key = 'queue:' + it.queue_id; let gen = 1, gone = false; const long = 'A sentence of the briefing that goes on for a while. '.repeat(40); let sum = long;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.briefing.summary = sum; if (gone) d.queue.items.find(x => x.queue_id === it.queue_id).requested_at = null; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
   const own = () => p.evaluate(k => [...document.querySelectorAll('#opsBody button[data-obj]')].filter(e => e.dataset.obj === k).length, key), row = p.locator(`#opsBody .row[data-obj="${key}"]`), at = () => p.evaluate(() => document.activeElement.outerHTML.slice(0, 120));
   await p.locator('#gBody .nodes>.gn').first().waitFor(); await nav(p, 'v-ops'); const before = await own(); // the graph was visited and now waits hidden, with a node of the same object
   await row.click(); await p.locator('#dTitle').waitFor(); gone = true; gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click());
@@ -1548,6 +1548,15 @@ async function focusBackFlow(browser, w, h) {
   if (w >= 1024) { const all = p.locator('.brief h2 button'), title = p.locator('.brief .pad button');
     await all.focus(); await p.keyboard.press('Control+k'); await p.locator('#cmd-input').waitFor(); await p.setViewportSize({ width: 1024, height: h }); await all.waitFor({ state: 'hidden' }); await p.keyboard.press('Escape'); await p.locator('#cmd-palette').waitFor({ state: 'hidden' });
     ok(await title.evaluate(e => e === document.activeElement), 'the search was opened from "View all" and the window narrowed: Escape returns the focus to the title', await at()); }
+  // new data redraws the briefing card: the focus stays on the title or "View all", also for the search opened from it; when "View all" goes, the title takes over
+  await p.setViewportSize({ width: w, height: h }); const B = { title: p.locator('.brief .pad button'), all: p.locator('.brief h2 button') }, wide = w >= 1024;
+  const fresh = async s => { sum = s; gen++; const old = await p.evaluateHandle(() => document.querySelector('#opsBody .brief')); await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(o => !o.isConnected, old); await p.waitForTimeout(60); };
+  for (const [what, from, text, to] of [['the title', 'title', long + 'New.', 'title'], ['the title, shorter text', 'title', 'Short.', 'title'], ['the title, no text', 'title', '', 'title'], ...(wide ? [['"View all", text still cut', 'all', long + 'Newer.', 'all'], ['"View all", text no longer cut', 'all', 'Short.', 'title'], ['"View all", no text', 'all', '', 'title']] : [])]) for (const search of [false, true]) {
+    await fresh(long); if (wide) await B.all.waitFor(); await B[from].focus(); const start = await B[from].evaluate(e => e === document.activeElement);
+    if (search) { await p.keyboard.press('Control+k'); await p.locator('#cmd-input').waitFor(); } await fresh(text); const kept = !search || await p.evaluate(() => document.activeElement.id === 'cmd-input');
+    if (search) { await p.keyboard.press('Escape'); await p.locator('#cmd-palette').waitFor({ state: 'hidden' }); }
+    ok(start && kept && await B[to].count() === 1 && await B[to].isVisible() && await B[to].evaluate(e => e === document.activeElement), `new data, focus on ${what}${search ? ', search open' : ''}: ${to === from ? 'it stays there' : 'the title takes it'}`, [start, kept, await at()]); }
+  await fresh(long); const own2 = await p.evaluate(() => { const e = document.querySelector('#opsBody .row'); e.focus(); return e.dataset.obj; }); await fresh('Short.'); ok(await p.evaluate(k => document.activeElement.matches('.row') && document.activeElement.dataset.obj === k, own2), 'new data takes the focus from nothing else', await at());
   ok(r.errs.length === 0, 'zero page errors (focus after closing)', r.errs); await r.ctx.close();
 }
 

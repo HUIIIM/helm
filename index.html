@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-c+tJLgT8SJ7rtlIMoB3S6OSOBI5Rd2M1J+sS+NsBDc0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-jS7UHoEuvqtQiYpGnsBFlNhb1vNIw/fyBqgtRj/5ucg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -600,7 +600,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v38';
+var SHELL_VERSION='v39';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -980,9 +980,11 @@ function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}
 /* Replace a container's markup only when it changed, and keep the keyboard focus on the same control across the redraw. */
 function setHtml(el,html){
   if(!el||el._html===html)return;
-  var a=document.activeElement,fk=(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null;
+  var key=function(a){return(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null},fk=key(document.activeElement),rk=key(cmdReturn);
   el.innerHTML=html;el._html=html;
-  if(fk){var n=el.querySelectorAll('[data-fk]');for(var i=0;i<n.length;i++){if(n[i].getAttribute('data-fk')===fk){n[i].focus({preventScroll:true});break}}}
+  var at=function(k){var n=el.querySelectorAll('[data-fk]');for(var i=0;i<n.length;i++){if(n[i].getAttribute('data-fk')===k)return n[i]}return null},to=fk?at(fk):null;
+  if(to)to.focus({preventScroll:true});
+  if(rk)cmdReturn=at(rk)||cmdReturn; /* the open search gives the focus back to the new copy of its opener */
 }
 /* Before the first answer (demo or configured) the page says only that it is loading: no empty state, no "not connected". */
 function isLoading(){return !snapshot&&snapshotLoading&&!snapshotError}
@@ -1025,23 +1027,25 @@ function renderProv(){
 function renderOps(){
   var b=document.getElementById('opsBody'),h='<div class="kpis"'+(isLoading()?' aria-busy="true"':'')+'>'+freshCard()+cardsHtml()+'</div>';
   if(!snapshot){setHtml(b,h+'<div class="ops"><section class="panel w12">'+ontoGapHtml()+'</section></div>');return}
-  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')<0?'data-goto':'data-obj')+'="'+more+'"'+(more==='briefing:briefing'?' hidden':'')+'>'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
+  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')<0?'data-goto':'data-obj')+'="'+more+'" data-fk="all:'+title+'"'+(more==='briefing:briefing'?' hidden':'')+'>'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
   var br=ontoGet('briefing:briefing'),qs=ontoPendAll().concat(ontoOf('queue').filter(function(x){return x.state!=='pending'}).sort(ontoByRecent)),gap=inboxGapText();
   h+='<p class="hist" id="histNote">'+esc(histNote())+'</p><div class="ops">'+
     panel('w3','vQueue',queueKnown()?ontoOf('queue').length:null,queueChart())+panel('w3','vAging',queueKnown()?pendCount():null,ageChart())+panel('w3','vFreshG',snapshot.overview?numDash(snapshot.overview.goals_total):null,goalChart())+panel('w3','vHealth',null,healthChart())+
     panel('w9','vLanes',null,laneChart())+
-    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?'<div class="sum">'+esc(br.raw.summary)+'</div>':'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>',br&&br.raw.summary?'briefing:briefing':'')+
+    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing" data-fk="brief"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?'<div class="sum">'+esc(br.raw.summary)+'</div>':'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>',br&&br.raw.summary?'briefing:briefing':'')+
     panel('w4 first','vQueueList',queueKnown()?ontoOf('queue').length||pendCount():null,qs.slice(0,14).map(ontoLine).join('')||'<div class="gap">'+esc(gap||t('oNoneAwaiting'))+'</div>','v-actions')+
     panel('w4','vGoalList',ontoOf('goal').length,ontoOf('goal').sort(function(a,c){var p=function(x){return x.ins.filter(function(l){return l.from.state==='pending'}).length};return p(c)-p(a)||c.ins.length-a.ins.length}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w4','vEvents',ontoOf('decision').length+ontoOf('activity').length,ontoOf('decision').concat(ontoOf('activity')).sort(function(a,c){return(ontoMs(c.at)||0)-(ontoMs(a.at)||0)}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w6','vMatrix',null,actorMatrix())+'</div>';
-  setHtml(b,h);briefFit();
+  var held=briefAll(document.activeElement);setHtml(b,h);briefFit(held);
 }
-/* "View all" of the briefing shows only while its text is cut, which depends on the width */
-function briefFit(){
-  var s=document.querySelector('#opsBody .brief .sum'),a=s&&document.querySelector('#opsBody .brief h2 button');if(!a||!s.offsetParent)return;
-  var cut=s.scrollHeight>s.clientHeight+1,f=document.activeElement===a,b=document.querySelector('#opsBody .brief .pad button');a.hidden=!cut;if(cut)return;
-  if(f)b.focus({preventScroll:true});if(cmdReturn===a)cmdReturn=b; /* the search gives the focus back to it on closing */
+/* "View all" of the briefing shows only while its text is cut, which depends on the width and on the data.
+   When it goes, the title takes its focus, and the search opened from it returns to the title. held: it had the focus before new data redrew the card. */
+function briefAll(e){return !!e&&e.getAttribute('data-fk')==='all:oBriefing'}
+function briefFit(held){
+  var q=function(x){return document.querySelector('#opsBody .brief '+x)},s=q('.sum'),a=q('h2 button'),f=held===true||briefAll(document.activeElement);if(s&&!s.offsetParent)return;
+  var cut=!!(s&&a)&&s.scrollHeight>s.clientHeight+1,to=cut?a:q('.pad button');if(a)a.hidden=!cut;if(!to)return;
+  if(f&&document.activeElement!==to)to.focus({preventScroll:true});if(briefAll(cmdReturn))cmdReturn=to;
 }
 if(window.ResizeObserver)new ResizeObserver(briefFit).observe(document.getElementById('opsBody'));
 
