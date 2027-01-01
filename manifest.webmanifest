@@ -1,5 +1,5 @@
 {
-  "background_color": "#FAFAF7",
+  "background_color": "#101010",
   "description": "Helm — AI company console: morning briefing, decisions and approvals",
   "display": "standalone",
   "icons": [
@@ -33,5 +33,5 @@
   "scope": ".",
   "short_name": "Helm",
   "start_url": ".",
-  "theme_color": "#FAFAF7"
+  "theme_color": "#101010"
 }
