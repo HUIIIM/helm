@@ -1386,6 +1386,44 @@ async function graphFlow(browser, w, h) {
   ok(o.errs.length === 0, 'zero page errors (graph, own source)', o.errs); await o.ctx.close();
 }
 
+// Links under labels, halos and each other: 39 made-up links on the demo goals, every one opened with a real click (tap on the phone).
+async function linkHitFlow(browser, w, h) {
+  console.log(`\n== graph canvas: links under labels @ ${w}x${h}`);
+  const D = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), phone = w < 1024, all = () => [...D.decisions, ...D.queue.items, ...D.overview.recent_activity].filter(x => x.subject_ref), goals = D.goals.slice(0, 6).map(g => g.id);
+  for (let i = 0; all().length < 39; i++) { const ref = goals[[0, 0, 1, 0, 2, 1, 3][i % 7]]; if (i % 2) D.decisions.push({ ...D.decisions[0], id: 'hit-d-' + i, display_title: 'A decision with a fairly long title ' + i, subject_ref: ref }); else D.queue.items.push({ ...D.queue.items[0], queue_id: 'hit-q-' + i, display_title: 'A queue item with a fairly long title ' + i, subject_ref: ref }); }
+  const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', touch: phone, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
+  const press = (x, y) => phone ? p.touchscreen.tap(x, y) : p.mouse.click(x, y), hash = () => p.evaluate(() => decodeURIComponent(location.hash).replace('#/graph', '').slice(1)), N = '#gBody .nodes>.gn';
+  const back = async () => { if (await hash()) { await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); } await p.evaluate(() => document.querySelector('[data-gv="fit"]').click()); await p.waitForTimeout(30); }; // opening moves the view: frame it again
+  // points of every link where the pointer finds that link, the roomiest first; "lab": points that lie on a shown label
+  const scan = () => p.evaluate(() => {
+    const box = e => e.getBoundingClientRect(), bd = [...document.querySelectorAll('#gBody .nodes .bd')].map(box), lb = [...document.querySelectorAll('#gBody .lb:not(.hid) text')].map(box);
+    return [...document.querySelectorAll('#gBody path.hit')].map(e => { const L = e.getTotalLength(), pts = []; let lab = null, under = 0;
+      for (let i = 1; i < 40; i++) { const m = e.getPointAtLength(L * i / 40).matrixTransform(e.getScreenCTM()), rim = Math.min(...bd.map(b => Math.hypot(b.x + b.width / 2 - m.x, b.y + b.height / 2 - m.y) - b.width / 2)), on = lb.some(b => m.x > b.left + 1 && m.x < b.right - 1 && m.y > b.top + 1 && m.y < b.bottom - 1);
+        if (on && rim > 4) { under++; if (!lab || rim > lab[2]) lab = [m.x, m.y, rim]; } if (document.elementFromPoint(m.x, m.y) === e) pts.push([m.x, m.y, rim]); }
+      return { k: e.dataset.obj, at: pts.sort((a, b) => b[2] - a[2])[0], lab }; }); });
+  let L = await scan(); ok(L.length === 39 && L.every(x => x.at), 'every link can be reached with the pointer (39)', [L.length, L.filter(x => !x.at).map(x => x.k)]);
+  const open1 = async pick => { const bad = []; let n = 0; for (const k of L.map(x => x.k)) { const x = (await scan()).find(y => y.k === k), q = pick(x); if (!q) continue; n++; await press(q[0], q[1]); await p.waitForTimeout(30); const s = await hash(); if (s !== k) bad.push([k, s]); await back(); } return [n, bad]; };
+  let [n, bad] = await open1(x => x.at); ok(n === 39 && bad.length === 0, `a ${phone ? 'tap' : 'click'} on each link opens that link (${n - bad.length}/39)`, bad);
+  [n, bad] = await open1(x => x.lab); ok(n > 0 && bad.length === 0, `also where a label lies on it (${n} links)`, [n, bad]); console.log('  links pressed through a label: ' + n);
+  // labels and nodes keep their own use
+  const spot = () => p.evaluate(() => { for (const u of document.querySelectorAll('#gBody .un[data-obj]')) { const b = u.querySelector('.lh').getBoundingClientRect(); for (let i = 1; i < 12; i++) { const x = b.left + b.width * i / 12, y = b.top + b.height / 2, e = b.width && document.elementFromPoint(x, y); if (e && e.matches('.lh') && e.parentNode === u) return { k: u.dataset.obj, x, y }; } } return null; });
+  let s = await spot(); await press(s.x, s.y); await p.waitForTimeout(30); ok(await hash() === s.k, 'a label off the links still opens its object', [s, await hash()]); await back();
+  const mid = k => p.evaluate(k => { const b = [...document.querySelectorAll('#gBody .nodes>.gn')].find(e => e.dataset.n === k).querySelector('.bd').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, k);
+  bad = []; for (const k of await p.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.dataset.obj).map(e => e.dataset.n), N)) { const c = await mid(k); await press(c[0], c[1]); await p.waitForTimeout(20); if (await hash() !== k) bad.push([k, await hash()]); await back(); }
+  ok(bad.length === 0, 'the middle of every node opens the node', bad);
+  if (!phone) {
+    s = await spot(); await p.mouse.move(s.x, s.y); ok(await p.locator(N + '.at').getAttribute('data-n') === s.k, 'pointing at a label lights up its node');
+    const a = await mid(s.k); await p.mouse.down(); await p.mouse.move(s.x + 30, s.y + 20, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60); const b = await mid(s.k);
+    ok(Math.hypot(b[0] - a[0] - 30, b[1] - a[1] - 20) < 2 && await hash() === '', 'a label still drags its node', [a, b]);
+    bad = []; for (const x of await scan()) { await p.mouse.move(x.at[0], x.at[1]); const q = await p.evaluate(() => [[...document.querySelectorAll('#gBody .hit.nb')].map(e => e.dataset.obj).join(), document.getElementById('tip').textContent]), tip = await p.evaluate(k => [...document.querySelectorAll('#gBody .hit')].find(e => e.dataset.obj === k).dataset.tip, x.k); if (q[0] !== x.k || q[1] !== tip) bad.push([x.k, q]); }
+    ok(bad.length === 0, 'highlight and tooltip name the link a click would open', bad.slice(0, 3));
+    const g = await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')), e = (await scan())[0].at; await p.mouse.move(e[0], e[1]); await p.mouse.down(); await p.mouse.move(e[0] + 30, e[1] + 20, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60);
+    ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
+  }
+  await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
+  ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
+}
+
 async function stateFixtures(browser, w, h) {
   console.log(`\n== not-connected / empty / legacy / local-only @ ${w}x${h}`);
   let r = await open(browser, w, h, 'snapshot.queue-not-connected.json', { dsf: 2 });
@@ -1468,6 +1506,7 @@ async function stateFixtures(browser, w, h) {
     if (run('ontologyFlow')) await ontologyFlow(browser, w, h);
     if (run('vizFlow')) await vizFlow(browser, w, h);
     if (run('graphFlow')) await graphFlow(browser, w, h);
+    if (run('linkHitFlow')) await linkHitFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);

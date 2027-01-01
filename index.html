@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-ufSKuZ+oB0OIVUUItAk01BJcSyd4qfffs6qR/rasBzE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-LEwROLsIyWw7uMr7ivatPQtlWrw7KyBzeBGto4MejQ0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -287,16 +287,19 @@ button.gn:hover{border-color:var(--ink)}
 .g-mq{position:absolute;border:1px solid var(--ink);background:var(--tint);pointer-events:none}
 svg.gcv{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 .gcv path.ln,.gcv path.hit{vector-effect:non-scaling-stroke}
+/* what the pointer finds, top first: node shape, the line of a link, the 14 px strip of a link, the wider target of a node (halo and label) */
+.gcv path.wd{fill:none;stroke:transparent;stroke-width:14;vector-effect:non-scaling-stroke;pointer-events:stroke;cursor:pointer}.gcv path.hit{stroke-width:1}.gcv path.hit:focus-visible{stroke-width:14}
+.gcv path.ln,.gcv .hc,.gcv .lb{pointer-events:none}.gcv .un>*{fill:transparent;stroke:none}.gcv .un[data-obj]{cursor:pointer}
 .gcv .zone rect{fill:var(--paper);fill-opacity:.7;stroke:var(--edge);stroke-dasharray:5 4;vector-effect:non-scaling-stroke}.gcv .zone text{font-size:11px;fill:var(--sub)}
 g.gn{outline:none}.gcv .gn[data-obj]{cursor:pointer}
 g.gn .bd{fill:var(--chip);stroke:var(--g2);stroke-width:1.5}g.gn .ic{fill:none;stroke:var(--ink-2);stroke-width:1.4}
 g.gn.goal .bd{fill:var(--g1);stroke:var(--g1)}g.gn.decision .bd{fill:var(--g2);stroke:var(--g2)}g.gn.queue .bd{fill:var(--hairline);stroke:var(--g2)}g.gn.pd .bd{fill:var(--signal);stroke:var(--signal)}
 g.gn.goal .ic,g.gn.decision .ic{stroke:var(--chip);color:var(--chip)}g.gn.pd .ic{stroke:var(--on-signal)}g.gn.activity .bd{stroke:var(--sub);stroke-dasharray:2 2}g.gn.ghost .bd{stroke:var(--sub);stroke-dasharray:3 3}
-.hc,.lh{fill:transparent;stroke:none}.bk{fill:var(--chip)}.mk{stroke:var(--c);stroke-width:1.6;fill:none}.mk.fl,.mt{fill:var(--c)}
+.hc{fill:transparent;stroke:none}.bk{fill:var(--chip)}.mk{stroke:var(--c);stroke-width:1.6;fill:none}.mk.fl,.mt{fill:var(--c)}
 .gcv .lb text{font-size:11px;fill:var(--ink);paint-order:stroke;stroke:var(--chip);stroke-width:3px;stroke-linejoin:round;pointer-events:none}.gcv .goal .lb text{font-weight:600}.gcv .ghost .lb text{font-family:var(--mono);fill:var(--sub)}
 .gcv .lb .sw{fill:currentColor;font-weight:400}
-.gcv .lb.hid{display:none}.gcv .gn:hover .lb,.gcv .gn:focus .lb,.gcv .gn.drag .lb,.gcv.hv .gn.nb .lb{display:inline}
-.gcv .gn.sel .hc,.gcv .gn:hover .hc,.gcv .gn:focus-visible .hc,.gcv .gn.drag .hc{fill:var(--tint);stroke:var(--ink);stroke-width:2}.gcv .gn.org .hc{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3}.gcv .gn.sel .hc{stroke-width:3}
+.gcv .lb.hid{display:none}.gcv .gn:hover .lb,.gcv .gn.at .lb,.gcv .gn:focus .lb,.gcv .gn.drag .lb,.gcv.hv .gn.nb .lb{display:inline}
+.gcv .gn.sel .hc,.gcv .gn:hover .hc,.gcv .gn.at .hc,.gcv .gn:focus-visible .hc,.gcv .gn.drag .hc{fill:var(--tint);stroke:var(--ink);stroke-width:2}.gcv .gn.org .hc{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3}.gcv .gn.sel .hc{stroke-width:3}
 .gcv .gn.out{opacity:.4}
 .loose{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:6px;margin-top:8px}
 .g-loose-h{margin-top:16px;font-size:11px;color:var(--sub)}
@@ -595,7 +598,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v30';
+var SHELL_VERSION='v31';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -1274,12 +1277,14 @@ function drawEdges(root){
 }
 /* Pointing at a node or an edge lights up what it is linked to. */
 function graphHover(ev){
-  var g=ev.target.closest?ev.target.closest('.graph'):null;document.querySelectorAll('.graph.hv').forEach(function(x){x.classList.remove('hv');x.querySelectorAll('.nb').forEach(function(n){n.classList.remove('nb')})});
-  if(!g)return;var n=ev.target.closest('[data-n]'),e=ev.target.closest('.hit'),k=n&&n.getAttribute('data-n'),on={};if(!n&&!e)return;
+  var g=ev.target.closest?ev.target.closest('.graph'):null;document.querySelectorAll('.graph.hv').forEach(function(x){x.classList.remove('hv');x.querySelectorAll('.nb,.at').forEach(function(n){n.classList.remove('nb','at')})});
+  if(!g)return;var n=ev.target.closest('[data-n],[data-l]'),e=n?null:gvLinkAt(ev),k=n&&gvKeyAt(n),on={};if(!n&&!e)return;
   g.querySelectorAll('path').forEach(function(p){var a=p.getAttribute('data-a'),z=p.getAttribute('data-z');if(n?(a===k||z===k):(a===e.getAttribute('data-a')&&z===e.getAttribute('data-z'))){p.classList.add('nb');on[a]=on[z]=1}});
-  if(n)on[k]=1;g.querySelectorAll('[data-n]').forEach(function(x){if(on[x.getAttribute('data-n')])x.classList.add('nb')});g.classList.add('hv');
+  if(n)on[k]=1;g.querySelectorAll('[data-n]').forEach(function(x){if(on[x.getAttribute('data-n')])x.classList.add('nb');if(n&&x.getAttribute('data-n')===k)x.classList.add('at')});g.classList.add('hv');
 }
 document.addEventListener('mouseover',graphHover);
+/* two lines inside one strip: the highlight follows the nearest */
+document.addEventListener('mousemove',function(ev){var e=!gp.mode&&ev.target.closest&&ev.target.closest('.gcv .hit,.gcv .wd')?gvLinkAt(ev):null;if(e&&!e.classList.contains('nb'))graphHover(ev)});
 /* One step outwards from the selected object (one type) or from everything reached so far (a ring); "back" takes the last step off. */
 function searchAround(k){
   var set=aroundSet(),x=ontoGet(ontoSel),phone=!isDesktop()&&!!ontoSel;
@@ -1415,8 +1420,14 @@ function gvMark(s){
 function gvNodeHtml(n,cls){
   var x=n.x,k=esc(n.k),y=n.r+GV_LH;
   return '<g class="gn '+n.type+(x&&x.state==='pending'?' pd':'')+(cls?' '+cls:'')+'" data-n="'+k+'"'+(x?' data-obj="'+k+'" data-fk="n:'+k+'" tabindex="0" role="link" aria-label="'+esc(joinParts([ontoTypeLabel(x.type),ontoName(x),n.st?ontoStateLabel(x.state):null]))+'"':'')+(n.l.cut?' data-tip="'+esc(ontoName(x)||n.k)+'"':'')+'><g class="sh"><circle class="hc" r="'+(n.r+6)+'"/>'+gvShape(n.type,n.r)+gvGlyph(n.type,n.type==='activity'?.75:1.1)+(n.st?'<g class="st-'+x.state+'" transform="translate('+(n.r-1)+' '+(1-n.r)+')">'+gvMark(x.state)+'</g>':'')+'</g>'+
-    '<g class="lb"><rect class="lh" x="'+(-n.l.w/2-2).toFixed(1)+'" y="-11" width="'+(n.l.w+4).toFixed(1)+'" height="'+n.h+'"/><text text-anchor="middle">'+n.l.t.map(function(s,i){return '<tspan x="0" y="'+i*GV_LH+'">'+esc(s)+'</tspan>'}).join('')+(n.st?'<tspan class="sw st-'+x.state+'" x="0" y="'+n.l.t.length*GV_LH+'">'+esc(ontoStateLabel(x.state))+'</tspan>':'')+'</text></g></g>';
+    '<g class="lb"><text text-anchor="middle">'+n.l.t.map(function(s,i){return '<tspan x="0" y="'+i*GV_LH+'">'+esc(s)+'</tspan>'}).join('')+(n.st?'<tspan class="sw st-'+x.state+'" x="0" y="'+n.l.t.length*GV_LH+'">'+esc(ontoStateLabel(x.state))+'</tspan>':'')+'</text></g></g>';
 }
+/* The wider target of a node, drawn under the links: halo and label still open, drag and light up the node, but never cover a link. */
+function gvUnderHtml(n){
+  var k=esc(n.k);
+  return '<g class="un" data-l="'+k+'"'+(n.x?' data-obj="'+k+'"':'')+(n.l.cut?' data-tip="'+esc(ontoName(n.x)||n.k)+'"':'')+'><circle class="uh" r="'+(n.r+6)+'"/><rect class="lh" x="'+(-n.l.w/2-2).toFixed(1)+'" y="-11" width="'+(n.l.w+4).toFixed(1)+'" height="'+n.h+'"/></g>';
+}
+function gvKeyAt(el){var n=el.closest('[data-n],[data-l]');return n?n.getAttribute('data-n')||n.getAttribute('data-l'):null}
 function gvLegend(){
   var li=function(svg,l,n){return '<li><svg width="20" height="20" viewBox="-20 -20 40 40" aria-hidden="true">'+svg+'</svg>'+esc(l)+(n===undefined?'':' <span class="n">'+n+'</span>')+'</li>'};
   var ss=ONTO_STATES.filter(function(s){return s!=='none'&&onto.list.some(function(x){return x.state===s})});
@@ -1436,14 +1447,15 @@ function gvRender(b,sx,sl){
   var btn=function(k,l,x){return '<button type="button" class="chip" data-gv="'+k+'" data-fk="gv:'+k+'"'+(x||'')+'>'+l+'</button>'};
   h='<div class="g-head">'+gvLegend()+'<div class="g-ctl" role="group" aria-label="'+esc(t('gView'))+'">'+btn('out','−',' aria-label="'+esc(t('gOut'))+'"')+btn('in','+',' aria-label="'+esc(t('gIn'))+'"')+btn('area',esc(t('gArea')),' aria-pressed="false" data-tip="'+esc(t('gAreaTip'))+'"')+btn('fit',esc(t('gFit')))+btn('reset',esc(t('gReset')))+'</div></div>'+
     '<div class="g-stage"><svg class="graph gcv" role="group" aria-label="'+esc(t('navGraph'))+'"><g class="vp">'+(gv.zone&&ks.some(function(k){return gv.by[k].isl})?'<g class="zone"><rect rx="4"/><text>'+esc(t('oGLooseH'))+' · '+ks.filter(function(k){return gv.by[k].isl}).length+'</text></g>':'')+
-    '<g class="edges">'+gv.edges.filter(function(e){return e.on}).map(function(e){var l=e.l,at='" data-a="'+esc(e.a)+'" data-z="'+esc(e.z)+'"';return '<path class="ln'+(l.to?'':' ghost')+(l.from.state==='pending'?' pd':'')+(e.hot?' hi':(near?' lo':''))+at+'/><path class="hit" tabindex="0" role="link" data-obj="'+esc(e.k)+'" data-fk="'+esc(e.k)+at+' aria-label="'+esc(t('gEdgeAria',{a:ontoName(l.from),b:l.to?ontoName(l.to):l.ref}))+'" data-tip="'+esc(ontoName(l.from)+' → '+(l.to?ontoName(l.to):l.ref)+' · subject_ref')+'"/>'}).join('')+'</g>'+
+    '<g class="under">'+ks.map(function(k){return gvUnderHtml(gv.by[k])}).join('')+'</g><g class="reach">'+gv.edges.filter(function(e){return e.on}).map(function(e){return '<path class="wd" data-a="'+esc(e.a)+'" data-z="'+esc(e.z)+'"/>'}).join('')+'</g><g class="edges">'+gv.edges.filter(function(e){return e.on}).map(function(e){var l=e.l,at='" data-a="'+esc(e.a)+'" data-z="'+esc(e.z)+'"';return '<path class="ln'+(l.to?'':' ghost')+(l.from.state==='pending'?' pd':'')+(e.hot?' hi':(near?' lo':''))+at+'/><path class="hit" tabindex="0" role="link" data-obj="'+esc(e.k)+'" data-fk="'+esc(e.k)+at+' aria-label="'+esc(t('gEdgeAria',{a:ontoName(l.from),b:l.to?ontoName(l.to):l.ref}))+'" data-tip="'+esc(ontoName(l.from)+' → '+(l.to?ontoName(l.to):l.ref)+' · subject_ref')+'"/>'}).join('')+'</g>'+
     '<g class="nodes">'+ks.map(function(k){var n=gv.by[k];return gvNodeHtml(n,(k===ontoSel?'sel':'')+(near&&!near[k]?' lo':'')+(n.out?' out':'')+(k===org?' org':''))}).join('')+'</g></g></svg><div class="g-mq" hidden></div></div>';
   setHtml(b,h);
   var svg=b.querySelector('svg.gcv');
   if(svg!==gv.svg){
     gv.svg=svg;gv.stage=svg.parentNode;gv.vp=svg.querySelector('.vp');gv.el=Object.create(null);gv.lk=null;
     svg.querySelectorAll('.nodes>.gn').forEach(function(g){gv.el[g.getAttribute('data-n')]={g:g,sh:g.querySelector('.sh'),lb:g.querySelector('.lb')}});
-    gv.eel=[];svg.querySelectorAll('.edges>.ln').forEach(function(p){gv.eel.push({ln:p,hit:p.nextSibling,a:p.getAttribute('data-a'),z:p.getAttribute('data-z')})});
+    svg.querySelectorAll('.under>.un').forEach(function(g){var e=gv.el[g.getAttribute('data-l')];e.un=g;e.uh=g.firstChild;e.lh=g.lastChild});
+    gv.eel=[];var wd=svg.querySelectorAll('.reach>.wd');svg.querySelectorAll('.edges>.ln').forEach(function(p,i){gv.eel.push({ln:p,hit:p.nextSibling,wd:wd[i],a:p.getAttribute('data-a'),z:p.getAttribute('data-z')})});
   }
   if(gv.area)gvArea(true);
   /* on a phone the canvas ends above the tab bar */
@@ -1483,16 +1495,16 @@ function gvPaint(key){
   if(!key){gv.vp.setAttribute('transform','translate('+v.x.toFixed(2)+' '+v.y.toFixed(2)+') scale('+v.k.toFixed(4)+')');gv.stage.style.backgroundPosition=v.x.toFixed(1)+'px '+v.y.toFixed(1)+'px'}
   if(all||key){
     if(key){gvSide(key);gv.edges.forEach(function(e){if(e.z===key)gvSide(e.a)})}
-    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)e.lb.setAttribute('transform','translate(0 '+(n.up?-(n.r+8)*nk:(n.r+2)*nk).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')};
+    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)[e.lb,e.lh].forEach(function(b){b.setAttribute('transform','translate(0 '+(n.up?-(n.r+8)*nk:(n.r+2)*nk).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')})};
     (key?[key]:Object.keys(gv.el)).forEach(function(k){
-      var e=gv.el[k],p=gv.pos[k];if(!e||!p)return;e.g.setAttribute('transform','translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')');
-      if(all){e.sh.setAttribute('transform','scale('+nk.toFixed(3)+')');side(k)}
+      var e=gv.el[k],p=gv.pos[k];if(!e||!p)return;[e.g,e.un].forEach(function(g){g.setAttribute('transform','translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')')});
+      if(all){[e.sh,e.uh].forEach(function(g){g.setAttribute('transform','scale('+nk.toFixed(3)+')')});side(k)}
     });
     gv.eel.forEach(function(e){
       if(key){if(e.a!==key&&e.z!==key)return;side(e.a)}var p=gv.pos[e.a],q=gv.pos[e.z];if(!p||!q||!gv.by[e.z])return;
       var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,r=Math.min(d*.8,(gv.by[e.z].r+4)*nk),s=6*nk,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
       var ln='M'+f(p[0])+' '+f(p[1])+'L'+f(x)+' '+f(y);
-      e.ln.setAttribute('d',ln+'M'+f(x-ux*s*1.5-uy*s)+' '+f(y-uy*s*1.5+ux*s)+'L'+f(x)+' '+f(y)+'L'+f(x-ux*s*1.5+uy*s)+' '+f(y-uy*s*1.5-ux*s));e.hit.setAttribute('d',ln)});
+      e.ln.setAttribute('d',ln+'M'+f(x-ux*s*1.5-uy*s)+' '+f(y-uy*s*1.5+ux*s)+'L'+f(x)+' '+f(y)+'L'+f(x-ux*s*1.5+uy*s)+' '+f(y-uy*s*1.5-ux*s));e.hit.setAttribute('d',ln);e.wd.setAttribute('d',ln);e.s=[p[0],p[1],x,y]});
     if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
   gvLabels(lk,nk);
@@ -1504,13 +1516,20 @@ function gvLabels(lk,nk){
   ns.map(function(n){return[rank(n),n]}).sort(function(a,b){return a[0]-b[0]}).forEach(function(a){
     var n=a[1],p=gv.pos[n.k],s=lk*v.k,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y+(n.up?-(n.r+8)*nk*v.k-n.h*s:(n.r+2)*nk*v.k),b=[x-n.l.w/2*s,y,x+n.l.w/2*s,y+n.h*s];
     var over=function(q){return b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]},hide=n.k!==ontoSel&&n.k!==gp.node&&((gv.fit&&(b[0]<0||b[1]<0||b[2]>gv.w||b[3]>gv.h))||put.some(over)||dots.some(function(q){return q[4]!==n.k&&(q[5]||n.type!=='goal')&&over(q)}));if(!hide)put.push(b);
-    gv.el[n.k].lb.classList.toggle('hid',hide)});
+    gv.el[n.k].lb.classList.toggle('hid',hide);gv.el[n.k].lh.style.display=hide?'none':''});
 }
 /* ---- pointer: mouse, pen and touch through one path. Mouse: drag a node, drag the ground to pan, Shift+drag for a region.
    Touch: one finger pans, two pinch, a long press picks a node up. A tap or click without movement stays a click. ---- */
 var gp={pts:{},mode:null,want:null,node:null,timer:null,mute:false,touch:false,raf:0,dirty:null};
 function gvFrame(k){gp.dirty=gp.dirty===null||gp.dirty===k?k:'*';if(!gp.raf)gp.raf=requestAnimationFrame(function(){gp.raf=0;var d=gp.dirty;gp.dirty=null;if(gv.svg&&gv.stage.isConnected)gvPaint(d&&d!=='*'?d:null)})}
 function gvXY(ev){var r=gv.stage.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
+/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last. */
+function gvLinkAt(ev,q,el){
+  var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
+  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,best=null,bd=Infinity;
+  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k-(e.hit===on?.5:0);if(d<bd){bd=d;best=e.hit}});
+  gv.ld=Math.max(0,bd);return best||on;
+}
 function gvMode(m){gp.mode=m;clearTimeout(gp.timer);if(gv.stage)gv.stage.setAttribute('data-mode',m||'')}
 function gvPick(){gvMode('drag');var e=gv.el[gp.node],p=gv.pos[gp.node];if(!e||!p){gvMode('none');return}gp.from=[p[0],p[1]];e.g.classList.add('drag')}
 function gvBoxDraw(q){var m=gv.stage.querySelector('.g-mq'),s=gp.start;m.hidden=!q;if(q){m.style.left=Math.min(s[0],q[0])+'px';m.style.top=Math.min(s[1],q[1])+'px';m.style.width=Math.abs(q[0]-s[0])+'px';m.style.height=Math.abs(q[1]-s[1])+'px'}}
@@ -1528,7 +1547,7 @@ function gvEnd(ok){
     gp.touch=ev.pointerType==='touch';var q=gvXY(ev);gp.pts[ev.pointerId]=q;
     var two=ids();if(two.length===2){gvBoxDraw(null);if(gp.mode==='drag')gvEnd(false);gvMode('pinch');gp.node=null;gp.mute=true;hold();var a=gp.pts[two[0]],c=gp.pts[two[1]];gp.base={d:Math.hypot(a[0]-c[0],a[1]-c[1])||1,m:[(a[0]+c[0])/2,(a[1]+c[1])/2],v:{x:gv.view.x,y:gv.view.y,k:gv.view.k}};return}
     if(two.length>2)return;
-    var n=ev.target.closest('[data-n]');gvMode(null);gp.start=q;gp.last=null;gp.moved=false;gp.v0=[gv.view.x,gv.view.y];gp.node=n&&ev.button===0?n.getAttribute('data-n'):null;
+    var n=gvKeyAt(ev.target);gvMode(null);gp.start=q;gp.last=null;gp.moved=false;gp.v0=[gv.view.x,gv.view.y];gp.node=n&&ev.button===0?n:null;
     gp.want=(gv.area||ev.shiftKey)&&ev.button===0?'area':(gp.node&&!gp.touch?'drag':'pan');
     if(gp.touch&&gp.node&&gp.want==='pan')gp.timer=setTimeout(function(){if(!gp.mode&&gp.node){gvPick();gp.start=gp.pts[ids()[0]]||gp.start;hold()}},380);
   });
@@ -1554,11 +1573,15 @@ function gvEnd(ok){
     if(!live(ev))return;ev.preventDefault();if(gp.mode)return;
     var d=ev.deltaY*(ev.deltaMode===1?16:(ev.deltaMode===2?gv.h:1)),q=gvXY(ev);gvZoomAt(q[0],q[1],gv.view.k*Math.exp(-Math.max(-150,Math.min(150,d))*(ev.ctrlKey?.01:.0018)));gvFrame(null);
   },{passive:false});
-  /* the click that ends a drag is not a click; a finger may miss a small node by a little */
+  /* the click that ends a drag is not a click; a finger may miss a small node by a little, but on a link the nearer of the two counts: the rim of the node or the line */
   b.addEventListener('click',function(ev){
     if(!live(ev)&&ev.target!==b)return;if(gp.mute){gp.mute=false;ev.stopPropagation();return}
-    if(!gp.touch||!live(ev)||ev.target.closest('.lb'))return;
-    var q=gvXY(ev),best=null,bd=24;Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],d=Math.hypot(p[0]*gv.view.k+gv.view.x-q[0],p[1]*gv.view.k+gv.view.y-q[1]);if(gv.by[k].x&&d<bd){bd=d;best=k}});
+    if(!live(ev)||!ev.detail||!gp.start)return;
+    /* read the press, not the click: a click comes in whole pixels, and a browser may move a tap to a target it guesses */
+    var q=gp.start,v=gv.view,r=gv.stage.getBoundingClientRect(),el=gp.touch&&document.elementFromPoint(q[0]+r.left,q[1]+r.top)||ev.target,own=gvKeyAt(el),ln=gvLinkAt(ev,q,el),best=null,bd=24;
+    if(own&&gv.by[own]&&gv.by[own].x)best=own;
+    else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*gvNk(v.k)*v.k<gv.ld)){bd=d;best=k}});
+    if(!best&&ln)best=ln.getAttribute('data-obj');
     if(best){ev.stopPropagation();ontoSelect(best)}
   },true);
   /* keyboard: a node reached with Tab or the arrows comes into view */
@@ -1847,10 +1870,10 @@ function laneChart(){
 /* ---- tooltip: the exact value of a mark on hover or focus ---- */
 (function(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
-  var show=function(ev){var n=ev.target.closest?ev.target.closest('[data-tip]'):null;if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+  var show=function(ev){var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
     tip.textContent=n.getAttribute('data-tip');tip.hidden=false;var r=n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
-  document.addEventListener('mouseover',show);document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
+  document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&ev.target.closest('.gcv .hit,.gcv .wd'))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
 })();
 /* G8-4 Pending inbox (Helm slice 3).
    Data: ONE section of the snapshot projection, the queue-mirror section (`queue`; the same shape is also accepted
