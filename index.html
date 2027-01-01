@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-LFO9Pa+WogWFd8Esd2DsKRJUZHYpMPmislG9lwVYnRg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-3gPrBppXoxh7sJQc92VWr59HNjog6uxeR8XFNwrsn4k='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -1510,6 +1510,7 @@ function gvPaint(key){
     if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
   gvLabels(lk,nk);
+  if(!key)gvRehover();
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
 function gvLabels(lk,nk){
@@ -1531,7 +1532,17 @@ function gvXY(ev){
   if(m&&/^mouse/.test(ev.type)&&Math.abs(m[0]-x)<=1&&Math.abs(m[1]-y)<=1){x=m[0];y=m[1]}
   return[x-r.left,y-r.top];
 }
-['pointerover','pointermove'].forEach(function(n){document.addEventListener(n,function(ev){gp.at=[ev.clientX,ev.clientY]},true)});
+['pointerover','pointermove'].forEach(function(n){document.addEventListener(n,function(ev){gp.at=[ev.clientX,ev.clientY];gp.rest=ev.pointerType!=='touch';gp.keys=false},true)});
+document.addEventListener('pointerout',function(ev){if(!ev.relatedTarget)gp.rest=false},true);
+document.addEventListener('wheel',function(){gp.keys=false},{capture:true,passive:true});document.addEventListener('keydown',function(){gp.keys=true},true);
+/* The view can change under a pointer that rests (zoom, Fit, new data), and the browser then sends no event: point again at what is there now.
+   A tooltip that belongs to the keyboard focus stays. */
+function gvRehover(){
+  if(!gp.rest||gp.mode||!gv.stage||!gv.stage.isConnected)return;
+  var e=document.elementFromPoint(gp.at[0],gp.at[1]),a=document.activeElement;if(!e||!(e.closest('.gcv')||gv.stage.querySelector('.graph.hv')||gv.stage.closest('.graph.hv')))return;
+  gp.quiet=gp.keys&&!!a&&a!==document.body&&a.matches(':focus-visible');
+  e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:gp.at[0],clientY:gp.at[1]}));gp.quiet=false;
+}
 /* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
    Lines within a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
 function gvLinkAt(ev,q,el){
@@ -1883,7 +1894,7 @@ function laneChart(){
 /* ---- tooltip: the exact value of a mark on hover or focus ---- */
 (function(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
-  var show=function(ev){var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+  var show=function(ev){if(gp.quiet)return;var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
     tip.textContent=n.getAttribute('data-tip');tip.hidden=false;var r=n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
   document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&ev.target.closest('.gcv .hit,.gcv .wd'))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
