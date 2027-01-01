@@ -1534,6 +1534,23 @@ async function linkFocusFlow(browser, w, h) {
   ok(r.errs.length === 0, 'zero page errors (link focus)', r.errs); await r.ctx.close();
 }
 
+// Focus after closing when the page changed meanwhile: new data takes a control of the object away, or the window takes "View all" away.
+async function focusBackFlow(browser, w, h) {
+  console.log(`\n== focus after closing @ ${w}x${h}`);
+  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), it = F.queue.items.find(x => x.state === 'pending' && x.requested_at), key = 'queue:' + it.queue_id; let gen = 1, gone = false;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.briefing.summary = 'A sentence of the briefing that goes on for a while. '.repeat(40); if (gone) d.queue.items.find(x => x.queue_id === it.queue_id).requested_at = null; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
+  const own = () => p.evaluate(k => [...document.querySelectorAll('#opsBody button[data-obj]')].filter(e => e.dataset.obj === k).length, key), row = p.locator(`#opsBody .row[data-obj="${key}"]`), at = () => p.evaluate(() => document.activeElement.outerHTML.slice(0, 120));
+  await p.locator('#gBody .nodes>.gn').first().waitFor(); await nav(p, 'v-ops'); const before = await own(); // the graph was visited and now waits hidden, with a node of the same object
+  await row.click(); await p.locator('#dTitle').waitFor(); gone = true; gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click());
+  for (let i = 0; i < 60 && await own() === before; i++) await p.waitForTimeout(50); const after = await own();
+  await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' });
+  ok(before > 1 && after === before - 1 && await row.evaluate(e => e === document.activeElement), 'new data took the timeline mark of the object away: Escape still returns the focus to the row', [before, after, await at()]);
+  if (w >= 1024) { const all = p.locator('.brief h2 button'), title = p.locator('.brief .pad button');
+    await all.focus(); await p.keyboard.press('Control+k'); await p.locator('#cmd-input').waitFor(); await p.setViewportSize({ width: 1024, height: h }); await all.waitFor({ state: 'hidden' }); await p.keyboard.press('Escape'); await p.locator('#cmd-palette').waitFor({ state: 'hidden' });
+    ok(await title.evaluate(e => e === document.activeElement), 'the search was opened from "View all" and the window narrowed: Escape returns the focus to the title', await at()); }
+  ok(r.errs.length === 0, 'zero page errors (focus after closing)', r.errs); await r.ctx.close();
+}
+
 async function stateFixtures(browser, w, h) {
   console.log(`\n== not-connected / empty / legacy / local-only @ ${w}x${h}`);
   let r = await open(browser, w, h, 'snapshot.queue-not-connected.json', { dsf: 2 });
@@ -1618,6 +1635,7 @@ async function stateFixtures(browser, w, h) {
     if (run('graphFlow')) await graphFlow(browser, w, h);
     if (run('linkHitFlow')) await linkHitFlow(browser, w, h);
     if (run('linkFocusFlow')) await linkFocusFlow(browser, w, h);
+    if (run('focusBackFlow')) await focusBackFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
