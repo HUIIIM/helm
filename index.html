@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-mER08XPKUoInRuhKfoRl2Vrs2/9XWiQy6rxqwQ7Sl4U='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-w8gnrsSRqkTQsTnFQJMOB5is47vq603iSgd3dinPmxI='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <title>Helm · 我的 AI 团队</title>
@@ -600,7 +600,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v36';
+var SHELL_VERSION='v37';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -940,7 +940,7 @@ function queueKnown(){return !!(snapshot&&(snapshot.queue?snapshot.queue.status=
 function ontoPending(){return ontoOf('queue').filter(function(x){return x.state==='pending'&&(x.legacy||inboxBucket(x.raw)==='todo')}).sort(function(a,b){var x=ontoMs(a.raw.requested_at),y=ontoMs(b.raw.requested_at);return(x===null?Infinity:x)<(y===null?Infinity:y)?-1:((x===null?Infinity:x)>(y===null?Infinity:y)?1:0)})}
 
 /* ---- route: #/view or #/view/type:id. The hash never leaves the browser. ---- */
-var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoReturn=null;
+var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoReturn=null,ontoFrom=-1;
 var ONTO_VIEWS=['v-ops','v-objects','v-actions','v-graph','v-onto'];
 var ALL_VIEWS=ONTO_VIEWS.concat(['v-plan','v-team','v-chat','v-me']);
 function routeRead(){
@@ -961,8 +961,10 @@ function routeApply(){
 }
 function navMore(open){var n=document.getElementById('nav');n.classList.toggle('more',open);document.getElementById('navMore').setAttribute('aria-expanded',open?'true':'false')}
 function showView(id){ontoWide=false;routeGo(id,null);document.getElementById('main').scrollTop=0;window.scrollTo(0,0)}
-function ontoSelect(key){
-  if(!ontoSel)ontoReturn=key;
+/* One object can have several controls in a view (a row, its mark on the timeline): remember which of them opened the detail. */
+function ontoCtls(key){return Array.prototype.filter.call(document.querySelectorAll('#main [data-obj]'),function(e){return e.getAttribute('data-obj')===key&&(e.tagName==='BUTTON'||e.hasAttribute('data-n'))})}
+function ontoSelect(key,el){
+  if(!ontoSel){ontoReturn=key;ontoFrom=ontoCtls(key).indexOf(el||document.activeElement)}
   routeGo(ONTO_VIEWS.indexOf(ontoView)>-1?ontoView:'v-objects',key);
   var d=document.getElementById('detail');d.scrollTop=0;if(!isDesktop())window.scrollTo(0,0);
   var h=document.getElementById('dTitle');if(h)h.focus({preventScroll:true});
@@ -970,8 +972,7 @@ function ontoSelect(key){
 function ontoClose(){
   if(!ontoSel)return false;
   var back=ontoReturn||ontoSel;ontoWide=false;ontoReturn=null;routeGo(ontoView,null);
-  var rows=document.querySelectorAll('#main [data-obj]');
-  for(var i=0;i<rows.length;i++){if(rows[i].getAttribute('data-obj')===back&&rows[i].offsetParent!==null&&(rows[i].tagName==='BUTTON'||rows[i].hasAttribute('data-n'))){rows[i].focus();break}}
+  var c=ontoCtls(back),seen=function(e){return e&&e.offsetParent!==null},to=seen(c[ontoFrom])?c[ontoFrom]:c.filter(seen)[0];ontoFrom=-1;if(to)to.focus();
   return true;
 }
 function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}catch(e){return true}}
@@ -1024,7 +1025,7 @@ function renderProv(){
 function renderOps(){
   var b=document.getElementById('opsBody'),h='<div class="kpis"'+(isLoading()?' aria-busy="true"':'')+'>'+freshCard()+cardsHtml()+'</div>';
   if(!snapshot){setHtml(b,h+'<div class="ops"><section class="panel w12">'+ontoGapHtml()+'</section></div>');return}
-  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')<0?'data-goto':'data-obj')+'="'+more+'">'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
+  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')<0?'data-goto':'data-obj')+'="'+more+'"'+(more==='briefing:briefing'?' hidden':'')+'>'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
   var br=ontoGet('briefing:briefing'),qs=ontoPendAll().concat(ontoOf('queue').filter(function(x){return x.state!=='pending'}).sort(ontoByRecent)),gap=inboxGapText();
   h+='<p class="hist" id="histNote">'+esc(histNote())+'</p><div class="ops">'+
     panel('w3','vQueue',queueKnown()?ontoOf('queue').length:null,queueChart())+panel('w3','vAging',queueKnown()?pendCount():null,ageChart())+panel('w3','vFreshG',snapshot.overview?numDash(snapshot.overview.goals_total):null,goalChart())+panel('w3','vHealth',null,healthChart())+
@@ -1034,8 +1035,14 @@ function renderOps(){
     panel('w4','vGoalList',ontoOf('goal').length,ontoOf('goal').sort(function(a,c){var p=function(x){return x.ins.filter(function(l){return l.from.state==='pending'}).length};return p(c)-p(a)||c.ins.length-a.ins.length}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w4','vEvents',ontoOf('decision').length+ontoOf('activity').length,ontoOf('decision').concat(ontoOf('activity')).sort(function(a,c){return(ontoMs(c.at)||0)-(ontoMs(a.at)||0)}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w6','vMatrix',null,actorMatrix())+'</div>';
-  setHtml(b,h);
+  setHtml(b,h);briefFit();
 }
+/* "View all" of the briefing shows only while its text is cut, which depends on the width */
+function briefFit(){
+  var s=document.querySelector('#opsBody .brief .sum'),a=s&&document.querySelector('#opsBody .brief h2 button');if(!a||!s.offsetParent)return;
+  var cut=s.scrollHeight>s.clientHeight+1,f=document.activeElement===a;a.hidden=!cut;if(f&&!cut)document.querySelector('#opsBody .brief .pad button').focus({preventScroll:true});
+}
+if(window.ResizeObserver)new ResizeObserver(briefFit).observe(document.getElementById('opsBody'));
 
 /* ---- timeline ---- */
 function ontoOwnEvents(x){
@@ -1715,7 +1722,7 @@ document.getElementById('shell').addEventListener('click',function(ev){
   if((b=g('data-drill'))){drill(b.getAttribute('data-drill'));return}
   if((b=g('data-act'))){ontoAct[ontoSel]=b.getAttribute('data-act');renderDetail();return}
   if((b=g('data-d'))){var d=b.getAttribute('data-d');if(d==='close')ontoClose();else if(d==='back')history.back();else if(d==='graph'){ontoWide=false;routeGo('v-graph',ontoSel)}else{ontoWide=!ontoWide;renderOnto()}return}
-  if((b=g('data-obj')))ontoSelect(b.getAttribute('data-obj'));
+  if((b=g('data-obj')))ontoSelect(b.getAttribute('data-obj'),b);
 });
 document.getElementById('obQ').addEventListener('input',function(){obF.q=this.value.trim();renderObjects()});
 document.getElementById('obClear').addEventListener('click',function(){var i=document.getElementById('obQ');obReset();renderObjects();i.focus()});
