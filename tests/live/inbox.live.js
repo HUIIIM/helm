@@ -1427,6 +1427,16 @@ async function linkHitFlow(browser, w, h) {
     ok(await hash() === '' && await p.evaluate(() => document.querySelector('#gBody .vp').getAttribute('transform')) !== g, 'a drag that starts on a link pans and opens nothing');
   }
   await p.screenshot({ path: path.join(SHOTS, `graph-links-${w}.png`) });
+  // two links of one goal on one line, the far one is later in the data, both stay open to the pointer
+  const q0 = D.queue.items[0]; D.goals.push({ id: 'line-goal', display_title: 'Line goal' }); D.queue.items.push({ ...q0, queue_id: 'line-near', display_title: 'Near', subject_ref: 'line-goal' }, { ...q0, queue_id: 'line-far', display_title: 'Far', subject_ref: 'line-goal' });
+  await p.evaluate(() => localStorage.removeItem('helm.graph.v1')); await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100);
+  const gid = await p.evaluate(() => { const at = {}; document.querySelectorAll('#gBody .nodes>.gn').forEach(e => { const m = e.getAttribute('transform').match(/-?[\d.]+/g).map(Number); at[e.dataset.n] = m; }); return at; }), low = Math.max(...Object.values(gid).map(v => v[1])) + 120;
+  const place = (k, x) => { gid[k] = [x, low]; }; place('goal:line-goal', 0); place('queue:line-near', 90); place('queue:line-far', 180);
+  await p.evaluate(([at, seq]) => { const loose = new Set([...document.querySelectorAll('#gBody .nodes>.gn')].map(e => e.dataset.n).filter(k => ![...document.querySelectorAll('#gBody path.ln')].some(l => l.dataset.a === k || l.dataset.z === k))), pos = {}; for (const k in at) pos[k] = [at[k][0], at[k][1], loose.has(k)]; localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos }] })); }, [gid, D.generation_seq]);
+  await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back();
+  const line = (await scan()).filter(x => x.k.startsWith('link:queue:line-')), got = []; for (const x of line) { if (x.at) await press(x.at[0], x.at[1]); await p.waitForTimeout(30); got.push(await hash()); await back(); }
+  const flat = await p.evaluate(() => ['near', 'far'].map(k => [...document.querySelectorAll('#gBody .nodes>.gn')].find(e => e.dataset.n === 'queue:line-' + k).getAttribute('transform').split(' ')[1]));
+  ok(flat[0] === flat[1] && line.length === 2 && got.every((g, i) => g === line[i].k), 'two links on one line: each opens with its own press', [flat, line.map(x => [x.k, !!x.at]), got]);
   ok(r.errs.length === 0 && (await p.evaluate(() => window.__cspv)).length === 0, 'zero page errors and CSP violations (links)', r.errs); await r.ctx.close();
 }
 
