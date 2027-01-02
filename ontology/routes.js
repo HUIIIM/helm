@@ -13,8 +13,8 @@
  * Authentication, CORS and rate limits belong to the host server; mount these routes behind them.
  */
 'use strict';
-const { TYPES, ACTIONS } = require('./model');
-const { validateSet } = require('./validate');
+const { TYPES } = require('./model');
+const { validateSet, availableActions } = require('./validate');
 const events = require('./events');
 const { buildIndex, search } = require('./search');
 
@@ -80,7 +80,7 @@ function createRoutes({ adapter, onError = () => {} }) {
     route('/api/objects/:id', (view, query, { id }) => {
       if (!view.byId.has(id)) return reply(404, { ok: false, error: 'not_found' });
       return reply(200, Object.assign({}, view.meta, {
-        object: view.byId.get(id), links: jumpList(view, id), thread: threadOf(view, id), actions: ACTIONS[view.byId.get(id).type || 'case'],
+        object: view.byId.get(id), links: jumpList(view, id), thread: threadOf(view, id), actions: availableActions(view.byId.get(id)),
       }));
     }),
     route('/api/events', (view, query) => {

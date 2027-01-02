@@ -75,6 +75,7 @@ test('validator: a case line carries the four fields only and is rejected whole'
   assert.deepEqual(codes(validateCase(proto)), ['FIELD_NOT_ALLOWED __proto__']);
 });
 test('validator: awaiting_chairman admits only a payment tap or a physical gate', () => {
+  assert.deepEqual(model.CHAIRMAN_GATES, ['payment_click', 'physical_gate']);
   for (const type of ['task', 'tracked_item']) {
     for (const gate of ['payment_click', 'physical_gate']) assert.equal(validateObject(obj(type, { state: 'awaiting_chairman', gate })).ok, true);
     assert.deepEqual(codes(validateObject(obj(type, { state: 'awaiting_chairman' }))), ['FIELD_MISSING gate']);
@@ -145,6 +146,34 @@ test('case events: only a bare state_change on accepted cases alone', () => {
   const r = validateSet({ source: 'demo', objects: [], case_line: [caseLine()], events: [
     ev('a', at, ['case:t1'], { kind: 'state_change' }), ev('b', at, ['case:t9'], { kind: 'state_change' })] });
   assert.deepEqual([r.events.length, r.rejected.map(x => x.section + x.index + x.errors[0].code)], [1, ['events1CASE_REFERENCE']]);
+});
+test('case events: no other record reaches a case through the event of that case', async t => {
+  const at = '2027-01-01T00:00:00Z', caseEvent = ev('ce', at, ['case:t1'], { kind: 'state_change' });
+  const extra = {
+    'thread on the event': ['threads', thread({ object_ref: 'event:ce' }), 'CASE_ACTION_EXCLUDED'],
+    'event with a summary': ['events', ev('x', at, ['event:ce', 'task:t1'], { kind: 'decision', summary: 'moved' }), 'CASE_REFERENCE'],
+    'edge from an object': ['objects', obj('task', { edges: [{ rel: 'references', to: 'event:ce' }] }), 'CASE_REFERENCE'],
+    'name in a text': ['objects', obj('task', { display_name: 'see event:ce.' }), 'CASE_REFERENCE'],
+  };
+  for (const [name, [section, record, code]] of Object.entries(extra)) {
+    // the extra event comes first, so the rule cannot depend on record order; a rejected case event counts as well
+    for (const first of [caseEvent, { ...caseEvent, summary: 'x' }]) {
+      const set = { source: 'demo', objects: [], case_line: [caseLine()], threads: [], events: [first] };
+      set[section].unshift(record);
+      const hit = validateSet(set).rejected.find(r => r.section === section && r.index === 0);
+      assert.deepEqual(hit && hit.errors.map(e => e.code), [code], name);
+    }
+  }
+  const near = validateSet({ source: 'demo', objects: [obj('task', { edges: [{ rel: 'references', to: 'event:ce2' }] })], case_line: [caseLine()], events: [caseEvent, ev('ce2', at)] });
+  assert.deepEqual(near.rejected, [], 'an id that only starts like the case event is free');
+  const get = await serve(t, createDemoAdapter());
+  assert.deepEqual((await get('/api/objects/event:demo-0004')).body.actions, []);
+  assert.deepEqual((await get('/api/objects/event:demo-0003')).body.actions, model.THREAD_KINDS);
+});
+test('case mentions: spelling variants and unlisted cases are caught, ordinary words are not', () => {
+  const name = display_name => validateSet({ source: 'demo', objects: [obj('task', { display_name })], events: [], case_line: [caseLine()] }).rejected.length;
+  for (const s of ['re CASE:T1', 're case\uff1at1', 're ca\u200bse:t1', '关于case:t1。', 'case:unlisted']) assert.equal(name(s), 1, s);
+  for (const s of ['edge case: rounding', 'showcase:x9', 'Demo']) assert.equal(name(s), 0, s);
 });
 test('thread to event: stable id, kind communication, no body, no double entry', () => {
   const t = thread({ body: 'SECRET' }), e = events.fromThread(t);

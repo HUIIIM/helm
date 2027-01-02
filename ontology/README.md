@@ -17,7 +17,7 @@
 - 状态、事件 `kind`、`source` 越界归 `unknown`；关系类型越界则拒绝。
 - **组**：除身份字段（`id`、`type`、`source`、`edges`）外，只许 `state`、`age_days`、`counts`（键也是闭集）。组没有名称字段，界面以 `id` 显示。
 - **案件线**：只许 `ref`、`display_name`、`state`、`last_activity_at`。它不是七类对象之一，单列在 `case_line`，经 `?type=case` 读取。其他记录只要提到案件 `ref`，也整件拒绝；唯一例外是案件事件的 `object_refs`。
-- **案件事件**：只许 `state_change`，不带 `summary`，且不得与其他对象同列一条事件。
+- **案件事件**：只许 `state_change`，不带 `summary`，且不得与其他对象同列一条事件。案件事件本身也按案件对待：不开放沟通动作，其他记录不得以线程、边、事件或文字提到它的 id。
 - **沟通动作**：`ACTIONS` 定义每类对象可用的沟通动作，案件恒为空；`validateActions` 与 `validateThread` 都硬性拒绝案件（`CASE_ACTION_EXCLUDED`）。
 - **`awaiting_chairman`**：只用于任务与跟踪项，且必须带 `gate`，值为 `payment_click`（付款点按）或 `physical_gate`（真物理闸）。
 
@@ -42,7 +42,7 @@ createHandler({ adapter });  // (req, res) → Promise<boolean>，false 表示�
 
 适配器只需实现 `load()`，返回 `{ source, generated_at?, objects, events, case_line, threads? }`；端点每次请求都会校验它的输出。响应体与 `server/` 骨架同形：成功带 `ok: true`，失败为 `{ ok: false, error }`。鉴权、CORS 与限流由宿主 server 负责，必须挂在其后；宿主先用 `res.setHeader` 设好的响应头会保留。
 
-`/api/events` 接受 `object`、`from`、`to`、`limit`；时段含 `from` 不含 `to`，时间须带时区。
+`/api/events` 接受 `object`、`from`、`to`、`limit`；时段含 `from` 不含 `to`，时间须带时区，`+08:00` 的 `+` 在 URL 里要写成 `%2B`。
 
 ## 自测
 
