@@ -129,7 +129,7 @@ Helm 现在是一个单文件 PWA：`index.html`、`sw.js`、`manifest.webmanife
 - 改名、删字段、改语义，都必须升 `projection_version`。客户端双读当前主版本与上一主版本，fixture 两版并存，直到上一版退役。
 - 已知待修的漂移：
   - `staleness_days` 与 `staleness` 二名并存：v2 定名 `staleness`，`staleness_days` 视为非契约字段；
-  - 动态项没有稳定 id，客户端用内容指纹寻址（shell v46 起；此前用位置 `activity-<index>`），只作本地导航；
+  - 动态项没有稳定 id，客户端用内容指纹寻址（shell v47 起；此前用位置 `activity-<index>`），只作本地导航；
   - `briefing` 没有 id。
 
   这些都在 v3 一并处理，见 §7。

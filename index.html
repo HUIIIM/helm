@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-5YbZjqhHGxGcyMkShBpv0kMQdd12t9OYNVk1X+MP0Bg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-vS2ebKmEuGgUFGzEa3ciK5yCDVBr7pNZzlSKO4nVv/0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -614,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v46';
+var SHELL_VERSION='v47';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -922,8 +922,9 @@ function ontoBuild(){
   if(!snapshot)return;
   /* What the source gives no id (every activity, now and then another object) is known by its content, not by its place in the list: new
      entries move the places. Equal ones are counted. The demo moves its times to now, so there they do not belong to the content. */
-  var seen=Object.create(null),mark=function(type,x){var k=type+ontoHash(JSON.stringify([x.title,x.kind,x.actor,x.ref,x.raw.effect||null,snapshotDemo?null:(x.raw.date||x.raw.requested_at)||null]));seen[k]=(seen[k]||0)+1;return k.slice(type.length)+(seen[k]>1?'-'+seen[k]:'')};
+  var nth=Object.create(null),seen=Object.create(null),mark=function(type,x){var k=type+ontoHash(JSON.stringify([x.title,x.kind,x.actor,x.ref,x.raw.effect||null,snapshotDemo?null:(x.raw.date||x.raw.requested_at)||null]));seen[k]=(seen[k]||0)+1;return k.slice(type.length)+(seen[k]>1?'-'+seen[k]:'')};
   var add=function(type,id,x){
+    nth[type]=(nth[type]||0)+1;x.nth=nth[type]-1;
     x.type=type;x.id=id;x.key=type+':'+(type==='activity'?mark(type,x):(id===null?'~'+mark(type,x):id));
     if(o.byKey[x.key]){o.dup++;return}
     x.outs=[];x.ins=[];x.state=x.state||'none';x.ref=x.ref||null;x.at=x.at||null;
@@ -1375,13 +1376,13 @@ function gvSave(){
   gvStore([{id:gv.id,src:gv.src,at:Date.now(),zone:gv.zone,pos:pos}].concat(gvLoad().filter(function(m){return m.id!==gv.id})).slice(0,GV_CAP));
 }
 /* Positions for this snapshot: its own saved ones, else those of the same source on screen or saved last. Up to v45 an
-   activity was stored by its place in the list: that is translated for the same snapshot and dropped for another one. */
+   activity or an object without an id was stored by its place in the list: that is translated for the same snapshot and dropped for another one. */
 function gvRestore(){
   var id=gvIdent(),src=gvSrc();if(gv.id===id)return;
   var maps=gvLoad(),own=maps.filter(function(m){return m.id===id})[0],from=null,same=gv.id!==null&&gv.src===src;
   if(own)from=own;else if(same)from={pos:gv.pos,zone:gv.zone};else from=maps.filter(function(m){return m.src===src})[0]||null;
   var pos=Object.create(null);
-  var place=Object.create(null);if(own)ontoOf('activity').forEach(function(x){place['activity:'+x.id]=x.key});
+  var place=Object.create(null);if(own)onto.list.forEach(function(x){if(x.type==='activity')place['activity:'+x.id]=x.key;else if(x.id===null)place[x.type+':~'+x.nth]=x.key});
   if(from)Object.keys(from.pos).forEach(function(k){var p=from.pos[k];if(/^activity:activity-\d+$|:~\d+$/.test(k))k=place[k];if(k&&Array.isArray(p)&&gvNum(p[0])&&gvNum(p[1]))pos[k]=[p[0],p[1],p[2]?1:0]});
   gv.pos=pos;gv.zone=from&&Array.isArray(from.zone)&&from.zone.length===4&&from.zone.every(gvNum)?from.zone.slice():null;
   if(!same){gv.view=null;gv.seen=null}
@@ -1451,10 +1452,12 @@ function gvPlace(){
   for(i=0;i<400;i++){any=false;for(a=0;a<N;a++)for(b=a+1;b<N;b++)if(part(ns[a],ns[b]))any=true;if(!any)break}
   /* the zone of unlinked objects: a grid under the network, as wide as it */
   if(isl.length){
-    var bx=gvBox(ns),cw=136*(cp<1?.62:1),ch=Math.max.apply(null,isl.map(function(n){return n.h*cp+2*n.r}))+16;
+    var bx=gvBox(ns),cw=136*(cp<1?.62:1),rm=Math.max.apply(null,isl.map(function(n){return n.r})),
+      /* rows as far apart as the labels need, and never closer than gvRoom asks */
+      ch=Math.max(Math.max.apply(null,isl.map(function(n){return n.h*cp+2*n.r}))+16,gvRoom(2*Math.max.apply(null,isl.map(function(n){return n.c}))));
     if(!gv.zone){var W=N?bx[2]-bx[0]:0,cols=Math.max(isDesktop()?4:3,Math.ceil(Math.sqrt(isl.length*(isDesktop()?2.4:1.2))),Math.min(isl.length,Math.floor(W/cw)));if(cols>isl.length)cols=isl.length;gv.zone=[(N?(bx[0]+bx[2])/2:0)-cols*cw/2-8,N?bx[3]+34:0,cols*cw+16,24]}
     var z=gv.zone,C=Math.max(1,Math.floor((z[2]-16)/cw)),slot=0,taken=function(x,y){return isl.some(function(n){return n.fix&&Math.abs(n.X-x)<cw*.6&&Math.abs(n.Y-y)<ch*.6})};
-    isl.forEach(function(n){if(n.fix)return;var x,y;do{x=z[0]+8+cw*(slot%C+.5);y=z[1]+30+n.r+ch*Math.floor(slot/C);slot++}while(taken(x,y));n.X=x;n.Y=y;n.fix=true;z[3]=Math.max(z[3],y-n.r+ch-z[1])});
+    isl.forEach(function(n){if(n.fix)return;var x,y;do{x=z[0]+8+cw*(slot%C+.5);y=z[1]+30+rm+ch*Math.floor(slot/C);slot++}while(taken(x,y));n.X=x;n.Y=y;n.fix=true;z[3]=Math.max(z[3],y-rm+ch-z[1])});
   }
   ns.concat(isl).forEach(function(n){gv.pos[n.k]=[n.X,n.Y,n.isl]});keys.forEach(gvSide);
 }
