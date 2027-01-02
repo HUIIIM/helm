@@ -10,7 +10,7 @@
 // error, or after NAV_WAIT_MS without an answer, the cached shell opens.
 const SW_VERSION = 'v47';
 const CACHE = 'helm-shell-' + SW_VERSION;
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png?v=20270101', './icons/icon-512.png?v=20270101', './icons/icon-180.png?v=20270101', './icons/icon-padded.svg?v=20270101', './icons/favicon-32.png?v=20270101'];
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png?v=20270102', './icons/icon-512.png?v=20270102', './icons/icon-180.png?v=20270102', './icons/icon-padded.svg?v=20270102', './icons/favicon-32.png?v=20270102'];
 const NAV_WAIT_MS = 3000;
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
