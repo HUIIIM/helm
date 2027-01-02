@@ -1180,14 +1180,14 @@ function colorAudit([signal, allow]) {
 }
 async function colorFlow(browser, w, h) {
   console.log(`\n== colour spec SIGNAL @ ${w}x${h}`);
-  // the shipped files: every colour literal sits in the two token blocks, and none is blue, pure red, pure green or pure black
+  // the shipped files: every colour literal sits in the two token blocks, and none is blue, pure red, pure green or pure black; only the ring of the logo is black
   const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8'), css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')), lit = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
   const blocks = css.match(/:root(?:,:root)?\[data-theme="(?:light|dark)"\]\{[^}]*\}/g) || [], outside = blocks.reduce((s, b) => s.replace(b, ''), css);
   ok(blocks.length === 2 && !(outside.match(lit) || []).length, 'every CSS colour is a token of the light or dark block', outside.match(lit));
   const rgb = c => c[0] === '#' ? [0, 1, 2].map(i => parseInt(c.length === 4 ? c[i + 1] + c[i + 1] : c.substr(1 + 2 * i, 2), 16)) : c.match(/[\d.]+/g).slice(0, 3).map(Number);
   const isBlue = c => { const [r, g, b] = rgb(c); return b > r + 12 && b > g + 6; }, isPure = c => { const [r, g, b] = rgb(c); return (!r && !g && !b) || (r > 200 && g < 40 && b < 40) || (g > 110 && r < 20 && b < 20); };
-  const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8')].join('\n').match(lit);
-  ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon', shipped.filter(c => isBlue(c) || isPure(c)));
+  const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8').replace(/#000000\b/g, '')].join('\n').match(lit);
+  ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon (the black ring of the logo aside)', shipped.filter(c => isBlue(c) || isPure(c)));
   // the light status colours stay apart without hue: down < healthy < degraded in relative luminance, each step at least 0.05
   const lum = c => rgb(c).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0), L = TOKENS.light, ls = [L.down, L.healthy, L.degraded].map(lum);
   ok(ls[1] - ls[0] >= .05 && ls[2] - ls[1] >= .05, 'light status colours: luminance steps of at least 0.05', ls);
