@@ -46,14 +46,14 @@ function assertCaseSafe(response) {
     if (Array.isArray(n)) return n.forEach(walk);
     if (!isPlain(n)) return;
     if (M.isCaseId(n.ref)) { if (!only(n, M.CASE_FIELDS)) fail(); return; }
-    if (Array.isArray(n.object_refs) && n.object_refs.some(M.mentionsCase)) { if (!only(n, CASE_EVENT_FIELDS) || n.kind !== P.CASE_EVENT_KIND || !n.object_refs.every(M.isCaseId)) fail(); return; }
+    if (Array.isArray(n.object_refs) && n.object_refs.some(r => M.mentionsCase(r))) { if (!only(n, CASE_EVENT_FIELDS) || n.kind !== P.CASE_EVENT_KIND || !n.object_refs.every(M.isCaseId)) fail(); return; }
     Object.values(n).forEach(walk);
   })(response);
   return response;
 }
 /* AI output: a case may not be there at all, not even by reference. The caller's own question is repeated as asked. */
-function assertNoCase({ question: _q, ...response }) {
-  if (M.mentionsCase(response)) throw new HelmError(500, 'CASE_IN_AI', 'a case reached an AI answer');
+function assertNoCase({ question: _q, ...response }, view) {
+  if (view.namesCase(response)) throw new HelmError(500, 'CASE_IN_AI', 'a case reached an AI answer');
 }
 
 module.exports = { can, requireFaces, holds, canView, projectCase, assertCaseSafe, assertNoCase };

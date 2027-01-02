@@ -37,8 +37,8 @@ const CHECK = {
   edges: v => Array.isArray(v) && v.every(e => isPlain(e) && only(e, ['rel', 'to']) && M.RELATIONS.includes(e.rel) && M.isLinkId(e.to))
 };
 /* The object, or null. One violation rejects it whole, as in the object layer. */
-function readObject(o) {
-  if (!isPlain(o) || !M.TARGET_TYPES.includes(o.type) || !M.isObjectId(o.id) || !o.id.startsWith(o.type + ':') || !only(o, M.FIELDS[o.type]) || !('state' in o && 'source' in o && 'edges' in o) || M.mentionsCase(o)) return null;
+function readObject(o, names) {
+  if (!isPlain(o) || !M.TARGET_TYPES.includes(o.type) || !M.isObjectId(o.id) || !o.id.startsWith(o.type + ':') || !only(o, M.FIELDS[o.type]) || !('state' in o && 'source' in o && 'edges' in o) || names(o)) return null;
   for (const [k, ok] of Object.entries(CHECK)) if (k in o && !ok(o[k])) return null;
   if ((o.state === 'awaiting_chairman') !== ('gate' in o)) return null;
   return { ...structuredClone(o), state: M.STATES[o.type].includes(o.state) ? o.state : 'unknown', source: M.SOURCES.includes(o.source) ? o.source : 'unknown' };
@@ -68,9 +68,11 @@ async function openGateway(adapter, { validateSet, communications = { events: []
   const bad = m => { throw new HelmError(502, 'BAD_SOURCE', m); };
   const raw = await adapter.load(), side = adapter.loadSignals ? await adapter.loadSignals() : {};
   if (!isPlain(raw) || !isPlain(side) || ['objects', 'events', 'case_line'].some(k => !Array.isArray(raw[k])) || (raw.threads !== undefined && !Array.isArray(raw.threads))) bad('adapter returned no usable object set');
+  /* The event of a case is closed like the case: no other record may name it. */
+  const index = M.caseIndex(raw), names = v => M.mentionsCase(v, index);
   const dropped = { objects: 0, events: 0, threads: 0 };
   /* Left out of the count: anything that touches a case, as the number would speak of it. */
-  const drop = (section, record) => { if (!M.mentionsCase(record)) dropped[section]++; };
+  const drop = (section, record) => { if (!names(record)) dropped[section]++; };
   let set = raw;
   if (validateSet) {
     try { set = validateSet(raw); } catch { bad('the object layer refused the whole set'); }
@@ -82,20 +84,19 @@ async function openGateway(adapter, { validateSet, communications = { events: []
 
   const objects = new Map(), cases = new Map(), need = new Map(), hidden = new Set(), signals = new Map();
   const mark = id => { const m = readMarkings(own(own(side.objects, id), 'markings')); if (m === null) hidden.add(id); else need.set(id, [...m].sort()); };
-  const caseRefs = new Set(raw.case_line.filter(c => isPlain(c) && text(c.ref)).map(c => c.ref));
   for (const c of set.case_line) {
     if (!isPlain(c) || !M.isCaseId(c.ref) || cases.has(c.ref) || !only(c, M.CASE_FIELDS) || !text(c.display_name) || ('last_activity_at' in c && parseTime(c.last_activity_at) === null)) continue;
     cases.set(c.ref, deepFreeze(projectCase(c))); mark(c.ref);
   }
   for (const o of set.objects) {
-    const clean = readObject(o);
+    const clean = readObject(o, names);
     if (!clean || objects.has(clean.id)) { drop('objects', o); continue; }
     objects.set(clean.id, { ...clean, as_of: segments[segmentOf(clean)].source_read_at }); mark(clean.id);
     signals.set(clean.id, deepFreeze(readSignals(own(side.objects, clean.id))));
   }
   const threads = [];
   for (const t of set.threads || []) {
-    const ok = isPlain(t) && only(t, M.THREAD_FIELDS) && isId(t.thread_id) && /^thread:/.test(t.thread_id) && objects.has(t.object_ref) && text(t.author) && M.THREAD_KINDS.includes(t.kind) && parseTime(t.created_at) !== null && !M.mentionsCase(t);
+    const ok = isPlain(t) && only(t, M.THREAD_FIELDS) && isId(t.thread_id) && /^thread:/.test(t.thread_id) && objects.has(t.object_ref) && text(t.author) && M.THREAD_KINDS.includes(t.kind) && parseTime(t.created_at) !== null && !names(t);
     if (!ok) { drop('threads', t); continue; }
     /* The body stays in the record (envelope.v1 section 4). */
     threads.push(deepFreeze({ thread_id: t.thread_id, object_ref: t.object_ref, author: t.author, kind: t.kind, created_at: t.created_at, status: M.THREAD_STATES.includes(t.status) ? t.status : 'unknown', receipt_ref: isId(t.receipt_ref) ? t.receipt_ref : null }));
@@ -107,7 +108,7 @@ async function openGateway(adapter, { validateSet, communications = { events: []
     const shaped = isPlain(e) && only(e, M.EVENT_FIELDS) && isId(e.event_id) && /^event:/.test(e.event_id) && parseTime(e.at) !== null && Array.isArray(e.object_refs) && !!e.object_refs.length;
     if (shaped && seen.has(e.event_id)) { if (!threads.some(t => eventOfThread(t).event_id === e.event_id)) drop('events', e); continue; }
     const marks = shaped ? readMarkings(own(own(side.events, e.event_id), 'markings')) : null;
-    if (M.mentionsCase(e)) {
+    if (names(e)) {
       /* Only a bare state change of known cases passes; the rest is left out without a count. */
       if (marks === null || e.kind !== P.CASE_EVENT_KIND || 'summary' in e || !e.object_refs.every(r => cases.has(r))) continue;
       caseEvents.push(deepFreeze({ event_id: e.event_id, at: e.at, kind: e.kind, object_refs: [...e.object_refs] }));
@@ -132,7 +133,7 @@ async function openGateway(adapter, { validateSet, communications = { events: []
     const mine = new Map([...ids].map(id => { const o = objects.get(id); return [id, deepFreeze({ ...o, edges: o.edges.filter(e => ids.has(e.to)).map(e => ({ ...e })) })]; }));
     const myCases = new Map(ai ? [] : [...cases].filter(([ref]) => see(ref)));
     return {
-      ai, source, objects: [...mine.values()],
+      ai, source, namesCase: names, objects: [...mine.values()],
       events: events.filter(e => e.object_refs.every(r => mine.has(r)) && seeEvent(e)),
       threads: ai ? [] : threads.filter(t => mine.has(t.object_ref)),
       get: id => mine.get(id) || null,
@@ -144,7 +145,7 @@ async function openGateway(adapter, { validateSet, communications = { events: []
       markingsOfEvent: e => eventNeed.get(e.event_id) || []
     };
   }
-  return { source, caseRefs, view: p => makeView(p, false), aiView: p => makeView(p, true) };
+  return { source, view: p => makeView(p, false), aiView: p => makeView(p, true) };
 }
 /* Same id as the object layer's events.fromThread, so the two never list one utterance twice. */
 function eventOfThread(t) { return { event_id: 'event:' + t.thread_id.replace(':', '-'), at: t.created_at, kind: 'communication', object_refs: [t.object_ref] }; }

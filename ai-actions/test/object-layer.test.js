@@ -33,18 +33,18 @@ test('model: closed sets and field whitelists equal the object layer\'s', opts, 
   same(M.EVENT_FIELDS, keys('event_record')); same(M.THREAD_FIELDS, keys('thread_record')); same(M.CASE_FIELDS, keys('case_line'));
 });
 test('actions: what an object type offers here is within what the object layer offers', opts, () => {
-  const { ACTIONS } = its('model.js');
-  for (const [kind, d] of Object.entries(CATALOG)) if (d.communication) for (const t of d.target_types) assert.ok(ACTIONS[t].includes(kind), kind + ' on ' + t);
-  assert.deepEqual(ACTIONS.case, []);
+  const { availableActions } = its('validate.js');
+  for (const [kind, d] of Object.entries(CATALOG)) if (d.communication) for (const t of d.target_types) assert.ok(availableActions({ type: t, edges: [] }).includes(kind), kind + ' on ' + t);
+  assert.deepEqual(availableActions({ ref: 'case:demo-1' }), []);
 });
 test('validator: this module\'s demo set passes whole, and both readers keep and refuse the same records', opts, async () => {
   const { validateSet } = its('validate.js'), r = validateSet(demo.load());
   assert.deepEqual([r.rejected, r.warnings], [[], []]);
-  const edits = [o => o, o => ({ ...o, summary: 'x' }), o => ({ ...o, state: 'pending' }), o => ({ ...o, state: 'awaiting_chairman' }), o => ({ ...o, gate: 'payment_click' }), o => ({ ...o, state: 'awaiting_chairman', gate: 'physical' }), o => ({ ...o, display_name: ' ' }), o => ({ ...o, display_name: 'case:demo-1' }), o => ({ ...o, keywords: 'x' }), o => ({ ...o, last_activity_at: '2027-01-01' }), o => ({ ...o, last_activity_at: '2027-02-30T00:00:00Z' }), o => ({ ...o, edges: [{ rel: 'knows', to: 'goal:a' }] }), o => ({ ...o, edges: [{ rel: 'blocks', to: 'nowhere' }] }), o => ({ ...o, id: 'goal:x' }), o => ({ ...o, source: 'else' }), ({ edges: _e, ...o }) => o];
+  const edits = [o => o, o => ({ ...o, summary: 'x' }), o => ({ ...o, state: 'pending' }), o => ({ ...o, state: 'awaiting_chairman' }), o => ({ ...o, gate: 'payment_click' }), o => ({ ...o, state: 'awaiting_chairman', gate: 'physical' }), o => ({ ...o, display_name: ' ' }), o => ({ ...o, display_name: 'case:demo-1' }), o => ({ ...o, keywords: 'x' }), ...['见 event:demo-5。', 'EVENT：demo-5', 'event:demo-4', 'event:demo-55', 'ev\u200bent:demo-5', 'ca\u00adse:x', 'use case:login', 'edge case: x', 'showcase:x', 'a.case:x', 'a-case:x'].map(display_name => o => ({ ...o, display_name })), o => ({ ...o, last_activity_at: '2027-01-01' }), o => ({ ...o, last_activity_at: '2027-02-30T00:00:00Z' }), o => ({ ...o, edges: [{ rel: 'knows', to: 'goal:a' }] }), o => ({ ...o, edges: [{ rel: 'blocks', to: 'nowhere' }] }), o => ({ ...o, id: 'goal:x' }), o => ({ ...o, source: 'else' }), ({ edges: _e, ...o }) => o];
   for (const edit of edits) {
     const load = () => { const s = demo.load(), i = s.objects.findIndex(o => o.id === 'task:demo-photos'); s.objects[i] = edit(s.objects[i]); return s; };
     const [a, b] = await Promise.all([undefined, validateSet].map(async v => (await openGateway({ load }, { validateSet: v })).view(ME).get('task:demo-photos')));
-    assert.deepEqual(a, b, String(edit));
+    assert.deepEqual(a, b, String(edit) + JSON.stringify(edit(load().objects[0]).display_name));
   }
 });
 test('object layer fixture: counted, queried and compared through its own validator', opts, async t => {
@@ -59,7 +59,7 @@ test('object layer fixture: counted, queried and compared through its own valida
   assert.deepEqual(c.rows.map(r => r.cells.map(x => x.value)), [[2, null], [2, 1], [null, null]]);
   const p = (await go('GET', '/api/objects/task:demo-assemble/panel')).json;
   assert.deepEqual(p.thread.map(x => [x.thread_id, x.status]), [['thread:demo-m1', 'received'], ['thread:demo-m2', 'submitted']]);
-  assert.ok(![b, q, c].some(M.mentionsCase) && !JSON.stringify(p).includes('Demo 原话'));
+  assert.ok(![b, q, c].some(x => M.mentionsCase(x)) && !JSON.stringify(p).includes('Demo 原话'));
 });
 test('chain on its fixture: open, instruct, dry-run, receipt; each event passes its validator and its read path', opts, async t => {
   const V = its('validate.js'), E = its('events.js'), { createDemoAdapter } = its('demo-adapter.js'), { go, actions } = await serve(t, createDemoAdapter());

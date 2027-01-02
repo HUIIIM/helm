@@ -123,12 +123,12 @@ test('object set: the supplied validator runs first and its refusals hold; a ref
 test('case line: nothing of it reaches any AI answer, not even its ref or a count', async () => {
   const gw = (await openGateway(demo)).aiView(FIN);
   assert.deepEqual([gw.getCase(CASE), gw.get(CASE), gw.caseEvents], [null, null, []]);
-  for (const question of ['case:demo-1', '虚构案件一']) { const r = runQuery({ question }, gw, NOW); assert.equal(r.answer, '无据', question); assertNoCase(r); }
+  for (const question of ['case:demo-1', '虚构案件一']) { const r = runQuery({ question }, gw, NOW); assert.equal(r.answer, '无据', question); assertNoCase(r, gw); }
   for (const r of [runBriefing({}, gw, NOW), runCompare({ groups: ['group:studio', 'group:supply'] }, gw, NOW)]) {
     assert.doesNotMatch(JSON.stringify(r), /case|案件/i);
-    assertNoCase(r);
+    assertNoCase(r, gw);
   }
-  for (const bad of [{ object_refs: [CASE] }, { deep: [{ object_ref: CASE }] }, { text: '见 CASE:demo-1' }]) assert.throws(() => assertNoCase(bad), code('CASE_IN_AI'));
+  for (const bad of [{ object_refs: [CASE] }, { deep: [{ object_ref: CASE }] }, { text: '见 CASE:demo-1' }, { event_id: 'event:demo-5' }]) assert.throws(() => assertNoCase(bad, gw), code('CASE_IN_AI'));
 });
 test('case line: the object face gives exactly four fields and bare state changes, and no action', async t => {
   const g = await openGateway(demo), q = openActions({ dir: tmp(t), now: () => NOW }), out = q.openObject(g.view(ME), CASE, true);
@@ -148,6 +148,13 @@ test('case line: an over-filled case, event or mention is refused whole and not 
   assert.deepEqual([v.getCase('case:demo-2'), v.get('case:demo-3'), v.getCase('case:demo-3'), v.caseEvents.length, v.get('task:demo-photos')], [null, null, null, 1, null]);
   assert.doesNotMatch(JSON.stringify([v.objects, v.events]), /CANARY|case:/);
   assert.deepEqual(g.source.dropped, { objects: 0, events: 0, threads: 0 });
+});
+test('case line: its event is closed too, in every spelling; ordinary text with the word is not', async () => {
+  const say = async text => { const g = await openGateway(edited((s, x, at) => { at('task:demo-photos').display_name = text; })); return [g.view(ME).get('task:demo-photos') === null, g.source.dropped.objects]; };
+  for (const text of ['见 event:demo-5。', 'See event:demo-5.', 'EVENT：demo-5', 'ev\u200bent:demo-5', 'ca\u00adse:demo-9', 'use case:login']) assert.deepEqual(await say(text), [true, 0], text);
+  for (const text of ['见 event:demo-4', 'event:demo-55', 'edge case: x', 'showcase:x']) assert.deepEqual(await say(text), [false, 0], text);
+  const g = await openGateway(edited(s => { s.case_line.push({ ref: 'CASE-7', display_name: 'x', state: 'active' }); s.events.push({ event_id: 'event:hop', at: iso(NOW), kind: 'reply', object_refs: ['goal:demo-spring'], summary: '承 event:demo-5' }, { event_id: 'event:hop2', at: iso(NOW), kind: 'reply', object_refs: ['goal:demo-spring'], summary: '承 case-7' }); }));
+  assert.deepEqual([g.view(ME).events.filter(e => e.event_id.startsWith('event:hop')), g.source.dropped.events], [[], 0]);
 });
 test('case line: markings still apply to it', async () => {
   const marked = edited((s, g) => { g.objects[CASE] = { markings: ['m'] }; });
@@ -309,7 +316,7 @@ test('actions: closed catalogue, typed payload, no payment, no case-line target,
   for (const bad of [{ pay: { label: 'x', effect: 'x', params: {}, target_types: [] } }, { x: { label: 'x', effect: 'x', params: { amount: {} }, target_types: [] } }]) assert.throws(() => assertNoPayment(bad), /payment/);
   const bad = [[{ kind: 'pay' }, 'NOT_IN_CATALOG'], [{ kind: 'constructor' }, 'NOT_IN_CATALOG'], [{ command: 'rm' }, 'UNKNOWN_FIELD'], [{ live: true }, 'UNKNOWN_FIELD'], [{ initiator: 'chairman' }, 'UNKNOWN_FIELD'],
     [{ payload: { body: 'x', amount: 5 } }, 'UNKNOWN_FIELD'], [{ payload: {} }, 'BAD_PAYLOAD'], [{ payload: { body: ' ' } }, 'BAD_PAYLOAD'], [{ payload: { body: 'x', due_at: 'Friday' } }, 'BAD_PAYLOAD'], [{ kind: 'nudge', payload: { reason: 'toString' } }, 'BAD_PAYLOAD'],
-    [{ target: CASE }, 'CASE_TARGET'], [{ target: 'Case:demo-1' }, 'CASE_TARGET'], [{ target: { type: 'goal', id: 'demo-spring' } }, 'BAD_INPUT'], [{ target: 'event:demo-1' }, 'BAD_INPUT'], [{ payload: { body: '参照 case：demo-1 办理' } }, 'CASE_REFERENCE'], [{ target: 'goal:none' }, 'NO_TARGET'], [{ target: CASH }, 'NO_TARGET'], [{ kind: 'approve', payload: {} }, 'CONDITION'], [{ kind: 'dispatch', target: HINGES, payload: { assignee_group: 'group:care', brief: 'b' } }, 'CONDITION'], [{ kind: 'dispatch', payload: { assignee_group: 'group:ghost', brief: 'b' } }, 'BAD_PAYLOAD'], [{ kind: 'dispatch', payload: { assignee_group: 'person:demo-lin', brief: 'b' } }, 'BAD_PAYLOAD'],
+    [{ target: CASE }, 'CASE_TARGET'], [{ target: 'Case:demo-1' }, 'CASE_TARGET'], [{ target: { type: 'goal', id: 'demo-spring' } }, 'BAD_INPUT'], [{ target: 'event:demo-1' }, 'BAD_INPUT'], [{ payload: { body: '参照 case：demo-1 办理' } }, 'CASE_REFERENCE'], [{ payload: { body: '参照 event:demo-5 办理' } }, 'CASE_REFERENCE'], [{ target: 'goal:none' }, 'NO_TARGET'], [{ target: CASH }, 'NO_TARGET'], [{ kind: 'approve', payload: {} }, 'CONDITION'], [{ kind: 'dispatch', target: HINGES, payload: { assignee_group: 'group:care', brief: 'b' } }, 'CONDITION'], [{ kind: 'dispatch', payload: { assignee_group: 'group:ghost', brief: 'b' } }, 'BAD_PAYLOAD'], [{ kind: 'dispatch', payload: { assignee_group: 'person:demo-lin', brief: 'b' } }, 'BAD_PAYLOAD'],
     [{ idempotency_key: undefined }, 'BAD_INPUT'], [{ idempotency_key: 'case:demo-1' }, 'BAD_INPUT'], [{ expires_at: undefined }, 'BAD_INPUT'], [{ expires_at: iso(NOW) }, 'BAD_INPUT'], [{ expires_at: '2027-02-01' }, 'BAD_INPUT']];
   for (const [over, c] of bad) assert.throws(() => q.propose(req(over), BY, v), code(c), JSON.stringify(over));
   for (const kind of Object.keys(CATALOG)) assert.throws(() => q.propose(req({ kind, target: CASE }), BY, v), code('CASE_TARGET'), kind);
@@ -466,6 +473,7 @@ test('thread: a source communication loses its words and cannot take a log event
   const o = q.openObject(g.view(ME), SPRING, true);
   assert.doesNotMatch(JSON.stringify(o), /forged|WORDS/);
   assert.deepEqual([g.source.dropped, o.timeline.filter(e => e.event_id === id).length, o.timeline.some(e => e.event_id === 'event:talk'), o.timeline.some(e => e.event_id === 'event:thread-s1')], [{ objects: 0, events: 1, threads: 1 }, 1, true, true]);
+  assert.ok(!o.thread.some(x => x.thread_id === 'thread:s3'), 'a thread that names a case is refused whole');
   assert.deepEqual(o.thread.find(x => x.thread_id === 'thread:s1'), { thread_id: 'thread:s1', object_ref: SPRING, author: 'x', kind: 'question', created_at: iso(NOW), status: 'received', receipt_ref: 'r1' });
 });
 

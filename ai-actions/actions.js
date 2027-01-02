@@ -71,7 +71,7 @@ function openActions({ dir, now = () => Date.now() }) {
       if (!M.isObjectId(target)) throw new HelmError(400, 'BAD_INPUT', 'target must be an object id, like task:demo-1');
       const obj = view.get(target);
       if (!obj) throw new HelmError(404, 'NO_TARGET', 'target object not found');
-      if (!isId(input.idempotency_key) || M.mentionsCase(input.idempotency_key)) throw new HelmError(400, 'BAD_INPUT', 'idempotency_key is required');
+      if (!isId(input.idempotency_key) || view.namesCase(input.idempotency_key)) throw new HelmError(400, 'BAD_INPUT', 'idempotency_key is required');
       if (parseTime(input.expires_at) === null) throw new HelmError(400, 'BAD_INPUT', 'expires_at is required, an ISO time with a zone');
       checkPayload(def, input.payload, view);
 

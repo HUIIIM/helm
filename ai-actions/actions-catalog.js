@@ -52,7 +52,7 @@ function checkPayload(def, p, view) {
     if (v === undefined) { if (t.required) bad(name + ' is required'); continue; }
     if (t.type === 'text' && (typeof v !== 'string' || !v.trim() || v.length > t.max)) bad(name + ' must be 1 to ' + t.max + ' characters');
     if (t.type === 'group' && !(M.isObjectId(v) && v.startsWith('group:') && view.get(v))) bad(name + ' must be the id of a group');
-    if (M.mentionsCase(v)) throw new HelmError(403, 'CASE_REFERENCE', name + ' names a case; no action carries one');
+    if (view.namesCase(v)) throw new HelmError(403, 'CASE_REFERENCE', name + ' names a case or the event of one; no action carries one');
     if (t.type === 'time' && parseTime(v) === null) bad(name + ' must be an ISO time with a zone');
     if (t.type === 'enum' && (typeof v !== 'string' || !Object.prototype.hasOwnProperty.call(t.values, v))) bad(name + ' is not in the closed set');
   }

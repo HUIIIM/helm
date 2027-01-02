@@ -57,7 +57,7 @@ function createHandler({ adapter, resolvePrincipal, actions, inbox, validateSet,
       const body = await readBody(req), gw = await gateway(), view = gw.aiView(principal);
       /* Counts and "not found" are about what this caller may see, and say so. */
       const out = verifyCitations({ ...ep.run(body, view, ctx.now), scope: 'visible_to_caller' }, view);
-      assertNoCase(out);
+      assertNoCase(out, view);
       return out;
     }
     if (actions && (m = PANEL.exec(path))) {

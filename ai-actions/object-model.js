@@ -48,14 +48,24 @@ const ENDED = { goal: ['achieved', 'abandoned'], tracked_item: ['closed'], deliv
 const PENDING = { goal: ['proposed'], tracked_item: ['awaiting_chairman'], deliverable: ['in_review'], task: ['awaiting_chairman'] };
 const isIn = (table, o) => (table[o.type] || []).includes(o.state);
 
-const TARGET = new RegExp('^(' + TARGET_TYPES.join('|') + '):' + KEY + '$'), CASE = new RegExp('^case:' + KEY + '$'), CASE_IN_TEXT = new RegExp('(^|[^a-z0-9])case:[a-z0-9]', 'i');
+const TARGET = new RegExp('^(' + TARGET_TYPES.join('|') + '):' + KEY + '$'), CASE = new RegExp('^case:' + KEY + '$');
 const isObjectId = v => typeof v === 'string' && TARGET.test(v);
 const LINK = new RegExp('^(' + TYPES.join('|') + '):' + KEY + '$'), isLinkId = v => typeof v === 'string' && LINK.test(v);
 const isCaseId = v => typeof v === 'string' && CASE.test(v);
-/* Any string anywhere in the value that names a case. */
-function mentionsCase(v) {
-  if (typeof v === 'string') return CASE_IN_TEXT.test(v.normalize('NFKC'));
-  return v !== null && typeof v === 'object' && Object.values(v).some(mentionsCase);
+/* Spelling variants of an id read alike, as in the object layer: full-width forms, case, invisible characters. */
+const fold = s => s.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase().trim();
+const ID_IN_TEXT = /(?<![a-z0-9._-])(case|event):[a-z0-9][a-z0-9._-]*/g;
+const bare = id => id.replace(/[._-]+$/, '');
+/* What a set keeps closed: the refs it lists as cases, and the ids of their events. */
+const caseIndex = set => ({
+  refs: set.case_line.map(c => c && c.ref).filter(r => typeof r === 'string').map(fold).filter(Boolean),
+  events: new Set(set.events.filter(e => e && typeof e.event_id === 'string' && Array.isArray(e.object_refs) && e.object_refs.some(r => typeof r === 'string' && fold(r).startsWith('case:'))).map(e => bare(fold(e.event_id))))
+});
+const NONE = { refs: [], events: new Set() };
+/* True when any string in the value names a case, listed or not, or the event of a case in the index. */
+function mentionsCase(v, index = NONE) {
+  if (typeof v === 'string') { const s = fold(v); return index.refs.some(r => s.includes(r)) || (s.match(ID_IN_TEXT) || []).some(id => id.startsWith('case:') || index.events.has(bare(id))); }
+  return v !== null && typeof v === 'object' && Object.values(v).some(x => mentionsCase(x, index));
 }
 /* The groups an object belongs to or is assigned to. The object layer has no group field; only edges say so. */
 const groupsOf = o => [...new Set(o.edges.filter(e => (e.rel === 'assigned_to' || e.rel === 'belongs_to') && e.to.startsWith('group:')).map(e => e.to))];
@@ -65,5 +75,5 @@ const nameOf = o => o.display_name || o.id;
 const deepFreeze = o => { if (o && typeof o === 'object') { Object.freeze(o); Object.values(o).forEach(deepFreeze); } return o; };
 module.exports = {
   ...deepFreeze({ TYPES, STATES, CASE_STATES, RELATIONS, EVENT_KINDS, THREAD_KINDS, THREAD_STATES, SOURCES, CHAIRMAN_GATES, COUNT_KEYS, FIELDS, EVENT_FIELDS, THREAD_FIELDS, CASE_FIELDS, KEY, TARGET_TYPES, WORK_TYPES }),
-  isWork: o => WORK_TYPES.includes(o.type), isEnded: o => isIn(ENDED, o), isPending: o => isIn(PENDING, o), isObjectId, isLinkId, isCaseId, mentionsCase, groupsOf, nameOf
+  isWork: o => WORK_TYPES.includes(o.type), isEnded: o => isIn(ENDED, o), isPending: o => isIn(PENDING, o), isObjectId, isLinkId, isCaseId, caseIndex, mentionsCase, groupsOf, nameOf
 };
