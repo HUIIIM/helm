@@ -2,13 +2,15 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-LEwROLsIyWw7uMr7ivatPQtlWrw7KyBzeBGto4MejQ0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-8U9FfBDaLSqBt41b12p3hO7bODeXmNDbFZC/9JCgMcY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FAFAF7">
+<meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon-padded.svg?v=20270101">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20270101">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png?v=20270101">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=20270101">
 <script>try{if(localStorage.getItem('helm.theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');document.querySelector('meta[name="theme-color"]').setAttribute('content','#141518')}}catch(e){}</script>
 <style>
 /* Helm ontology console. Two themes over one set of tokens: light (default) and dark. The script above applies a saved dark choice before first paint.
@@ -45,6 +47,7 @@ h1,h2,h3{font-size:13px;line-height:18px;font-weight:600}
 /* shell */
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:var(--top);padding:0 12px;background:var(--paper);border-bottom:1px solid var(--hairline)}
 .wordmark{font-weight:700;letter-spacing:.14em;font-size:13px}
+.brandmark{width:26px;height:26px;border-radius:6px;flex:none;display:block}
 .cmd-field{display:flex;align-items:center;gap:8px;flex:1;max-width:560px;height:30px;padding:0 8px;border:1px solid var(--edge);border-radius:2px;background:var(--surface);color:var(--sub)}
 .cmd-field:hover{border-color:var(--ink)}
 .cmd-field kbd{margin-left:auto;font-family:var(--mono);font-size:11px;padding:0 5px;border:1px solid var(--edge);border-radius:2px}
@@ -144,8 +147,10 @@ button.kpi:hover{border-color:var(--edge)}
 .lanes{padding:4px 10px 4px}.lane{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center}.lane .tr{position:relative;height:24px;margin:0 8px;border-bottom:1px solid var(--hairline)}.lane.ax .tr{height:16px;border:0}.lane.ax .tr span{position:absolute;transform:translateX(-50%);font-family:var(--mono);font-size:11px;color:var(--sub);white-space:nowrap}.lane.ax .tr span:last-child{transform:translateX(-85%)}
 .ev{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border:1.5px solid var(--ink-2);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--surface)}.ev::after{content:"";position:absolute;inset:-7px -3px}.ev.e-pending{border-color:var(--signal)}.ev.e-ok{border-color:var(--g2);background:var(--g2)}.ev.e-bad{border-radius:0;border-color:var(--ink);background:var(--ink)}.ev:hover,.ev.sel{outline:2px solid var(--ink);z-index:2}
 #tip{position:fixed;z-index:80;max-width:min(360px,calc(100vw - 12px));padding:4px 8px;background:var(--surface);border:1px solid var(--edge);border-radius:2px;font-size:12px;line-height:16px;pointer-events:none}
-.brief .pad{color:var(--ink-2)}
+.brief .pad{color:var(--ink-2);overflow-wrap:anywhere}
 .brief b{display:block;color:var(--ink);margin-bottom:4px}
+/* beside the timeline a long briefing would push the lists off the first screen: three lines there, the whole text in the detail */
+@media (min-width:1024px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
 .hints{padding:0 12px 16px;color:var(--sub);font-size:11px}
 
 /* object browser */
@@ -411,6 +416,17 @@ pre.inbox-verbatim{font-family:var(--mono);font-size:12px}
 .inbox-entry .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
 .inbox-entry.is-old .what,.inbox-entry.is-old .why{color:var(--sub)}
 .inbox-json{min-height:200px;font-family:var(--mono);font-size:12px}
+.env-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--signal);vertical-align:baseline}
+.env-quote{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.env-quote .k{color:var(--sub)}
+.env-choice{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
+.env-opt{position:relative;margin:0}
+.env-opt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.env-opt span{display:flex;align-items:center;justify-content:center;min-height:36px;border:1px solid var(--edge);border-radius:2px;background:var(--paper);color:var(--ink);font-size:13px;font-weight:600}
+.env-opt input:checked+span{border-color:var(--ink);background:var(--tint);box-shadow:inset 0 0 0 1px var(--ink)}
+.env-opt input:focus-visible+span{outline:2px solid var(--ink);outline-offset:1px}
+.env-thread-t{margin:14px 0 6px;font-size:12px}
+#envBody{display:block;min-height:64px;resize:vertical}
 
 /* command surface, shortcut sheet */
 #cmd-input{border:0;border-bottom:1px solid var(--hairline);background:none;padding:12px;font-size:15px;outline-offset:-2px}
@@ -514,7 +530,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 </style>
 </head>
 <body>
-<header class="topbar"><span class="wordmark">HELM</span>
+<header class="topbar"><img class="brandmark" src="icons/icon-192.png?v=20270101" alt="" width="26" height="26"><span class="wordmark">HELM</span>
 <button class="cmd-field" id="searchBtn" type="button"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14.5 14.5"/></svg><span data-i18n="oCmdOpen">Search objects and commands</span><kbd>Ctrl/⌘ K</kbd></button>
 <div class="top-r"><span class="top-signal num" id="topSignalText">…</span><span class="num mut" id="topClock"></span><button class="icon-btn" id="themeBtn" type="button"></button></div></header>
 <div id="prov" role="group"></div>
@@ -598,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v31';
+var SHELL_VERSION='v45';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -705,7 +721,7 @@ function cleanApprovalItem(a){if(!a||typeof a!=='object')return null;return{id:a
 function cleanSnapshot(raw){if(!raw||typeof raw!=='object')return null;var out={briefing:null,goals:[],decisions:[],team:null,overview:null,projectionVersion:null,generationSeq:null,pendingApprovals:null,fleetHealth:null};var pv=(raw.projection_version!==undefined&&raw.projection_version!==null)?raw.projection_version:(raw.projectionVersion!==undefined?raw.projectionVersion:null);if(typeof pv==='number'&&isFinite(pv))out.projectionVersion=pv;else if(typeof pv==='string'&&pv.trim()!=='')out.projectionVersion=pv;out.generationSeq=asNumber((raw.generation_seq!==undefined&&raw.generation_seq!==null)?raw.generation_seq:((raw.generationSeq!==undefined&&raw.generationSeq!==null)?raw.generationSeq:(raw.generation!==undefined?raw.generation:null)));var b=raw.briefing;if(Array.isArray(b))b=b[0];if(b&&typeof b==='object'){out.briefing={kind:asString(b.kind),date:asString(b.date),displayTitle:displayTitleOf(b),summary:asString(b.summary)}}if(Array.isArray(raw.goals)){out.goals=raw.goals.filter(function(g){return g&&typeof g==='object'}).map(function(g){return{id:asString(g.id),displayTitle:displayTitleOf(g)}})}if(Array.isArray(raw.decisions)){out.decisions=raw.decisions.filter(function(d){return d&&typeof d==='object'}).map(function(d){return{id:asString(d.id),displayTitle:displayTitleOf(d),date:asString(d.date),subjectRef:asString(d.subjectRef||d.subject_ref)}})}var tm=raw.team;if(tm&&typeof tm==='object'){var tw=asNumber(tm.workspaces);var tg=asNumber(tm.goals);if(tw!==null||tg!==null)out.team={workspaces:tw,goals:tg}}var ov=raw.overview;if(ov&&typeof ov==='object'){var buckets=null;var bk=ov.goals_activity_buckets;if(bk&&typeof bk==='object'){buckets={updated_last_24h:asNumber(bk.updated_last_24h),updated_last_7d:asNumber(bk.updated_last_7d),older:asNumber(bk.older)}}var activity=[];if(Array.isArray(ov.recent_activity)){activity=ov.recent_activity.filter(function(a){return a&&typeof a==='object'}).map(function(a){return{type:asString(a.type),date:asString(a.date),displayTitle:displayTitleOf(a),subjectRef:asString(a.subjectRef||a.subject_ref)}})}out.overview={goals_total:asNumber(ov.goals_total),goals_named:asNumber(ov.goals_named),goals_activity_buckets:buckets,recent_activity:activity,staleness:asNumber(ov.staleness)}}var pa=raw.pending_approvals||raw.pendingApprovals||(ov&&ov.pending_approvals)||(ov&&ov.pendingApprovals);if(pa&&typeof pa==='object'){if(Array.isArray(pa)){out.pendingApprovals={status:null,count:pa.length,items:pa.filter(function(a){return a&&typeof a==='object'}).map(cleanApprovalItem).filter(function(x){return x})} }else{var items=[];if(Array.isArray(pa.items)){items=pa.items.filter(function(a){return a&&typeof a==='object'}).map(cleanApprovalItem).filter(function(x){return x})}out.pendingApprovals={status:asString(pa.status),count:asNumber(pa.count),items:items}}}var fh=raw.fleet_health||raw.fleetHealth||(ov&&ov.fleet_health)||(ov&&ov.fleetHealth);if(fh&&typeof fh==='object'){var health={};var hasHealth=false;for(var k in fh){if(Object.prototype.hasOwnProperty.call(fh,k)){health[k]=fh[k];hasHealth=true}}if(hasHealth)out.fleetHealth=health}out.generatedAt=freshParseTime(raw.generated_at!==undefined&&raw.generated_at!==null?raw.generated_at:raw.generatedAt);var sp=(raw.stream_position!==undefined&&raw.stream_position!==null)?raw.stream_position:raw.streamPosition;out.streamPosition=(typeof sp==='number'&&isFinite(sp))||(typeof sp==='string'&&sp.trim())?String(sp):null;inboxAttachQueue(out,raw);return out}
 function formatAge(ms){if(!(ms>0))return t('ageJustNow');var s=Math.floor(ms/1000);if(s<60)return t('ageJustNow');if(s<3600)return t('ageMin',{n:Math.floor(s/60)});if(s<86400)return t('ageHour',{n:Math.floor(s/3600)});return t('ageDay',{n:Math.floor(s/86400)})}
 function snapshotAgeLabel(){if(!snapshot||!snapshotFetchedAt)return '';return formatAge(Date.now()-snapshotFetchedAt)}
-function fetchSnapshot(){var url=getSnapshotUrl();if(!url){fetchDemoSnapshot();return}demoLeave();snapshotLoading=true;snapshotError='';if(!snapshot)renderSnapshot();fetchSnapshotBounded(url).then(function(raw){if(!getSnapshotUrl())return;var cleaned=cleanSnapshot(raw);if(!cleaned)throw new Error('Invalid snapshot');snapshot=cleaned;snapshotFetchedAt=Date.now();snapshotFromCache=false;snapshotError='';snapshotLoading=false;saveSnapshotCache(cleaned);histRecord();renderSnapshot()}).catch(function(err){if(!getSnapshotUrl())return;snapshotLoading=false;snapshotError=t('snapshotRefreshFailed',{error:(err&&err.message?err.message:'offline')});var cached=loadSnapshotCache();if(cached&&cached.snapshot){var fromCache=cleanSnapshot(cached.snapshot);if(fromCache){snapshot=fromCache;snapshotFetchedAt=cached.fetchedAt||0;snapshotFromCache=true}}renderSnapshot()})}
+function fetchSnapshot(){var url=getSnapshotUrl();if(!url){fetchDemoSnapshot();return}demoLeave();snapshotLoading=true;snapshotError='';if(!snapshot)renderSnapshot();fetchSnapshotBounded(url).then(function(raw){if(!getSnapshotUrl())return;var cleaned=cleanSnapshot(raw);if(!cleaned)throw new Error('Invalid snapshot');snapshot=cleaned;snapshotFetchedAt=Date.now();snapshotFromCache=false;snapshotError='';snapshotLoading=false;saveSnapshotCache(cleaned);histRecord();renderSnapshot();envAfterSnapshot()}).catch(function(err){if(!getSnapshotUrl())return;snapshotLoading=false;snapshotError=t('snapshotRefreshFailed',{error:(err&&err.message?err.message:'offline')});var cached=loadSnapshotCache();if(cached&&cached.snapshot){var fromCache=cleanSnapshot(cached.snapshot);if(fromCache){snapshot=fromCache;snapshotFetchedAt=cached.fetchedAt||0;snapshotFromCache=true}}renderSnapshot();envAfterSnapshot()})}
 /* Freshness (ADR-0001 §4.4): "Live" needs a successful fetch AND data generated within DATA_FRESH_MS of now.
    A snapshot without generated_at, or with a generated_at more than DATA_CLOCK_SKEW_MS in the future, is never Live (fail-closed).
    The cache rule is unchanged: a copy fetched more than 24 h ago is stale. DATA_FRESH_MS = 24 h was ruled in issue #21 (question 6). */
@@ -938,18 +954,20 @@ function queueKnown(){return !!(snapshot&&(snapshot.queue?snapshot.queue.status=
 function ontoPending(){return ontoOf('queue').filter(function(x){return x.state==='pending'&&(x.legacy||inboxBucket(x.raw)==='todo')}).sort(function(a,b){var x=ontoMs(a.raw.requested_at),y=ontoMs(b.raw.requested_at);return(x===null?Infinity:x)<(y===null?Infinity:y)?-1:((x===null?Infinity:x)>(y===null?Infinity:y)?1:0)})}
 
 /* ---- route: #/view or #/view/type:id. The hash never leaves the browser. ---- */
-var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoReturn=null;
+var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoOpener=null;
 var ONTO_VIEWS=['v-ops','v-objects','v-actions','v-graph','v-onto'];
 var ALL_VIEWS=ONTO_VIEWS.concat(['v-plan','v-team','v-chat','v-me']);
 function routeRead(){
   var m=/^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash||''),v=m?'v-'+m[1]:'v-ops',k=null;
   if(ALL_VIEWS.indexOf(v)<0)v='v-ops';
   if(m&&m[2]&&ONTO_VIEWS.indexOf(v)>-1){try{k=decodeURIComponent(m[2])}catch(e){}}
-  ontoView=v;ontoSel=k;ontoDepth=(history.state&&typeof history.state.d==='number')?history.state.d:0;
+  ontoView=v;ontoSel=k;ontoDepth=(history.state&&typeof history.state.d==='number')?history.state.d:0;ontoOpener=(k&&history.state&&history.state.o)||null;
 }
 function routeGo(v,k){
   var h='#/'+v.slice(2)+(k?'/'+encodeURIComponent(k):'');
-  if(h!==(location.hash||'#/ops')){ontoDepth=k?ontoDepth+1:0;try{history.pushState({d:ontoDepth},'',h)}catch(e){}}
+  if(!k)ontoOpener=null;
+  var go=h!==(location.hash||'#/ops');if(go)ontoDepth=k?ontoDepth+1:0;
+  try{if(go)history.pushState({d:ontoDepth,o:ontoOpener},'',h);else history.replaceState({d:ontoDepth,o:ontoOpener},'')}catch(e){}
   ontoView=v;ontoSel=k||null;routeApply();
 }
 function routeApply(){
@@ -959,27 +977,41 @@ function routeApply(){
 }
 function navMore(open){var n=document.getElementById('nav');n.classList.toggle('more',open);document.getElementById('navMore').setAttribute('aria-expanded',open?'true':'false')}
 function showView(id){ontoWide=false;routeGo(id,null);document.getElementById('main').scrollTop=0;window.scrollTo(0,0)}
-function ontoSelect(key){
-  if(!ontoSel)ontoReturn=key;
+/* One object can have several controls in a view (a row, its mark on the timeline): remember which of them opened the detail, by its key,
+   because new data can add or remove another one before it. A control of the view used while the detail is open takes over; a link inside the
+   detail does not. The opener is kept with the history entry, so Back brings back the one that belongs to it. */
+function ontoCtls(key){return Array.prototype.filter.call(document.querySelectorAll('#main .view.on [data-obj]'),function(e){return e.getAttribute('data-obj')===key&&(e.tagName==='BUTTON'||e.hasAttribute('data-n'))})}
+function ontoSame(c,f){return f?c.filter(function(e){return e.getAttribute('data-fk')===f}):c}
+function ontoSelect(key,el){
+  el=el||document.activeElement;var c=ontoCtls(key);if(el&&el.tagName==='TR')el=c.filter(function(e){return el.contains(e)})[0]||el; /* a click anywhere in a table row stands for its button */
+  var f=c.indexOf(el)>-1?el.getAttribute('data-fk'):null;
+  if(!ontoSel||c.indexOf(el)>-1)ontoOpener={k:key,f:f,i:ontoSame(c,f).indexOf(el)};
   routeGo(ONTO_VIEWS.indexOf(ontoView)>-1?ontoView:'v-objects',key);
   var d=document.getElementById('detail');d.scrollTop=0;if(!isDesktop())window.scrollTo(0,0);
   var h=document.getElementById('dTitle');if(h)h.focus({preventScroll:true});
 }
 function ontoClose(){
   if(!ontoSel)return false;
-  var back=ontoReturn||ontoSel;ontoWide=false;ontoReturn=null;routeGo(ontoView,null);
-  var rows=document.querySelectorAll('#main [data-obj]');
-  for(var i=0;i<rows.length;i++){if(rows[i].getAttribute('data-obj')===back&&rows[i].offsetParent!==null&&(rows[i].tagName==='BUTTON'||rows[i].hasAttribute('data-n'))){rows[i].focus();break}}
+  var o=ontoOpener||{k:ontoSel,i:-1,f:null};ontoWide=false;routeGo(ontoView,null);
+  var c=ontoCtls(o.k),same=ontoSame(c,o.f),seen=function(e){return e&&e.getClientRects().length>0},to=seen(same[o.i])?same[o.i]:same.filter(seen)[0]||c.filter(seen)[0];if(to)to.focus();
   return true;
 }
 function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}catch(e){return true}}
 
 /* Replace a container's markup only when it changed, and keep the keyboard focus on the same control across the redraw. */
+var tipMute=false;
 function setHtml(el,html){
   if(!el||el._html===html)return;
-  var a=document.activeElement,fk=(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null;
+  /* a key can occur twice in one view (a detail lists an object in two places): remember which one it was */
+  var all=function(k){return Array.prototype.filter.call(el.querySelectorAll('[data-fk]'),function(e){return e.getAttribute('data-fk')===k})};
+  var key=function(a){var k=(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null;return k?[k,all(k).indexOf(a)]:null},fk=key(document.activeElement),rk=key(cmdReturn);
+  var tip=document.getElementById('tip'),own=fk&&document.activeElement.getAttribute('data-tip'),tipOn=!!(own&&tip&&!tip.hidden&&tip.textContent===own);
   el.innerHTML=html;el._html=html;
-  if(fk){var n=el.querySelectorAll('[data-fk]');for(var i=0;i<n.length;i++){if(n[i].getAttribute('data-fk')===fk){n[i].focus({preventScroll:true});break}}}
+  /* a chart bar that became empty is disabled and cannot take the focus: the first bar of the chart that can. Nowhere else: another button would do something else */
+  var at=function(k){var n=all(k[0]),e=n[k[1]]||n[0]||null;return e&&e.disabled&&e.parentNode.className==='hb'?e.parentNode.querySelector('button[data-fk]:not([disabled])'):e},to=fk?at(fk):null;
+  /* giving the focus back is no new visit: the tooltip stays if it was there, and does not come back if a scroll had closed it */
+  if(to){tipMute=!tipOn;to.focus({preventScroll:true});tipMute=false}
+  if(rk)cmdReturn=at(rk)||cmdReturn; /* the open search gives the focus back to the new copy of its opener */
 }
 /* Before the first answer (demo or configured) the page says only that it is loading: no empty state, no "not connected". */
 function isLoading(){return !snapshot&&snapshotLoading&&!snapshotError}
@@ -1022,18 +1054,27 @@ function renderProv(){
 function renderOps(){
   var b=document.getElementById('opsBody'),h='<div class="kpis"'+(isLoading()?' aria-busy="true"':'')+'>'+freshCard()+cardsHtml()+'</div>';
   if(!snapshot){setHtml(b,h+'<div class="ops"><section class="panel w12">'+ontoGapHtml()+'</section></div>');return}
-  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" data-goto="'+more+'">'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
+  var panel=function(cls,title,n,body,more){return '<section class="panel '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+(more?'<button type="button" '+(more.indexOf(':')<0?'data-goto':'data-obj')+'="'+more+'" data-fk="all:'+title+'"'+(more==='briefing:briefing'?' hidden':'')+'>'+esc(t('oViewAll'))+'</button>':'')+'</h2>'+body+'</section>'};
   var br=ontoGet('briefing:briefing'),qs=ontoPendAll().concat(ontoOf('queue').filter(function(x){return x.state!=='pending'}).sort(ontoByRecent)),gap=inboxGapText();
   h+='<p class="hist" id="histNote">'+esc(histNote())+'</p><div class="ops">'+
     panel('w3','vQueue',queueKnown()?ontoOf('queue').length:null,queueChart())+panel('w3','vAging',queueKnown()?pendCount():null,ageChart())+panel('w3','vFreshG',snapshot.overview?numDash(snapshot.overview.goals_total):null,goalChart())+panel('w3','vHealth',null,healthChart())+
     panel('w9','vLanes',null,laneChart())+
-    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?esc(br.raw.summary):'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>')+
+    panel('w3 brief','oBriefing',null,br?'<div class="pad"><button type="button" data-obj="briefing:briefing" data-fk="brief"><b>'+esc(ontoName(br))+'</b></button>'+(br.raw.summary?'<div class="sum">'+esc(br.raw.summary)+'</div>':'')+'<div class="cap mono">'+esc(joinParts([br.kind,br.at]))+'</div></div>':'<div class="gap">'+esc(t('briefingNoData'))+'</div>',br&&br.raw.summary?'briefing:briefing':'')+
     panel('w4 first','vQueueList',queueKnown()?ontoOf('queue').length||pendCount():null,qs.slice(0,14).map(ontoLine).join('')||'<div class="gap">'+esc(gap||t('oNoneAwaiting'))+'</div>','v-actions')+
     panel('w4','vGoalList',ontoOf('goal').length,ontoOf('goal').sort(function(a,c){var p=function(x){return x.ins.filter(function(l){return l.from.state==='pending'}).length};return p(c)-p(a)||c.ins.length-a.ins.length}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w4','vEvents',ontoOf('decision').length+ontoOf('activity').length,ontoOf('decision').concat(ontoOf('activity')).sort(function(a,c){return(ontoMs(c.at)||0)-(ontoMs(a.at)||0)}).slice(0,14).map(ontoLine).join('')||'<div class="gap">—</div>','v-objects')+
     panel('w6','vMatrix',null,actorMatrix())+'</div>';
-  setHtml(b,h);
+  var held=briefAll(document.activeElement);setHtml(b,h);briefFit(held);
 }
+/* "View all" of the briefing shows only while its text is cut, which depends on the width and on the data.
+   When it goes, the title takes its focus, and the search opened from it returns to the title. held: it had the focus before new data redrew the card. */
+function briefAll(e){return !!e&&e.getAttribute('data-fk')==='all:oBriefing'}
+function briefFit(held){
+  var q=function(x){return document.querySelector('#opsBody .brief '+x)},s=q('.sum'),a=q('h2 button'),f=held===true||briefAll(document.activeElement);if(s&&!s.offsetParent)return;
+  var cut=!!(s&&a)&&s.scrollHeight>s.clientHeight+1,to=cut?a:q('.pad button');if(a)a.hidden=!cut;if(!to)return;
+  if(f&&document.activeElement!==to)to.focus({preventScroll:true});if(briefAll(cmdReturn))cmdReturn=to;
+}
+if(window.ResizeObserver)new ResizeObserver(briefFit).observe(document.getElementById('opsBody'));
 
 /* ---- timeline ---- */
 function ontoOwnEvents(x){
@@ -1048,12 +1089,14 @@ function ontoOwnEvents(x){
   else if(x.type==='health')e(x.at,t('oEvReading'));
   return out;
 }
+/* Finds the mark of an event again after new data: by object and kind of event. An object without an id is known only by its place in the list, which moves, so there the time and the name count. */
+function evKey(e){var x=e.x;return(x.type==='activity'||x.id===null?x.type+':'+e.raw+':'+ontoName(x):x.key)+':'+(e.cls==='local'?'local:'+e.raw:(e.cls==='pending'||e.cls==='asked'?'asked':'done'))}
 function ontoTimelineHtml(ev,self,max){
   if(!ev.length)return '<div class="gap">'+esc(t('oNoEvents'))+'</div>';
   ev.sort(function(a,b){return(b.ms===null?-Infinity:b.ms)-(a.ms===null?-Infinity:a.ms)||0});
   return '<ul class="tl">'+ev.slice(0,max||60).map(function(e){
     var own=self&&e.x===self;
-    return '<li class="e-'+(e.cls||'plain')+'"><time datetime="'+esc(e.raw)+'" title="'+esc(e.raw)+'">'+esc(ontoWhen(e.raw))+'</time><div>'+(own?esc(e.text):'<button type="button" data-obj="'+esc(e.x.key)+'">'+ontoNameHtml(e.x)+'</button><span class="via">'+esc(ontoTypeLabel(e.x.type)+' · '+e.text+(e.via?' · '+t('oVia',{t:e.via}):''))+'</span>')+(own&&e.x.raw.decision_note&&(e.cls==='ok'||e.cls==='bad')?'<span class="via">'+esc(e.x.raw.decision_note)+'</span>':'')+'</div></li>';
+    return '<li class="e-'+(e.cls||'plain')+'"><time datetime="'+esc(e.raw)+'" title="'+esc(e.raw)+'">'+esc(ontoWhen(e.raw))+'</time><div>'+(own?esc(e.text):'<button type="button" data-obj="'+esc(e.x.key)+'" data-fk="ev:'+esc(evKey(e))+'">'+ontoNameHtml(e.x)+'</button><span class="via">'+esc(ontoTypeLabel(e.x.type)+' · '+e.text+(e.via?' · '+t('oVia',{t:e.via}):''))+'</span>')+(own&&e.x.raw.decision_note&&(e.cls==='ok'||e.cls==='bad')?'<span class="via">'+esc(e.x.raw.decision_note)+'</span>':'')+'</div></li>';
   }).join('')+'</ul>';
 }
 
@@ -1181,13 +1224,13 @@ function ontoFlowText(x){return x.state==='pending'?'pending → …':(x.state==
 function sourceHtml(tools){
   var u=null;try{u=snapshotDemo?null:new URL(getSnapshotUrl())}catch(e){}
   var m=function(v){return v?'<span class="mono">'+esc(v)+'</span>':ontoMiss()},sm=function(v){return v?'<small>'+esc(v)+'</small>':''},ga=snapshot.generatedAt,n=histPts.length;
-  var h='<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+esc(t('sTitle'))+'</h1><div class="d-sub"><span>'+esc(signalLabel(signalState()))+'</span><span class="mono">#'+esc(numDash(snapshot.generationSeq))+'</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('vFresh'))+'</h2><dl class="kv">';
+  var h='<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+esc(t('sTitle'))+'</h1><div class="d-sub"><span>'+esc(signalLabel(signalState()))+'</span><span class="mono">#'+esc(numDash(snapshot.generationSeq))+'</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('vFresh'))+'</h2><dl class="kv">';
   h+=ontoKv(t('sUrl'),'source',(u?m(u.origin+u.pathname):m(provSource()))+sm(snapshotDemo?t('sDemo'):(u&&u.search?t('sQuery'):'')));
   h+=ontoKv(t('pvGen'),'generation_seq',m(snapshot.generationSeq===null?'':'#'+snapshot.generationSeq))+ontoKv(t('pvProj'),'projection_version',m(snapshot.projectionVersion===null?'':'v'+snapshot.projectionVersion));
   h+=ontoKv(t('pvGenerated'),'generated_at',ga?ontoTimeHtml(ga)+'<small class="mono">'+esc(ga)+'</small>'+sm(snapshotDemo?t('vDemoGen',{d:demoGeneratedAt||'—'}):''):ontoMiss());
   h+=ontoKv(t('pvAge'),'—',esc(snapshotDataAgeText()))+ontoKv(t('pvFetched'),'—',(snapshotFetchedAt?ontoTimeHtml(new Date(snapshotFetchedAt).toISOString()):ontoMiss())+sm(snapshotFromCache?t('statusCached'):''));
   h+='</dl></section></div><div><section class="sec"><h2>'+esc(t('sHist'))+'</h2><dl class="kv">'+ontoKv(t('sHistN'),HIST_KEY,'<span class="num">'+n+' / '+HIST_CAP+'</span>')+ontoKv(t('sHistR'),'generation_seq',n?m('#'+histPts[0].g+(n>1?' – #'+histPts[n-1].g:'')):'—')+ontoKv(t('sHistS'),'—',esc(histNote()))+'</dl>';
-  return h+'<div class="act-foot"><button type="button" class="btn sm" data-v="v-me">'+esc(t('sSettings'))+'</button></div></section></div></div>';
+  return h+'<div class="act-foot"><button type="button" class="btn sm" data-v="v-me" data-fk="me">'+esc(t('sSettings'))+'</button></div></section></div></div>';
 }
 function renderDetail(){
   var d=document.getElementById('detail'),b=document.getElementById('detailBody'),sh=document.getElementById('shell'),on=!!ontoSel&&ONTO_VIEWS.indexOf(ontoView)>-1;
@@ -1197,14 +1240,14 @@ function renderDetail(){
   if(ontoSel==='meta:source'&&snapshot){setHtml(b,sourceHtml(tools));return}
   if(lk){
     var a=lk.from,z=lk.to;
-    setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+ontoNameHtml(a)+' → '+(z?ontoNameHtml(z):esc(lk.ref))+'</h1><div class="d-sub"><span>'+esc(t('gEdge'))+'</span><span class="mono">subject_ref</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('oProps'))+'</h2><dl class="kv">'+ontoKv(t('oFrom'),ontoTypeDef(a.type).api,'<span class="mono">'+esc(a.id||'—')+'</span>')+ontoKv(t('gField'),'subject_ref','<span class="mono">'+esc(lk.ref)+'</span>')+ontoKv(t('oTo'),z?ontoTypeDef(z.type).api:'—',z?'<span class="mono">'+esc(z.id)+'</span>':esc(t('oDangling')))+ontoKv(t('gRes'),'—',esc(z?t('gResOk'):t('oDangling')))+'</dl></section></div><div><section class="sec"><h2>'+esc(t('oLinks'))+'</h2>'+ontoRow(a)+(z?ontoRow(z):'')+'</section></div></div>');
+    setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+ontoNameHtml(a)+' → '+(z?ontoNameHtml(z):esc(lk.ref))+'</h1><div class="d-sub"><span>'+esc(t('gEdge'))+'</span><span class="mono">subject_ref</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('oProps'))+'</h2><dl class="kv">'+ontoKv(t('oFrom'),ontoTypeDef(a.type).api,'<span class="mono">'+esc(a.id||'—')+'</span>')+ontoKv(t('gField'),'subject_ref','<span class="mono">'+esc(lk.ref)+'</span>')+ontoKv(t('oTo'),z?ontoTypeDef(z.type).api:'—',z?'<span class="mono">'+esc(z.id)+'</span>':esc(t('oDangling')))+ontoKv(t('gRes'),'—',esc(z?t('gResOk'):t('oDangling')))+'</dl></section></div><div><section class="sec"><h2>'+esc(t('oLinks'))+'</h2>'+ontoRow(a)+(z?ontoRow(z):'')+'</section></div></div>');
     return;
   }
-  if(!x){setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" class="mono">'+esc(ontoSel)+'</h1></div>'+(snapshot?'<div class="gap">'+esc(t('oGone'))+'</div>':ontoGapHtml()));return}
+  if(!x){setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title" class="mono">'+esc(ontoSel)+'</h1></div>'+(snapshot?'<div class="gap">'+esc(t('oGone'))+'</div>':ontoGapHtml()));return}
   var ev=ontoOwnEvents(x);x.ins.forEach(function(l){ontoOwnEvents(l.from).forEach(function(e){ev.push(e)})});
   if(x.outs[0]&&x.outs[0].to)ontoSiblings(x).forEach(function(y){ontoOwnEvents(y).forEach(function(e){e.via=ontoName(x.outs[0].to);ev.push(e)})});
   var sec=function(cls,title,n,html){return '<section class="sec '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+'</h2>'+html+'</section>'};
-  setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+ontoNameHtml(x)+'</h1><div class="d-sub">'+ontoGlyph(x.type)+'<span>'+esc(ontoTypeLabel(x.type))+'</span>'+(x.state==='none'?'':ontoState(x.state))+'<span class="mono">'+esc(x.id||t('oNoId'))+'</span></div></div>'+
+  setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+ontoNameHtml(x)+'</h1><div class="d-sub">'+ontoGlyph(x.type)+'<span>'+esc(ontoTypeLabel(x.type))+'</span>'+(x.state==='none'?'':ontoState(x.state))+'<span class="mono">'+esc(x.id||t('oNoId'))+'</span></div></div>'+
     '<div class="d-grid"><div>'+sec('sec-props','oProps',null,ontoPropsHtml(x))+sec('sec-links','oLinkSec',x.outs.length+x.ins.length,ontoLinksHtml(x))+'</div><div>'+sec('sec-action act'+(x.type==='queue'?' is-own':''),'oAction',null,ontoActionHtml(x))+sec('sec-time','oTimeline',ev.length,ontoTimelineHtml(ev,x))+'</div></div>'+
     '<p class="d-prov">'+esc(joinParts([signalLabel(signalState()),provSource(),snapshot.generationSeq===null?'':'#'+snapshot.generationSeq,t('pvGenerated')+' '+(snapshot.generatedAt?ontoWhen(snapshot.generatedAt):t('pvNone')),snapshotDataAgeText()]))+'</p>');
   drawEdges(b);
@@ -1368,7 +1411,8 @@ function gvPlace(){
   ns.forEach(function(n){if(n.fix)set[n.k]=1});
   hubs.forEach(function(n,m){if(set[n.k])return;var r=150*Math.sqrt(m),t=m*2.39996;n.X=r*Math.cos(t)*asp;n.Y=r*Math.sin(t);set[n.k]=1});
   for(i=0;i<9;i++)ns.forEach(function(n,m){if(set[n.k])return;var h=gv.by[tgt[n.k]];if(!set[tgt[n.k]]&&i<8)return;var c=kid[tgt[n.k]]=(kid[tgt[n.k]]||0)+1,o=set[tgt[n.k]]?h:{X:0,Y:0};n.X=o.X+100*Math.cos(c*2.39996+m);n.Y=o.Y+100*Math.sin(c*2.39996+m);set[n.k]=1});
-  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8-Math.abs(dy);if(ox<=0||oy<=0||(p.fix&&q.fix))return false;
+  /* two nodes with their labels turned away from each other have only their drawn shapes between them, which a small scale draws larger: more room there */
+  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8+((p.Y<q.Y?p.up&&!q.up:q.up&&!p.up)?(p.r+q.r)*.6:0)-Math.abs(dy);if(ox<=0||oy<=0||(p.fix&&q.fix))return false;
     var s=p.fix||q.fix?1:.5;if(ox<oy){var sx=(dx<0?-1:1)*ox*s;if(!p.fix)p.X+=sx;if(!q.fix)q.X-=sx}else{var sy=(dy<0?-1:1)*oy*s;if(!p.fix)p.Y+=sy;if(!q.fix)q.Y-=sy}return true};
   var sides=function(){ns.forEach(function(n){var q=n.tg&&gv.by[n.tg];n.up=!!(q&&q.Y>n.Y+12)})};
   var K=60,T=N?Math.max(50,Math.min(400,Math.round(5e6/(N*N)))):0;
@@ -1475,6 +1519,15 @@ function gvSized(){
 function gvReveal(k){var p=gv.pos[k],v=gv.view,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y;if(x<40||x>gv.w-40)v.x+=gv.w/2-x;if(y<30||y>gv.h-60)v.y+=gv.h/2-y}
 function gvLk(k){return k<.9?.9/k:(k>1.4?1.4/k:1)}
 function gvNk(k){return k<.55?.55/k:1}
+/* A small scale draws the shapes larger, each only as far as its neighbours leave room: 6 px stay free between two shapes, so that
+   the link between them can be pressed. Where the layout itself left less (a phone with very many objects), they get a little smaller
+   instead of touching. Two that somebody dragged onto each other still overlap. Returns what changed. */
+function gvSizes(k){
+  var nk=gvNk(k),ns=Object.keys(gv.by).filter(function(x){return gv.pos[x]}).map(function(x){var n=gv.by[x];n.was=n.s;n.s=nk;return n}),ch=Object.create(null);
+  if(nk>1)for(var a=0;a<ns.length;a++)for(var b=a+1;b<ns.length;b++){var n=ns[a],m=ns[b],p=gv.pos[n.k],q=gv.pos[m.k],R=n.r+m.r,far=R*nk+6/k,dx=p[0]-q[0],dy=p[1]-q[1];if(Math.abs(dx)>=far||Math.abs(dy)>=far)continue;
+    var d=Math.hypot(dx,dy),s=Math.max((d-6/k)/R,Math.min(1,(d-1.5/k)/R),.7);if(s<n.s)n.s=s;if(s<m.s)m.s=s}
+  ns.forEach(function(n){if(n.s!==n.was)ch[n.k]=1});return ch;
+}
 /* The Fit control frames what is drawn; an automatic fit always frames every object, so no filter changes the view. */
 function gvFit(quiet,every){
   if(gv.stage){gv.w=gv.stage.clientWidth||gv.w;gv.h=gv.stage.clientHeight||gv.h}
@@ -1494,27 +1547,28 @@ function gvPaint(key){
   var v=gv.view,lk=gvLk(v.k),nk=gvNk(v.k),all=!key&&(gv.lk!==lk||gv.nk!==nk);if(!gv.svg)return;
   if(!key){gv.vp.setAttribute('transform','translate('+v.x.toFixed(2)+' '+v.y.toFixed(2)+') scale('+v.k.toFixed(4)+')');gv.stage.style.backgroundPosition=v.x.toFixed(1)+'px '+v.y.toFixed(1)+'px'}
   if(all||key){
-    if(key){gvSide(key);gv.edges.forEach(function(e){if(e.z===key)gvSide(e.a)})}
-    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)[e.lb,e.lh].forEach(function(b){b.setAttribute('transform','translate(0 '+(n.up?-(n.r+8)*nk:(n.r+2)*nk).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')})};
-    (key?[key]:Object.keys(gv.el)).forEach(function(k){
+    var ch=gvSizes(v.k);if(key){ch[key]=1;gvSide(key);gv.edges.forEach(function(e){if(e.z===key)gvSide(e.a)})}
+    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)[e.lb,e.lh].forEach(function(b){b.setAttribute('transform','translate(0 '+((n.up?-(n.r+8):n.r+2)*n.s).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')})};
+    Object.keys(key?ch:gv.el).forEach(function(k){
       var e=gv.el[k],p=gv.pos[k];if(!e||!p)return;[e.g,e.un].forEach(function(g){g.setAttribute('transform','translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')')});
-      if(all){[e.sh,e.uh].forEach(function(g){g.setAttribute('transform','scale('+nk.toFixed(3)+')')});side(k)}
+      [e.sh,e.uh].forEach(function(g){g.setAttribute('transform','scale('+gv.by[k].s.toFixed(3)+')')});side(k);
     });
     gv.eel.forEach(function(e){
-      if(key){if(e.a!==key&&e.z!==key)return;side(e.a)}var p=gv.pos[e.a],q=gv.pos[e.z];if(!p||!q||!gv.by[e.z])return;
-      var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,r=Math.min(d*.8,(gv.by[e.z].r+4)*nk),s=6*nk,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
+      if(key){if(!ch[e.a]&&!ch[e.z])return;side(e.a)}var p=gv.pos[e.a],q=gv.pos[e.z];if(!p||!q||!gv.by[e.z])return;
+      var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,z=gv.by[e.z],r=Math.min(d*.8,(z.r+4)*z.s),s=6*z.s,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
       var ln='M'+f(p[0])+' '+f(p[1])+'L'+f(x)+' '+f(y);
       e.ln.setAttribute('d',ln+'M'+f(x-ux*s*1.5-uy*s)+' '+f(y-uy*s*1.5+ux*s)+'L'+f(x)+' '+f(y)+'L'+f(x-ux*s*1.5+uy*s)+' '+f(y-uy*s*1.5-ux*s));e.hit.setAttribute('d',ln);e.wd.setAttribute('d',ln);e.s=[p[0],p[1],x,y]});
     if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
-  gvLabels(lk,nk);
+  gvLabels(lk);
+  gvTip();if(!key)gvRehover();
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
-function gvLabels(lk,nk){
+function gvLabels(lk){
   var v=gv.view,put=[],rank=function(n){return n.k===ontoSel?0:(n.k===gp.node?0:(!gv.el[n.k].g.classList.contains('lo')&&ontoSel?1:({goal:2,decision:3,queue:n.x&&n.x.state==='pending'?3:4}[n.type]||5)))+(n.out?6:0)};
-  var ns=Object.keys(gv.el).map(function(k){return gv.by[k]}).filter(Boolean),dots=ns.map(function(n){var p=gv.pos[n.k],x=p[0]*v.k+v.x,y=p[1]*v.k+v.y,r=n.r*nk*v.k*.8;return[x-r,y-r,x+r,y+r,n.k,n.type!=='activity']});
+  var ns=Object.keys(gv.el).map(function(k){return gv.by[k]}).filter(Boolean),dots=ns.map(function(n){var p=gv.pos[n.k],x=p[0]*v.k+v.x,y=p[1]*v.k+v.y,r=n.r*n.s*v.k*.8;return[x-r,y-r,x+r,y+r,n.k,n.type!=='activity']});
   ns.map(function(n){return[rank(n),n]}).sort(function(a,b){return a[0]-b[0]}).forEach(function(a){
-    var n=a[1],p=gv.pos[n.k],s=lk*v.k,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y+(n.up?-(n.r+8)*nk*v.k-n.h*s:(n.r+2)*nk*v.k),b=[x-n.l.w/2*s,y,x+n.l.w/2*s,y+n.h*s];
+    var n=a[1],p=gv.pos[n.k],s=lk*v.k,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y+(n.up?-(n.r+8)*n.s*v.k-n.h*s:(n.r+2)*n.s*v.k),b=[x-n.l.w/2*s,y,x+n.l.w/2*s,y+n.h*s];
     var over=function(q){return b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]},hide=n.k!==ontoSel&&n.k!==gp.node&&((gv.fit&&(b[0]<0||b[1]<0||b[2]>gv.w||b[3]>gv.h))||put.some(over)||dots.some(function(q){return q[4]!==n.k&&(q[5]||n.type!=='goal')&&over(q)}));if(!hide)put.push(b);
     gv.el[n.k].lb.classList.toggle('hid',hide);gv.el[n.k].lh.style.display=hide?'none':''});
 }
@@ -1522,13 +1576,42 @@ function gvLabels(lk,nk){
    Touch: one finger pans, two pinch, a long press picks a node up. A tap or click without movement stays a click. ---- */
 var gp={pts:{},mode:null,want:null,node:null,timer:null,mute:false,touch:false,raf:0,dirty:null};
 function gvFrame(k){gp.dirty=gp.dirty===null||gp.dirty===k?k:'*';if(!gp.raf)gp.raf=requestAnimationFrame(function(){gp.raf=0;var d=gp.dirty;gp.dirty=null;if(gv.svg&&gv.stage.isConnected)gvPaint(d&&d!=='*'?d:null)})}
-function gvXY(ev){var r=gv.stage.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
-/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last. */
+/* Mouse events carry whole pixels, pointer events the exact place. A press is read exactly, so hover takes the place of the pointer event
+   just before it: otherwise highlight and click could name two links where their lines nearly meet. */
+function gvXY(ev){
+  var r=gv.stage.getBoundingClientRect(),x=ev.clientX,y=ev.clientY,m=gp.at;
+  if(m&&/^mouse/.test(ev.type)&&Math.abs(m[0]-x)<=1&&Math.abs(m[1]-y)<=1){x=m[0];y=m[1]}
+  return[x-r.left,y-r.top];
+}
+['pointerover','pointermove'].forEach(function(n){document.addEventListener(n,function(ev){var m=gp.at;if(!m||m[0]!==ev.clientX||m[1]!==ev.clientY)gp.keys=false;gp.at=[ev.clientX,ev.clientY];gp.rest=ev.pointerType!=='touch'},true)});
+document.addEventListener('pointerout',function(ev){if(!ev.relatedTarget)gp.rest=false},true);
+document.addEventListener('wheel',function(){gp.keys=false},{capture:true,passive:true});document.addEventListener('keydown',function(){gp.keys=true},true);
+/* The view can change under a pointer that rests (zoom, Fit, new data), and the browser then sends no event: point again at what is there now.
+   A tooltip that belongs to the keyboard focus stays, also when the browser itself reports what came under the resting pointer. */
+function gvKeyTip(){var a=document.activeElement,tip=document.getElementById('tip'),own=a&&a.getAttribute('data-tip');return !!(gp.keys&&own&&!tip.hidden&&tip.textContent===own&&a.matches(':focus-visible'))}
+var gvTip=function(){};
+/* The box of the part of a line that is in sight, in window pixels; null for a line out of sight, undefined for anything that is not a line. */
+function gvSeen(n){
+  var e=gv.stage&&gv.view&&gv.eel?gv.eel.filter(function(x){return x.hit===n})[0]:null;if(!e||!e.s)return;
+  var b=gv.stage.getBoundingClientRect(),v=gv.view,p=[e.s[0]*v.k+v.x+b.left,e.s[1]*v.k+v.y+b.top],q=[e.s[2]*v.k+v.x+b.left,e.s[3]*v.k+v.y+b.top];
+  var lo=[Math.max(b.left,0),Math.max(b.top,0)],hi=[Math.min(b.right,window.innerWidth),Math.min(b.bottom,window.innerHeight)],t0=0,t1=1;
+  for(var i=0;i<2;i++){var g=q[i]-p[i];if(!g){if(p[i]<lo[i]||p[i]>hi[i])return null;continue}var t=(lo[i]-p[i])/g,u=(hi[i]-p[i])/g;t0=Math.max(t0,Math.min(t,u));t1=Math.min(t1,Math.max(t,u))}
+  if(t0>t1)return null;var at=function(t,i){return p[i]+(q[i]-p[i])*t},l=Math.min(at(t0,0),at(t1,0)),o=Math.min(at(t0,1),at(t1,1));
+  return{left:l,top:o,width:Math.abs(at(t1,0)-at(t0,0)),bottom:Math.max(at(t0,1),at(t1,1))};
+}
+function gvRehover(){
+  if(!gp.rest||gp.mode||!gv.stage||!gv.stage.isConnected)return;
+  var e=document.elementFromPoint(gp.at[0],gp.at[1]);if(!e||!(e.closest('.gcv')||gv.stage.querySelector('.graph.hv')||gv.stage.closest('.graph.hv')))return;
+  e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:gp.at[0],clientY:gp.at[1]}));
+}
+/* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
+   Lines within a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
-  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,best=null,bd=Infinity;
-  gv.eel.forEach(function(e){if(!e.s)return;var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k-(e.hit===on?.5:0);if(d<bd){bd=d;best=e.hit}});
-  gv.ld=Math.max(0,bd);return best||on;
+  q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,min=Infinity,best=null;
+  var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(dx,dy)}});
+  c.forEach(function(o){if(o.d<=min+1&&(!best||o.l<best.l))best=o});
+  gv.ld=min;return best?best.e.hit:on;
 }
 function gvMode(m){gp.mode=m;clearTimeout(gp.timer);if(gv.stage)gv.stage.setAttribute('data-mode',m||'')}
 function gvPick(){gvMode('drag');var e=gv.el[gp.node],p=gv.pos[gp.node];if(!e||!p){gvMode('none');return}gp.from=[p[0],p[1]];e.g.classList.add('drag')}
@@ -1569,6 +1652,8 @@ function gvEnd(ok){
   b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
   window.addEventListener('pointerup',up);
   b.addEventListener('contextmenu',function(ev){if(gp.touch&&live(ev))ev.preventDefault()});
+  /* the canvas moves itself: without this a quick drag starts a fling in the browser, which then swallows the next tap */
+  b.addEventListener('touchmove',function(ev){if(ev.cancelable&&live(ev))ev.preventDefault()},{passive:false});
   b.addEventListener('wheel',function(ev){
     if(!live(ev))return;ev.preventDefault();if(gp.mode)return;
     var d=ev.deltaY*(ev.deltaMode===1?16:(ev.deltaMode===2?gv.h:1)),q=gvXY(ev);gvZoomAt(q[0],q[1],gv.view.k*Math.exp(-Math.max(-150,Math.min(150,d))*(ev.ctrlKey?.01:.0018)));gvFrame(null);
@@ -1580,9 +1665,9 @@ function gvEnd(ok){
     /* read the press, not the click: a click comes in whole pixels, and a browser may move a tap to a target it guesses */
     var q=gp.start,v=gv.view,r=gv.stage.getBoundingClientRect(),el=gp.touch&&document.elementFromPoint(q[0]+r.left,q[1]+r.top)||ev.target,own=gvKeyAt(el),ln=gvLinkAt(ev,q,el),best=null,bd=24;
     if(own&&gv.by[own]&&gv.by[own].x)best=own;
-    else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*gvNk(v.k)*v.k<gv.ld)){bd=d;best=k}});
+    else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*n.s*v.k<gv.ld)){bd=d;best=k}});
     if(!best&&ln)best=ln.getAttribute('data-obj');
-    if(best){ev.stopPropagation();ontoSelect(best)}
+    if(best){ev.stopPropagation();ontoSelect(best,gv.el[best]&&gv.el[best].g)}
   },true);
   /* keyboard: a node reached with Tab or the arrows comes into view */
   b.addEventListener('focusin',function(ev){var n=live(ev)&&ev.target.closest('[data-n]');if(!n)return;try{if(!n.matches(':focus-visible'))return}catch(e){}if(gv.pos[n.getAttribute('data-n')]){gvReveal(n.getAttribute('data-n'));gvFrame(null)}});
@@ -1600,7 +1685,7 @@ function gvControl(k){
 function renderRegistry(){
   var b=document.getElementById('ontoBody');if(!snapshot){setHtml(b,'<div class="panel">'+ontoGapHtml()+'</div>');return}
   var th=function(ks){return '<thead><tr>'+ks.map(function(k){return '<th scope="col"'+(k==='oN'||k==='oResolved'||k==='oDanglingH'||k==='oPendN'||k==='oTakenN'?' class="r"':'')+'>'+esc(t(k))+'</th>'}).join('')+'</tr></thead>'};
-  var h='<section class="panel"><h2>'+esc(t('oObjTypes'))+'</h2><table class="o-tbl">'+th(['oType','oProperties','oN'])+'<tbody>'+ONTO_TYPES.map(function(d){return '<tr><td>'+ontoGlyph(d.type)+' '+esc(t(d.label))+(t(d.label)===d.api?'':'<div class="cap mono">'+esc(d.api)+'</div>')+'</td><td class="mono">'+esc(d.props)+'<div class="cap">'+esc(t('oSource')+': '+d.src)+'</div></td><td class="r num"><button type="button" data-browse="'+d.type+'">'+ontoOf(d.type).length+'</button></td></tr>'}).join('')+'</tbody></table></section>';
+  var h='<section class="panel"><h2>'+esc(t('oObjTypes'))+'</h2><table class="o-tbl">'+th(['oType','oProperties','oN'])+'<tbody>'+ONTO_TYPES.map(function(d){return '<tr><td>'+ontoGlyph(d.type)+' '+esc(t(d.label))+(t(d.label)===d.api?'':'<div class="cap mono">'+esc(d.api)+'</div>')+'</td><td class="mono">'+esc(d.props)+'<div class="cap">'+esc(t('oSource')+': '+d.src)+'</div></td><td class="r num"><button type="button" data-browse="'+d.type+'" data-fk="b:'+d.type+'">'+ontoOf(d.type).length+'</button></td></tr>'}).join('')+'</tbody></table></section>';
   h+='<section class="panel"><h2>'+esc(t('oLinkTypes'))+'</h2><table class="o-tbl">'+th(['oFrom','oTo','oResolved','oDanglingH'])+'<tbody>'+['decision','queue','activity'].map(function(ty){var ls=onto.links.filter(function(l){return l.from.type===ty}),r=ls.filter(function(l){return l.to}).length;return '<tr><td>'+esc(ontoTypeLabel(ty))+'<div class="cap mono">subject_ref</div></td><td>'+esc(t('oGoal')+' | '+t('oDecision'))+'</td><td class="r num">'+r+'</td><td class="r num">'+(ls.length-r)+'</td></tr>'}).join('')+'</tbody></table></section>';
   var qs=ontoOf('queue'),op=qs.filter(function(x){return x.state==='pending'}).length;
   h+='<section class="panel"><h2>'+esc(t('oActTypes'))+'</h2><table class="o-tbl">'+th(['oAction','oResult','oPendN','oTakenN'])+'<tbody>'+['approve','reject'].map(function(a){return '<tr><td>'+esc(t(a==='approve'?'oApprove':'oReject'))+'<div class="cap mono">QueueItem.'+a+'</div></td><td>'+ontoState('pending')+' → '+ontoState(a==='approve'?'approved':'rejected')+'</td><td class="r num">'+op+'</td><td class="r num">'+qs.filter(function(x){return ontoTaken(x.state)===a}).length+'</td></tr>'}).join('')+'</tbody></table><p class="pad cap">'+esc(t('oRules'))+' '+esc(t('oReadOnly'))+'</p></section>';
@@ -1691,7 +1776,7 @@ document.getElementById('shell').addEventListener('click',function(ev){
   if((b=g('data-drill'))){drill(b.getAttribute('data-drill'));return}
   if((b=g('data-act'))){ontoAct[ontoSel]=b.getAttribute('data-act');renderDetail();return}
   if((b=g('data-d'))){var d=b.getAttribute('data-d');if(d==='close')ontoClose();else if(d==='back')history.back();else if(d==='graph'){ontoWide=false;routeGo('v-graph',ontoSel)}else{ontoWide=!ontoWide;renderOnto()}return}
-  if((b=g('data-obj')))ontoSelect(b.getAttribute('data-obj'));
+  if((b=g('data-obj')))ontoSelect(b.getAttribute('data-obj'),b);
 });
 document.getElementById('obQ').addEventListener('input',function(){obF.q=this.value.trim();renderObjects()});
 document.getElementById('obClear').addEventListener('click',function(){var i=document.getElementById('obQ');obReset();renderObjects();i.focus()});
@@ -1819,7 +1904,7 @@ function freshCard(){
 }
 /* the swatch repeats the fill of the bar segment */
 function swatch(k){return '<i class="swt f-'+k+'"></i>'+esc(ontoStateLabel(k))}
-function legendHtml(ks,counts,drillKey){return '<div class="lg">'+ks.map(function(k){return '<button type="button" data-drill="'+esc(drillKey(k))+'">'+swatch(k)+'<b class="num">'+counts[k]+'</b></button>'}).join('')+'</div>'}
+function legendHtml(ks,counts,drillKey){return '<div class="lg">'+ks.map(function(k){return '<button type="button" data-drill="'+esc(drillKey(k))+'" data-fk="lg:'+esc(drillKey(k))+'">'+swatch(k)+'<b class="num">'+counts[k]+'</b></button>'}).join('')+'</div>'}
 function queueChart(){
   var qs=ontoOf('queue'),c={},ks=['pending','approved','executed','rejected','unknown'].filter(function(s){c[s]=qs.filter(function(x){return x.state===s}).length;return c[s]>0});
   if(!qs.length)return '<div class="gap">'+esc(inboxGapText()||t('oNoneAwaiting'))+'</div>';
@@ -1828,7 +1913,7 @@ function queueChart(){
 function ageChart(){
   var p=ontoPendAll();if(!p.length)return '<div class="gap">'+esc(queueKnown()&&pendCount()===0?t('oNoneAwaiting'):inboxGapText()||t('approvalsNoItems'))+'</div>';
   var bs=ageBands(p),mx=Math.max.apply(null,bs.map(function(b){return b.xs.length}));
-  return '<div class="hb">'+bs.map(function(a){var v=a.xs.length;return '<button type="button" '+(v?'':'disabled ')+(ageOver(a.k)?'class="over" ':'')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="'+agePend(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
+  return '<div class="hb">'+bs.map(function(a){var v=a.xs.length;return '<button type="button" '+(v?'':'disabled ')+(ageOver(a.k)?'class="over" ':'')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-fk="age:'+a.k+'" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="'+agePend(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
 }
 function goalChart(){
   var ov=snapshot.overview,b=ov&&ov.goals_activity_buckets||{},parts=[['updated_last_24h','vB24','q3'],['updated_last_7d','vB7','q2'],['older','vBold','q1']],known=parts.filter(function(p){return typeof b[p[0]]==='number'}),sum=known.reduce(function(a,p){return a+b[p[0]]},0);
@@ -1850,7 +1935,7 @@ function actorMatrix(){
   if(!qs.length)return '<div class="gap">'+esc(inboxGapText()||'—')+'</div>';
   qs.forEach(function(x){var a=x.actor||'';by[a]=by[a]||{n:0};by[a][x.state]=(by[a][x.state]||0)+1;by[a].n++;mx=Math.max(mx,by[a][x.state])});
   var as=Object.keys(by).sort(function(a,b){return(by[b].pending||0)-(by[a].pending||0)||by[b].n-by[a].n});
-  return '<table class="mx"><thead><tr><th></th>'+ss.map(function(s){return '<th scope="col">'+esc(ontoStateLabel(s))+'</th>'}).join('')+'</tr></thead><tbody>'+as.map(function(a){return '<tr><th scope="row">'+esc(a||t('inboxActorMissing'))+'</th>'+ss.map(function(s){var v=by[a][s]||0;return '<td>'+(v?'<button type="button" class="m-'+s+'" style="--a:'+(12+Math.round(23*v/mx))+'%" data-drill="'+esc('type=queue&state='+s+(a?'&q='+a:''))+'" data-tip="'+esc((a||t('inboxActorMissing'))+' · '+ontoStateLabel(s)+' '+v)+'">'+v+'</button>':'<span class="mut">·</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
+  return '<table class="mx"><thead><tr><th></th>'+ss.map(function(s){return '<th scope="col">'+esc(ontoStateLabel(s))+'</th>'}).join('')+'</tr></thead><tbody>'+as.map(function(a){return '<tr><th scope="row">'+esc(a||t('inboxActorMissing'))+'</th>'+ss.map(function(s){var v=by[a][s]||0;return '<td>'+(v?'<button type="button" class="m-'+s+'" style="--a:'+(12+Math.round(23*v/mx))+'%" data-drill="'+esc('type=queue&state='+s+(a?'&q='+a:''))+'" data-fk="'+esc('mx:'+s+':'+a)+'" data-tip="'+esc((a||t('inboxActorMissing'))+' · '+ontoStateLabel(s)+' '+v)+'">'+v+'</button>':'<span class="mut">·</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
 }
 /* Activity timeline: one lane per kind of event, one mark per event. At most 14 days; older events are counted, not hidden. */
 function laneChart(){
@@ -1864,16 +1949,22 @@ function laneChart(){
   var tk='';for(var i=0;i<=4;i++){var d=new Date(lo+r*i/4);tk+='<span style="left:'+i*25+'%">'+esc(r>2*86400000?ontoPad(d.getMonth()+1)+'-'+ontoPad(d.getDate()):ontoPad(d.getHours())+':'+ontoPad(d.getMinutes()))+'</span>'}
   return '<div class="lanes">'+L.map(function(l){
     var used=[];l[1].sort(function(a,b){return a.ms-b.ms});
-    return '<div class="lane"><span class="cap">'+esc(t(l[0]))+' <b class="num">'+l[1].length+'</b></span><div class="tr">'+l[1].map(function(e){var x=100*(e.ms-lo)/r,k=0;while(used[k]!==undefined&&x-used[k]<1.4&&k<2)k++;used[k]=x;return '<button type="button" class="ev e-'+(e.cls||'plain')+(ontoSel===e.x.key?' sel':'')+'" style="left:'+x.toFixed(2)+'%;top:'+(50+(k===0?0:(k===1?-28:28)))+'%" data-obj="'+esc(e.x.key)+'" aria-label="'+esc(ontoWhen(e.raw)+' '+ontoName(e.x)+' '+e.text)+'" data-tip="'+esc(ontoWhen(e.raw)+' · '+ontoName(e.x)+' · '+e.text)+'"></button>'}).join('')+'</div></div>'}).join('')+'<div class="lane ax"><span></span><div class="tr">'+tk+'</div></div></div>'+(old?'<p class="cap pad">'+esc(t('vOlderEv',{n:old}))+'</p>':'');
+    return '<div class="lane"><span class="cap">'+esc(t(l[0]))+' <b class="num">'+l[1].length+'</b></span><div class="tr">'+l[1].map(function(e){var x=100*(e.ms-lo)/r,k=0;while(used[k]!==undefined&&x-used[k]<1.4&&k<2)k++;used[k]=x;return '<button type="button" class="ev e-'+(e.cls||'plain')+(ontoSel===e.x.key?' sel':'')+'" style="left:'+x.toFixed(2)+'%;top:'+(50+(k===0?0:(k===1?-28:28)))+'%" data-obj="'+esc(e.x.key)+'" data-fk="ev:'+esc(evKey(e))+'" aria-label="'+esc(ontoWhen(e.raw)+' '+ontoName(e.x)+' '+e.text)+'" data-tip="'+esc(ontoWhen(e.raw)+' · '+ontoName(e.x)+' · '+e.text)+'"></button>'}).join('')+'</div></div>'}).join('')+'<div class="lane ax"><span></span><div class="tr">'+tk+'</div></div></div>'+(old?'<p class="cap pad">'+esc(t('vOlderEv',{n:old}))+'</p>':'');
 }
 
 /* ---- tooltip: the exact value of a mark on hover or focus ---- */
 (function(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
-  var show=function(ev){var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
-    tip.textContent=n.getAttribute('data-tip');tip.hidden=false;var r=n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  var kept=false,place=function(n){tip.style.left=tip.style.top='0';var r=gvSeen(n)||n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight; /* measured at the left edge: further right it may wrap */
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
-  document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&ev.target.closest('.gcv .hit,.gcv .wd'))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
+  var show=function(ev){if(tipMute&&ev.type==='focusin')return;if(ev.type==='mouseover'&&gvKeyTip()){kept=!!document.activeElement.closest('.gcv');return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+    tip.textContent=n.getAttribute('data-tip');tip.hidden=false;place(n)};
+  /* the graph moved: the tooltip of the focused line or node goes with it, and is not shown while that is out of sight */
+  gvTip=function(){var a=document.activeElement;if(tip.hidden||!a||!gv.stage||!gv.stage.contains(a)||a.getAttribute('data-tip')!==tip.textContent)return;
+    var l=gvSeen(a),r=a.getBoundingClientRect(),s=gv.stage.getBoundingClientRect();
+    tip.style.visibility=l===null||l===undefined&&(r.right<s.left||r.left>s.right||r.bottom<s.top||r.top>s.bottom)?'hidden':'';place(a)};
+  /* in the graph, a tooltip kept for the keyboard when the view changed under the mouse ends with the next move of the mouse, also where that crosses no edge */
+  document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&(kept&&!gp.keys||ev.target.closest('.gcv .hit,.gcv .wd')))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
 })();
 /* G8-4 Pending inbox (Helm slice 3).
    Data: ONE section of the snapshot projection, the queue-mirror section (`queue`; the same shape is also accepted
@@ -2108,7 +2199,7 @@ function inboxStore(){return snapshotDemo?sessionStorage:localStorage}
 function inboxLogKey(){return snapshotDemo?'helm.demo.decisions.v1':INBOX_LOG_KEY}
 function inboxSwitchLog(){
   if(inboxSheetMode)inboxCloseSheet();
-  inboxDrafts={};inboxTab='todo';inboxLog=inboxLoadLog();ontoAct={};
+  inboxDrafts={};inboxTab='todo';inboxLog=inboxLoadLog();envDrafts={};envOutbox=envLoadOutbox();ontoAct={};
 }
 function inboxRealLogCount(){try{var d=JSON.parse(localStorage.getItem(INBOX_LOG_KEY));return d&&Array.isArray(d.entries)?d.entries.length:0}catch(e){return 0}}
 function inboxValidEntry(e){return!!(e&&typeof e==='object'&&typeof e.log_id==='string'&&typeof e.queue_id==='string'&&(e.action==='approve'||e.action==='reject'||e.action==='withdraw')&&typeof e.decision_note==='string'&&typeof e.decided_at==='string')}
@@ -2158,7 +2249,7 @@ function inboxSealFor(it){
 }
 function inboxSealText(sl,it){if(!sl)return '';if(sl.seal==='awaiting')return t('inboxSealAwaiting');if(sl.seal==='unknown')return t('inboxSealUnknown');return t(sl.seal==='match'?'inboxSealMatch':'inboxSealDiffer',{s:inboxStateLabel(it.state)})}
 function inboxBucket(it){if(it.state==='pending'){var l=inboxLocalFor(it);return(l.entry&&!l.stale)?'logged':'todo'}return it.state}
-function inboxExportObject(){var o={schema:INBOX_LOG_SCHEMA,exported_at:new Date().toISOString(),shell_version:SHELL_VERSION,delivery:'local_only',note:'Local decision log exported from the Helm PWA. These entries are NOT delivered to the hub; write-back happens through the hub confirmation queue.',entries:inboxLog.slice()};if(snapshotDemo)o.demo=true;return o}
+function inboxExportObject(){var o={schema:INBOX_LOG_SCHEMA,exported_at:new Date().toISOString(),shell_version:SHELL_VERSION,delivery:'local_only',note:'Local decision log exported from the Helm PWA. These entries are NOT delivered to the hub; write-back happens through the hub confirmation queue.',entries:inboxLog.slice(),envelopes:envExportList()};if(snapshotDemo)o.demo=true;return o}
 function inboxExportText(){return JSON.stringify(inboxExportObject(),null,2)}
 function inboxExportFile(){
   try{
@@ -2266,6 +2357,7 @@ function inboxRowHtml(x){
   var miss=[it.requested_at?null:t('inboxRequestedMissing'),it.actor?null:t('inboxActorMissing')];
   var h='<span class="s'+(sum?'':' is-none')+'">'+esc(sum||t('inboxEffectMissing'))+'</span><span class="s mono">'+esc(joinParts([x.state==='pending'?null:ontoFlowText(x),it.subject_ref?'→ '+ontoSubjectText(x):null].concat(miss)))+'</span>';
   if(l.entry||sl)h+='<span class="s inbox-local">'+esc(sl?inboxActLabel(sl.entry.action)+' · '+inboxSealText(sl,it):(l.stale?t('inboxLocalStale'):t('inboxLocalLogged',{a:inboxActLabel(l.entry.action)})))+'</span>';
+  if(envUnreadFor(it.queue_id))h+='<span class="s inbox-local"><span class="env-dot"></span> '+esc(t('envUnread'))+'</span>';
   return ontoRow(x,h);
 }
 /* Pending: the items stand under their ageing band, longest wait first. All: queue order, with the bands of every pending item
@@ -2460,6 +2552,7 @@ function inboxDetailHtml(){
   }
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecEffect'))+'</h3>'+inboxEffectHtml(it)+'</section>';
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecDecision'))+'</h3>'+inboxDecisionHtml(it)+'</section>';
+  h+='<section class="inbox-sec"><h3>'+esc(t('envSecTitle'))+'</h3>'+envSectionHtml(it)+'</section>';
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecFields'))+'</h3>'+inboxFieldsHtml(it)+'</section>';
   var hist=inboxLog.filter(function(e){return e.queue_id===it.queue_id}).reverse();
   h+='<section class="inbox-sec"><h3>'+esc(t('inboxSecHistory'))+'</h3>'+(hist.length?hist.map(function(e){return inboxEntryHtml(e,null)}).join(''):'<p class="inbox-none">'+esc(t('inboxHistoryNone'))+'</p>')+'</section>';
@@ -2471,7 +2564,7 @@ function inboxLogHtml(){
   h+='<p class="inbox-hint">'+esc(t('inboxLogIntro'))+' '+esc(t('inboxLogNoToken'))+'</p>';
   if(inboxLogNotice==='unreadable'&&!snapshotDemo)h+='<p class="inbox-warn">'+esc(t('inboxLogUnreadable'))+'</p>';
   if(inboxLogMsg)h+='<p class="inbox-warn" role="status">'+esc(inboxLogMsg)+'</p>';
-  var none=inboxLog.length===0;
+  var none=inboxLog.length===0&&envOutbox.length===0;/* envelopes alone also make the export real (ADR-0004 transition path) */
   h+='<div class="inbox-actions"><button type="button" class="btn primary" data-fk="export" data-inbox-export="1"'+(none?' disabled':'')+'>'+esc(t('inboxExport'))+'</button><button type="button" class="btn" data-fk="json" data-inbox-json="1"'+(none?' disabled':'')+' aria-expanded="'+(inboxJsonShown?'true':'false')+'">'+esc(inboxJsonShown?t('inboxHideJson'):t('inboxShowJson'))+'</button></div>';
   if(inboxJsonShown&&!none)h+='<textarea class="inbox-json" readonly aria-label="'+esc(t('inboxJsonLabel'))+'">'+esc(inboxExportText())+'</textarea>';
   h+='<section class="inbox-sec">'+(none?'<p class="inbox-none">'+esc(t('inboxLogEmpty'))+'</p>':inboxLog.slice().reverse().map(function(e){return inboxEntryHtml(e,{showId:true})}).join(''))+'</section>';
@@ -2484,8 +2577,12 @@ function inboxBuildSheet(){
   document.body.appendChild(el);inboxSheetEl=el;inboxSheetBody=el.firstChild;
   /* Desktop: a click on the scrim closes the dialog (the draft is kept in memory). Phone: the sheet is full-screen, so only the Close button closes it. */
   el.addEventListener('click',function(ev){if(ev.target===el){if(isDesktop())inboxCloseSheet();return}inboxHandleClick(ev)});
-  el.addEventListener('input',function(ev){var ta=ev.target;if(!ta||ta.id!=='inboxReason'||!inboxOpenId)return;var dd=inboxDraft(inboxOpenId);dd.reason=ta.value;dd.review=null;inboxUpdateFormUi()});
-  el.addEventListener('change',function(ev){var r=ev.target;if(!r||r.name!=='inboxChoice'||!inboxOpenId)return;var dc=inboxDraft(inboxOpenId);dc.choice=(r.value==='approve'||r.value==='reject')?r.value:null;dc.review=null;inboxUpdateFormUi()});
+  el.addEventListener('input',function(ev){var ta=ev.target;if(!ta||!inboxOpenId)return;
+    if(ta.id==='inboxReason'){var dd=inboxDraft(inboxOpenId);dd.reason=ta.value;dd.review=null;inboxUpdateFormUi();return}
+    if(ta.id==='envBody'){envDraft(inboxOpenId).body=ta.value;envUpdateComposerUi()}});
+  el.addEventListener('change',function(ev){var r=ev.target;if(!r||!inboxOpenId)return;
+    if(r.name==='envKind'){envDraft(inboxOpenId).kind=(ENV_KINDS.indexOf(r.value)>-1)?r.value:'question';envUpdateComposerUi();return}
+    if(r.name!=='inboxChoice')return;var dc=inboxDraft(inboxOpenId);dc.choice=(r.value==='approve'||r.value==='reject')?r.value:null;dc.review=null;inboxUpdateFormUi()});
   el.addEventListener('submit',function(ev){ev.preventDefault();inboxSubmit()});
 }
 function inboxUpdateFormUi(){
@@ -2497,19 +2594,19 @@ function inboxUpdateFormUi(){
 function inboxSheetSig(){
   if(inboxSheetMode==='log')return 'log|'+inboxLog.length+'|'+inboxJsonShown+'|'+inboxLogMsg;
   var it=inboxItemById(inboxOpenId),last=inboxOpenId?inboxLastEntry(inboxOpenId):null;
-  return 'detail|'+JSON.stringify(it)+'|'+(last?last.log_id:'')+'|'+signalState()+'|'+(snapshot?snapshot.generationSeq:'')+'|'+(it?inboxFormState(it)+(inboxDraft(it.queue_id).review?':review':''):'')+'|'+(inboxFlash?inboxFlash.text:'')+'|'+inboxNavList.join(',');
+  return 'detail|'+JSON.stringify(it)+'|'+(last?last.log_id:'')+'|'+signalState()+'|'+(snapshot?snapshot.generationSeq:'')+'|'+(it?inboxFormState(it)+(inboxDraft(it.queue_id).review?':review':''):'')+'|'+(inboxFlash?inboxFlash.text:'')+'|'+inboxNavList.join(',')+'|'+(it?envSigFor(it.queue_id):'');
 }
 function inboxRenderSheet(focusKey){
   if(!inboxSheetEl||!inboxSheetMode)return;
   var a=document.activeElement,fk=focusKey||null,sel=null;
-  if(!fk&&a&&inboxSheetEl.contains(a)&&a.getAttribute){fk=a.getAttribute('data-fk');if(a.id==='inboxReason'){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}}
+  if(!fk&&a&&inboxSheetEl.contains(a)&&a.getAttribute){fk=a.getAttribute('data-fk');if(a.id==='inboxReason'||a.id==='envBody'){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}}
   var top=inboxSheetEl.scrollTop;
   inboxSheetBody.innerHTML=(inboxSheetMode==='log')?inboxLogHtml():inboxDetailHtml();
   inboxSig=inboxSheetSig();
   if(!focusKey)inboxSheetEl.scrollTop=top;
   var n=fk?inboxSheetBody.querySelector('[data-fk="'+fk+'"]'):null;
   if(!n||n.disabled)n=inboxSheetBody.querySelector('[data-fk="close"]');
-  if(n){try{n.focus({preventScroll:!focusKey})}catch(e){n.focus()}if(sel&&n.id==='inboxReason'){try{n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
+  if(n){try{n.focus({preventScroll:!focusKey})}catch(e){n.focus()}if(sel&&(n.id==='inboxReason'||n.id==='envBody')){try{n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
 }
 /* Called after every snapshot render: re-draw the open sheet only when what it shows actually changed, so typing is never interrupted by the periodic refresh. */
 function inboxSyncSheet(){if(!inboxSheetEl||!inboxSheetMode)return;if(inboxSheetSig()!==inboxSig)inboxRenderSheet(null)}
@@ -2532,6 +2629,7 @@ function inboxOpen(id,originEl,navIds){
   if(navIds)inboxNavList=navIds;
   else if(inboxNavList.indexOf(id)<0){var q=inboxQueue();inboxNavList=q?q.items.map(function(x){return x.queue_id}):[id]}
   inboxShowSheet('detail',originEl);
+  envMarkSeen(id);envFetchStatus();
   return true;
 }
 function inboxOpenLog(originEl){inboxLog=inboxLoadLog();inboxLogMsg='';inboxOpenId=null;inboxShowSheet('log',originEl)}
@@ -2581,7 +2679,7 @@ function inboxConfirm(){
   inboxRenderSheet(action==='withdraw'?'reason':(inboxNextTodoId(it.queue_id)?'nexttodo':'redecide'));
 }
 function inboxHandleClick(ev){
-  var el=ev.target&&ev.target.closest?ev.target.closest('[data-inbox-open],[data-inbox-tab],[data-inbox-log],[data-inbox-close],[data-inbox-step],[data-inbox-mode],[data-inbox-nexttodo],[data-inbox-export],[data-inbox-json],[data-inbox-subject-type],[data-inbox-confirm],[data-inbox-back]'):null;
+  var el=ev.target&&ev.target.closest?ev.target.closest('[data-inbox-open],[data-inbox-tab],[data-inbox-log],[data-inbox-close],[data-inbox-step],[data-inbox-mode],[data-inbox-nexttodo],[data-inbox-export],[data-inbox-json],[data-inbox-subject-type],[data-inbox-confirm],[data-inbox-back],[data-env-send],[data-env-refresh]'):null;
   if(!el||el.disabled)return false;
   if(el.hasAttribute('data-inbox-open')){
     var id=el.getAttribute('data-inbox-open'),nav=(inboxGroups()[inboxTab]||[]).map(function(x){return x.queue_id});
@@ -2589,6 +2687,8 @@ function inboxHandleClick(ev){
   }
   if(el.hasAttribute('data-inbox-confirm')){inboxConfirm();return true}
   if(el.hasAttribute('data-inbox-back')){var db=inboxDraft(inboxOpenId);db.review=null;inboxRenderSheet('submit');return true}
+  if(el.hasAttribute('data-env-send')){envSendCurrent();return true}
+  if(el.hasAttribute('data-env-refresh')){envFetchStatus();envFlush();return true}
   if(el.hasAttribute('data-inbox-tab')){var k=el.getAttribute('data-inbox-tab');if(INBOX_TABS.indexOf(k)>-1&&k!==inboxTab){inboxTab=k}inboxRenderHost();return true}
   if(el.hasAttribute('data-inbox-log')){inboxOpenLog(el);return true}
   if(el.hasAttribute('data-inbox-close')){inboxCloseSheet();return true}
@@ -2602,7 +2702,7 @@ function inboxHandleClick(ev){
     return true;
   }
   if(el.hasAttribute('data-inbox-nexttodo')){var nx=inboxNextTodoId(inboxOpenId);if(nx){inboxClearReviews();inboxFlash=null;inboxOpenId=nx;if(inboxNavList.indexOf(nx)<0)inboxNavList=inboxGroups().todo.map(function(x){return x.queue_id});inboxSheetEl.scrollTop=0;inboxRenderSheet('close')}return true}
-  if(el.hasAttribute('data-inbox-export')){if(!inboxLog.length)return true;if(!inboxExportFile()){if(inboxSheetMode!=='log')inboxOpenLog(el);inboxJsonShown=true;inboxLogMsg=t('inboxExportFailed');inboxRenderSheet('json')}return true}
+  if(el.hasAttribute('data-inbox-export')){if(!inboxLog.length&&!envOutbox.length)return true;if(!inboxExportFile()){if(inboxSheetMode!=='log')inboxOpenLog(el);inboxJsonShown=true;inboxLogMsg=t('inboxExportFailed');inboxRenderSheet('json')}return true}
   if(el.hasAttribute('data-inbox-json')){inboxJsonShown=!inboxJsonShown;inboxRenderSheet('json');return true}
   if(el.hasAttribute('data-inbox-subject-type')){var ty=el.getAttribute('data-inbox-subject-type'),rf=el.getAttribute('data-inbox-subject-ref');inboxReturnFocus=null;inboxCloseSheet();ontoSelect(ty+':'+rf);return true}
   return false;
@@ -2616,7 +2716,7 @@ function inboxRenderMe(){
   var h='<h2>'+esc(t('inboxLogTitle'))+'</h2>';
   if(isLoading()){card.innerHTML=h+'<div class="note">'+esc(t('statusLoading'))+'</div>';return}
   h+='<div class="item"><div class="t num">'+esc(t('inboxLogCount',{n:inboxLog.length}))+'</div><div class="d">'+esc(last?t('inboxLogLast',{a:inboxActLabel(last.action),id:last.queue_id,when:lt?lt.text:''}):t('inboxLogEmpty'))+'</div></div>';
-  h+='<div class="btns"><button class="btn" type="button" id="inboxLogOpen" data-inbox-log="1">'+esc(t('inboxLogOpen'))+'</button><button class="btn" type="button" id="inboxLogExport" data-inbox-export="1"'+(inboxLog.length?'':' disabled')+'>'+esc(t('inboxExport'))+'</button></div>';
+  h+='<div class="btns"><button class="btn" type="button" id="inboxLogOpen" data-inbox-log="1">'+esc(t('inboxLogOpen'))+'</button><button class="btn" type="button" id="inboxLogExport" data-inbox-export="1"'+((inboxLog.length||envOutbox.length)?'':' disabled')+'>'+esc(t('inboxExport'))+'</button></div>';
   h+='<div class="note">'+esc(t('inboxNotice'))+' '+esc(t('inboxLogNoToken'))+'</div>';
   var rn=snapshotDemo?inboxRealLogCount():0;if(rn)h+='<div class="note">'+esc(t('demoRealLog',{n:rn}))+'</div>';
   card.innerHTML=h;
@@ -2662,6 +2762,7 @@ function rtTokenLike(u){try{var x=new URL(u);if(x.username||x.password)return tr
    stream_position (v3, read additively here) it seeds Last-Event-ID. */
 var RT_STREAM_KEY='helm.realtime.stream.url';
 var RT_EXCHANGE_KEY='helm.realtime.exchange.url';
+var RT_INTAKE_KEY='helm.realtime.intake.url';
 var RT_MAX_TTL_MS=12*60*60*1000;
 var RT_IDLE_MS=45000;
 var RT_BACKOFF_MS=[1000,2000,4000,8000,15000,30000];
@@ -2670,7 +2771,7 @@ var RT_STR={
 'zh-CN':{
 rtTitle:"实时通道",
 rtIntro:"可选：连接投影出口的实时增量通道。令牌只保存在本页内存中，刷新、关闭、到期（最长 12 小时）或被拒绝时即丢弃，不写入任何存储。未连接时快照照常按代拉取。",
-rtStreamLabel:"实时流地址（https）",rtExchangeLabel:"短码兑换地址（https）",
+rtStreamLabel:"实时流地址（https）",rtExchangeLabel:"短码兑换地址（https）",rtIntakeLabel:"上行收件地址（https）",
 rtCodeLabel:"一次性短码",rtTokenLabel:"令牌（后备：粘贴完整令牌）",
 rtSaveUrls:"保存地址",rtConnectCode:"用短码连接",rtConnectToken:"用令牌连接",rtDisconnect:"断开",
 rtStateOff:"实时通道未连接",rtStateConnecting:"实时通道连接中…",rtStateLive:"实时通道已连接",rtStateReconnecting:"实时通道断线，重连中…",
@@ -2685,7 +2786,7 @@ rtSeparate:"实时通道状态与快照「已连接」分开显示：快照状�
 'en':{
 rtTitle:"Realtime channel",
 rtIntro:"Optional: connect to the projection outlet's realtime delta channel. The token lives only in this page's memory and is dropped on refresh, close, expiry (12 h at most) or refusal; it is never written to storage. Without it the snapshot is still fetched per generation.",
-rtStreamLabel:"Stream URL (https)",rtExchangeLabel:"Short-code exchange URL (https)",
+rtStreamLabel:"Stream URL (https)",rtExchangeLabel:"Short-code exchange URL (https)",rtIntakeLabel:"Uplink intake URL (https)",
 rtCodeLabel:"One-time short code",rtTokenLabel:"Token (fallback: paste the full token)",
 rtSaveUrls:"Save URLs",rtConnectCode:"Connect with code",rtConnectToken:"Connect with token",rtDisconnect:"Disconnect",
 rtStateOff:"Realtime channel not connected",rtStateConnecting:"Realtime channel connecting…",rtStateLive:"Realtime channel connected",rtStateReconnecting:"Realtime channel dropped, reconnecting…",
@@ -2700,6 +2801,7 @@ rtSeparate:"The realtime channel state is shown separately from the snapshot “
 (function(){for(var lc in RT_STR){if(!STR[lc])continue;for(var k in RT_STR[lc]){STR[lc][k]=RT_STR[lc][k]}}})();
 
 var rtToken=null,rtExpiresAt=0,rtState='off',rtReason='',rtCtrl=null,rtIdleTimer=null,rtRetryTimer=null,rtExpiryTimer=null,rtRefetchTimer=null;
+var rtScopes=null;/* scopes declared by the exchange response (ADR-0004 §4.1); null = unknown, and unknown never writes */
 var rtAttempt=0,rtRetryMs=null,rtLastId=null,rtLastIdRaw=null,rtLastAt=0,rtEventCount=0,rtGapCount=0,rtResetCount=0,rtGen=0,rtMsg='';
 function rtGetUrl(key){try{var u=(localStorage.getItem(key)||'').trim();if(u&&!rtUrlOk(u)){localStorage.removeItem(key);return ''}return u}catch(e){return ''}}
 function rtUrlOk(u){return typeof u==='string'&&/^https:\/\//i.test(u)&&!rtTokenLike(u)}
@@ -2708,11 +2810,11 @@ function rtStateLabel(){return t({off:'rtStateOff',connecting:'rtStateConnecting
 function rtClearTimers(){[rtIdleTimer,rtRetryTimer,rtExpiryTimer,rtRefetchTimer].forEach(function(x){if(x)clearTimeout(x)});rtIdleTimer=rtRetryTimer=rtExpiryTimer=rtRefetchTimer=null}
 function rtAbort(){rtGen++;if(rtCtrl){try{rtCtrl.abort()}catch(e){}}rtCtrl=null;if(rtIdleTimer){clearTimeout(rtIdleTimer);rtIdleTimer=null}}
 /* Drop the token and stop everything; the snapshot path is untouched (ADR-0002 §4.1 rule 4). */
-function rtDrop(state,reason){rtToken=null;rtExpiresAt=0;rtAbort();rtClearTimers();rtAttempt=0;rtState=state||'off';rtReason=reason||'';rtRender()}
+function rtDrop(state,reason){rtToken=null;rtExpiresAt=0;rtScopes=null;rtAbort();rtClearTimers();rtAttempt=0;rtState=state||'off';rtReason=reason||'';rtRender()}
 function rtSetState(s){rtState=s;rtRender()}
-function rtStart(token,expiresAtMs){
+function rtStart(token,expiresAtMs,scopes){
   rtAbort();rtClearTimers();
-  rtToken=token;
+  rtToken=token;rtScopes=(Array.isArray(scopes))?scopes.filter(function(s){return typeof s==='string'}):null;
   var cap=Date.now()+RT_MAX_TTL_MS;
   rtExpiresAt=(typeof expiresAtMs==='number'&&isFinite(expiresAtMs)&&expiresAtMs<cap)?expiresAtMs:cap;
   rtExpiryTimer=setTimeout(function(){rtDrop('expired','')},Math.max(0,rtExpiresAt-Date.now()));
@@ -2802,7 +2904,8 @@ function rtExchange(code){
     var tok=(j&&typeof j.token==='string'&&j.token.trim())?j.token.trim():null;
     if(!tok){rtDrop('off','');rtMsg=t('rtExchangeBad');rtRender();return}
     var exp=(j&&typeof j.expires_at==='string')?Date.parse(j.expires_at):NaN;
-    rtStart(tok,isNaN(exp)?undefined:exp);
+    rtStart(tok,isNaN(exp)?undefined:exp,(j&&Array.isArray(j.scopes))?j.scopes:null);
+    envOnConnect();
   }).catch(function(err){rtDrop('off','');rtMsg=t('rtExchangeFailed',{error:(err&&err.message)||'offline'});rtRender()});
 }
 
@@ -2824,6 +2927,7 @@ function rtBuildCard(){
     '<div class="rt-state" id="rtState" role="status" aria-live="polite"></div><div class="note" id="rtDetail"></div>'+
     '<form id="rtUrlForm" novalidate><label for="rtStreamUrl" id="rtStreamLabel"></label><input id="rtStreamUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
     '<label for="rtExchangeUrl" id="rtExchangeLabel"></label><input id="rtExchangeUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
+'<label for="rtIntakeUrl" id="rtIntakeLabel"></label><input id="rtIntakeUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…">'+
     '<div class="btns"><button class="btn" type="submit" id="rtSaveUrls"></button></div></form>'+
     '<form id="rtCodeForm" novalidate><label for="rtCode" id="rtCodeLabel"></label><input id="rtCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32">'+
     '<div class="btns"><button class="btn" type="submit" id="rtConnectCode"></button></div></form>'+
@@ -2834,10 +2938,10 @@ function rtBuildCard(){
   if(anchor&&anchor.parentNode===me)me.insertBefore(card,anchor.nextSibling);else me.appendChild(card);
   var keep=function(id){var el=document.getElementById(id);var v=el?el.value:'';if(el)el.value='';return (v||'').trim()};
   document.getElementById('rtUrlForm').addEventListener('submit',function(e){e.preventDefault();
-    var s=document.getElementById('rtStreamUrl').value.trim(),x=document.getElementById('rtExchangeUrl').value.trim();
-    if((s&&!rtUrlOk(s))||(x&&!rtUrlOk(x))){rtMsg=t('rtUrlInvalid');rtRender();return}
-    try{if(s)localStorage.setItem(RT_STREAM_KEY,s);else localStorage.removeItem(RT_STREAM_KEY);if(x)localStorage.setItem(RT_EXCHANGE_KEY,x);else localStorage.removeItem(RT_EXCHANGE_KEY)}catch(err){}
-    rtMsg=t('rtUrlsSaved');rtRender()});
+    var s=document.getElementById('rtStreamUrl').value.trim(),x=document.getElementById('rtExchangeUrl').value.trim(),i=document.getElementById('rtIntakeUrl').value.trim();
+    if((s&&!rtUrlOk(s))||(x&&!rtUrlOk(x))||(i&&!rtUrlOk(i))){rtMsg=t('rtUrlInvalid');rtRender();return}
+    try{if(s)localStorage.setItem(RT_STREAM_KEY,s);else localStorage.removeItem(RT_STREAM_KEY);if(x)localStorage.setItem(RT_EXCHANGE_KEY,x);else localStorage.removeItem(RT_EXCHANGE_KEY);if(i)localStorage.setItem(RT_INTAKE_KEY,i);else localStorage.removeItem(RT_INTAKE_KEY)}catch(err){}
+    rtMsg=t('rtUrlsSaved');rtRender();envOnConnect()});
   document.getElementById('rtCodeForm').addEventListener('submit',function(e){e.preventDefault();var c=keep('rtCode');
     if(!rtGetUrl(RT_STREAM_KEY)){rtMsg=t('rtNeedStream');rtRender();return}
     if(!c){rtMsg=t('rtNeedCode');rtRender();return}
@@ -2853,17 +2957,283 @@ function rtRender(){
   var set=function(id,v){var el=document.getElementById(id);if(el)el.textContent=v};
   set('rtTitle',t('rtTitle'));set('rtIntro',t('rtIntro'));set('rtStreamLabel',t('rtStreamLabel'));set('rtExchangeLabel',t('rtExchangeLabel'));
   set('rtCodeLabel',t('rtCodeLabel'));set('rtTokenLabel',t('rtTokenLabel'));set('rtSaveUrls',t('rtSaveUrls'));set('rtConnectCode',t('rtConnectCode'));
-  set('rtConnectToken',t('rtConnectToken'));set('rtDisconnect',t('rtDisconnect'));set('rtSeparate',t('rtSeparate'));
+  set('rtConnectToken',t('rtConnectToken'));set('rtDisconnect',t('rtDisconnect'));set('rtSeparate',t('rtSeparate'));set('rtIntakeLabel',t('rtIntakeLabel'));
   var st=document.getElementById('rtState');if(st){st.textContent=rtStatusLine();st.setAttribute('data-rt-state',rtState)}
   set('rtDetail',rtDetailLine()+(rtReason?(rtDetailLine()?' · ':'')+rtReason:''));
   set('rtMsg',rtMsg);
-  var su=document.getElementById('rtStreamUrl'),xu=document.getElementById('rtExchangeUrl');
+  var su=document.getElementById('rtStreamUrl'),xu=document.getElementById('rtExchangeUrl'),iu=document.getElementById('rtIntakeUrl');
   if(su&&document.activeElement!==su)su.value=rtGetUrl(RT_STREAM_KEY);
   if(xu&&document.activeElement!==xu)xu.value=rtGetUrl(RT_EXCHANGE_KEY);
+  if(iu&&document.activeElement!==iu)iu.value=rtGetUrl(RT_INTAKE_KEY);
   var dc=document.getElementById('rtDisconnect');if(dc)dc.disabled=!rtToken;
   renderProv();
 }
 rtReason=t('rtReasonRefresh');
+/* G8-8 Envelope uplink (ADR-0004, accepted; contract docs/contract/envelope.v1.md).
+   The chairman talks to the owner line from the item sheet: question / annotation / verdict(reject) on a queue
+   item. A message is an envelope: it is appended to the local outbox FIRST (localStorage helm.envelopes.v1,
+   append-only, same storage discipline as the decision log) and only then posted to the hub intake URL with
+   the realtime token — and only when the short-code exchange response declared the write:envelope scope
+   (ADR-0004 §4.1 rule 3; a pasted token's scope is unknown and never writes). Delivery and processing are
+   separate columns, as with the decision log: local_status says whether the hub intake acknowledged the
+   envelope, hub_status comes only from the hub's status projection. The projection is a PUBLIC surface:
+   it is cleaned through a field whitelist on arrival (a smuggled body field is dropped, never rendered,
+   never stored) and held in memory only. Chairman's words live in the local outbox and the hub side; the
+   projection carries status + a redacted summary and nothing else. In demo mode nothing is posted. */
+var ENV_LOG_KEY='helm.envelopes.v1';
+var ENV_LOG_SCHEMA='helm.envelope-log.v1';
+var ENV_SEEN_KEY='helm.envelope.seen.v1';
+var ENV_KINDS=['question','annotation','verdict'];
+var ENV_STR={
+'zh-CN':{
+envSecTitle:"直接沟通",envIntro:"对这一件追问、批注或否决：内容带着对象与基线一起送中枢，处理结果回到本件的沟通记录里，不必离开 Helm。",
+envKindQuestion:"追问",envKindAnnotation:"批注",envKindVerdict:"否决并说明",
+envBodyLabel:"内容",envBodyPh:"想问什么、要批注什么，或否决的理由……",
+envSend:"发送",envRefresh:"刷新回执",
+envHintNeedBody:"先写内容才能发送",envHintReady:"可以发送：{k}",envHintVerdictClosed:"只有待决件可以否决（批准仍走上面的决定区）",
+envChannelReady:"上行通道已连接：发送即投递中枢收件端，结果回本件沟通记录。",
+envChannelNoScope:"当前令牌没有 write:envelope 作用域：信封只存本机。用短码重新连接（兑换响应须明示作用域）后自动补发。",
+envChannelStored:"上行通道未连接：信封先存本机，并随决策日志导出交回中枢；在「我的 · 实时通道」保存上行收件地址并用短码连接后自动补发。",
+envDemoNote:"示例模式：信封只保存在本页，不投递。",
+envQuoteLabel:"引用",envThreadTitle:"本件沟通记录",envThreadNone:"还没有沟通过。",
+envSubmitted:"已记入发件箱。",envSentElsewhere:"（在其他设备上发出，原文不回投影）",envSummaryLabel:"回执摘要",
+envStReceived:"已送达中枢 · 已收",envStDispatched:"已分发",envStInProgress:"处理中",envStDone:"已办结",envStRejected:"已驳回",
+envStConflict:"基线冲突 · 未落正本",envStStored:"未送达 · 本地暂存",envStSentWait:"已提交 · 待回执",envStFailed:"投递失败 · 待补发",
+envUnread:"有新回执"
+},
+'en':{
+envSecTitle:"Talk to the owner line",envIntro:"Ask about, annotate or reject this item: the message travels with the object and its baseline to the hub, and the outcome returns to this item's thread. No need to leave Helm.",
+envKindQuestion:"Ask",envKindAnnotation:"Note",envKindVerdict:"Reject with reason",
+envBodyLabel:"Message",envBodyPh:"What to ask, note, or the reason for rejecting…",
+envSend:"Send",envRefresh:"Refresh receipts",
+envHintNeedBody:"Write something first",envHintReady:"Ready to send: {k}",envHintVerdictClosed:"Only a pending item can be rejected (approvals stay in the decision section above)",
+envChannelReady:"Uplink connected: sending delivers to the hub intake, and the outcome returns to this thread.",
+envChannelNoScope:"The current token has no write:envelope scope: envelopes are stored on this device only. Reconnect with a short code (the exchange response must declare scopes) and stored envelopes are sent automatically.",
+envChannelStored:"Uplink not connected: the envelope is stored on this device, exported with the decision log, and sent automatically once you save the intake URL and connect with a short code under Me · Realtime channel.",
+envDemoNote:"Demo mode: envelopes stay in this tab and are not delivered.",
+envQuoteLabel:"Quote",envThreadTitle:"Thread on this item",envThreadNone:"No messages yet.",
+envSubmitted:"Recorded in the outbox.",envSentElsewhere:"(Sent from another device; the original text is not projected back)",envSummaryLabel:"Reply summary",
+envStReceived:"Delivered to hub · received",envStDispatched:"Dispatched",envStInProgress:"In progress",envStDone:"Done",envStRejected:"Declined",
+envStConflict:"Baseline conflict · not landed",envStStored:"Not delivered · stored locally",envStSentWait:"Submitted · awaiting receipt",envStFailed:"Delivery failed · will retry",
+envUnread:"New reply"
+}};
+(function(){for(var lc in ENV_STR){if(!STR[lc])continue;for(var k in ENV_STR[lc]){STR[lc][k]=ENV_STR[lc][k]}}})();
+
+function envStore(){return snapshotDemo?sessionStorage:localStorage}
+function envLogKey(){return snapshotDemo?'helm.demo.envelopes.v1':ENV_LOG_KEY}
+function envValidEntry(r){return!!(r&&typeof r==='object'&&r.envelope&&typeof r.envelope==='object'&&typeof r.envelope.envelope_id==='string'&&r.envelope.object_ref&&typeof r.envelope.object_ref.id==='string'&&typeof r.local_status==='string')}
+function envLoadOutbox(){
+  var raw=null;
+  try{raw=envStore().getItem(envLogKey())}catch(e){return[]}
+  if(!raw)return[];
+  var entries=null,clean=false;
+  try{var d=JSON.parse(raw);if(d&&Array.isArray(d.entries)){entries=d.entries.filter(envValidEntry);clean=(entries.length===d.entries.length)}}catch(e){}
+  if(!clean){
+    /* Same rule as the decision log: never overwrite bytes we could not fully read; back them up first. */
+    try{envStore().setItem(envLogKey()+'.unreadable.'+Date.now(),raw);envStore().setItem(envLogKey(),JSON.stringify({schema:ENV_LOG_SCHEMA,entries:entries||[]}))}catch(e){}
+  }
+  return entries||[];
+}
+var envOutbox=envLoadOutbox();
+var envHub=null,envHubAt=0,envLastGen=null,envFetching=false,envDrafts={},envFlash=null;
+function envSaveOutbox(){try{envStore().setItem(envLogKey(),JSON.stringify({schema:ENV_LOG_SCHEMA,entries:envOutbox}));return true}catch(e){return false}}
+function envAppend(rec){
+  envOutbox.push(rec);
+  if(!envSaveOutbox()){envOutbox.pop();return false}
+  /* Read back: only report success when the record is really in storage. */
+  var back=envLoadOutbox(),ok=back.some(function(r){return r.envelope.envelope_id===rec.envelope.envelope_id});
+  if(ok)envOutbox=back;
+  return ok;
+}
+function envExportList(){return envOutbox.slice()}
+function envDraft(id){if(!envDrafts[id])envDrafts[id]={kind:'question',body:'',baseline:null};return envDrafts[id]}
+function envIntakeUrl(){return rtGetUrl(RT_INTAKE_KEY)}
+function envCanSend(){return !snapshotDemo&&!!envIntakeUrl()&&!!rtToken&&!!rtScopes&&rtScopes.indexOf('write:envelope')>-1}
+function envCanFetch(){return !snapshotDemo&&!!envIntakeUrl()&&!!rtToken}
+function envKindLabel(k){return t(k==='question'?'envKindQuestion':(k==='annotation'?'envKindAnnotation':'envKindVerdict'))}
+function envStatusLabel(s){return t({received:'envStReceived',dispatched:'envStDispatched',in_progress:'envStInProgress',done:'envStDone',rejected:'envStRejected',conflict:'envStConflict',stored:'envStStored',sent:'envStSentWait',failed:'envStFailed'}[s]||'envStStored')}
+function envQuoteFor(it){
+  var e=it.effect;
+  if(typeof e==='string')return e.slice(0,500);
+  if(e&&typeof e==='object'){var s=asString(e.summary)||asString(e.text)||asString(e.description);if(s)return s.slice(0,500)}
+  return null;
+}
+function envChannelNote(){
+  if(snapshotDemo)return t('envDemoNote');
+  if(envCanSend())return t('envChannelReady');
+  if(envIntakeUrl()&&rtToken)return t('envChannelNoScope');
+  return t('envChannelStored');
+}
+function envFormReady(it){
+  var d=envDraft(it.queue_id),has=d.body.trim().length>0;
+  if(d.kind==='verdict'&&it.state!=='pending')return{ok:false,hint:t('envHintVerdictClosed')};
+  if(!has)return{ok:false,hint:t('envHintNeedBody')};
+  return{ok:true,hint:t('envHintReady',{k:envKindLabel(d.kind)})};
+}
+/* Merged thread: local outbox records (chairman's own words, from this device) folded with the hub projection
+   (status + redacted summary only). The hub status wins for an envelope both sides know. */
+function envMergedThread(queue_id){
+  var list=[],byId={};
+  envOutbox.forEach(function(r){if(r.envelope.object_ref.id===queue_id){var m={env:r.envelope,local:r,hub:null};byId[r.envelope.envelope_id]=m;list.push(m)}});
+  var th=(envHub&&envHub.threads[queue_id])||[];
+  th.forEach(function(hd){var m=byId[hd.envelope_id];if(m)m.hub=hd;else list.push({env:null,local:null,hub:hd})});
+  list.sort(function(a,b){var ca=(a.env?a.env.created_at:(a.hub?a.hub.created_at:''))||'',cb=(b.env?b.env.created_at:(b.hub?b.hub.created_at:''))||'';return ca<cb?-1:(ca>cb?1:0)});
+  return list;
+}
+function envDisplayStatus(m){
+  if(m.hub&&m.hub.status)return m.hub.status;
+  if(m.local){
+    if(m.local.hub_status)return m.local.hub_status;
+    if(m.local.local_status==='received')return 'received';
+    if(m.local.local_status==='conflict')return 'conflict';
+    if(m.local.local_status==='sent')return 'sent';
+    if(m.local.local_status==='failed')return 'failed';
+  }
+  return 'stored';
+}
+function envEntryHtml(m){
+  var kind=m.env?m.env.kind:(m.hub?m.hub.kind:null),when=m.env?m.env.created_at:(m.hub?m.hub.created_at:null),ts=when?inboxTs(when):null;
+  var h='<div class="inbox-entry"><div class="what"><span>'+esc(envKindLabel(kind))+'</span><span class="when">'+esc(ts?ts.text:'')+'</span></div>';
+  if(m.env)h+='<div class="why">'+esc(m.env.body)+'</div>';
+  else h+='<div class="why inbox-none">'+esc(t('envSentElsewhere'))+'</div>';
+  if(m.hub&&m.hub.summary)h+='<div class="why">'+esc(t('envSummaryLabel'))+'：'+esc(m.hub.summary)+'</div>';
+  h+='<div class="tags"><span class="tag">'+esc(envStatusLabel(envDisplayStatus(m)))+'</span></div></div>';
+  return h;
+}
+function envSectionHtml(it){
+  var d=envDraft(it.queue_id);
+  if(!d.baseline)d.baseline={content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null};
+  var rd=envFormReady(it),h='';
+  if(envFlash&&envFlash.id===it.queue_id)h+='<div class="inbox-flash" role="status">'+esc(envFlash.text)+'</div>';
+  h+='<p class="inbox-hint">'+esc(t('envIntro'))+'</p>';
+  var q=envQuoteFor(it);
+  if(q)h+='<div class="env-quote"><span class="k">'+esc(t('envQuoteLabel'))+'</span><span>'+esc(q)+'</span></div>';
+  h+='<div class="basis">'+esc(t('inboxBasis',{h:d.baseline.content_hash||t('inboxBasisNoHash'),g:(d.baseline.generation_seq===null||d.baseline.generation_seq===undefined)?t('inboxBasisNoGen'):d.baseline.generation_seq,s:signalLabel(signalState())}))+'</div>';
+  h+='<div class="env-composer"><div class="env-choice" role="radiogroup" aria-label="'+esc(t('envSecTitle'))+'">';
+  ENV_KINDS.forEach(function(k){h+='<label class="env-opt"><input type="radio" name="envKind" data-fk="envkind-'+k+'" value="'+k+'"'+(d.kind===k?' checked':'')+'><span>'+esc(envKindLabel(k))+'</span></label>'});
+  h+='</div>';
+  h+='<label for="envBody">'+esc(t('envBodyLabel'))+'</label><textarea id="envBody" data-fk="envbody" rows="3" maxlength="4000" placeholder="'+esc(t('envBodyPh'))+'">'+esc(d.body)+'</textarea>';
+  h+='<div class="inbox-form-hint" id="envFormHint" aria-live="polite">'+esc(rd.hint)+'</div>';
+  h+='<div class="inbox-actions"><button type="button" class="btn" id="envSend" data-fk="envsend" data-env-send="1"'+(rd.ok?'':' disabled')+'>'+esc(t('envSend'))+'</button><button type="button" class="btn" data-fk="envrefresh" data-env-refresh="1">'+esc(t('envRefresh'))+'</button></div>';
+  h+='<span class="inbox-note">'+esc(envChannelNote())+'</span></div>';
+  var thread=envMergedThread(it.queue_id);
+  h+='<h4 class="env-thread-t">'+esc(t('envThreadTitle'))+'</h4>';
+  h+=(thread.length?thread.slice().reverse().map(envEntryHtml).join(''):'<p class="inbox-none">'+esc(t('envThreadNone'))+'</p>');
+  return h;
+}
+function envUpdateComposerUi(){
+  var it=inboxItemById(inboxOpenId);if(!it||!inboxSheetBody)return;
+  var rd=envFormReady(it),b=inboxSheetBody.querySelector('#envSend'),hint=inboxSheetBody.querySelector('#envFormHint');
+  if(b)b.disabled=!rd.ok;
+  if(hint)hint.textContent=rd.hint;
+}
+/* Send: baseline re-check first (the item may have changed since the sheet opened), then outbox, then post. */
+function envSendCurrent(){
+  var it=inboxItemById(inboxOpenId);if(!it)return;
+  var d=envDraft(it.queue_id),rd=envFormReady(it);
+  if(!rd.ok){envUpdateComposerUi();return}
+  /* changed since: stop once and show the item as it is now; the next press sends on that basis. A double click is one press. */
+  if(d.stopped&&Date.now()-d.stopped<700)return;
+  if(d.baseline&&d.baseline.content_hash!==(it.content_hash||null)){d.baseline=null;d.stopped=Date.now();envFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('envbody');return}
+  var env={schema:'helm.envelope.v1',envelope_id:'env-'+newId(),object_ref:{type:'queue',id:it.queue_id},kind:d.kind,action:d.kind==='verdict'?'reject':null,body:d.body.trim(),quote:envQuoteFor(it),baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null},route:'hub',actor:'chairman',created_at:new Date().toISOString()};
+  var rec={envelope:env,local_status:'stored',hub_status:null,sent_at:null};
+  if(!envAppend(rec)){envFlash={id:it.queue_id,text:t('inboxSaveFailed')};inboxRenderSheet('envbody');return}
+  envDrafts[it.queue_id]={kind:'question',body:'',baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null}};
+  envFlash={id:it.queue_id,text:t('envSubmitted')};
+  inboxRenderSheet('envbody');
+  /* envAppend's read-back replaced the outbox array with parsed copies: post the canonical
+     record, or the delivery status would be written to a detached object and lost. */
+  var canonical=envOutbox.filter(function(r){return r.envelope.envelope_id===env.envelope_id})[0]||rec;
+  envPost(canonical).then(function(){inboxSyncSheet()});
+}
+function envPost(rec){
+  if(!envCanSend())return Promise.resolve(false);
+  rec.local_status='sent';envSaveOutbox();
+  return fetch(envIntakeUrl(),{method:'POST',headers:{'Authorization':'Bearer '+rtToken,'Content-Type':'application/json'},body:JSON.stringify(rec.envelope),credentials:'omit',cache:'no-store'}).then(function(res){
+    if(res.status===401){rtDrop('revoked','');rec.local_status='stored';envSaveOutbox();return false}
+    if(res.status===403){rtDrop('forbidden','');rec.local_status='stored';envSaveOutbox();return false}
+    if(!res.ok){rec.local_status='failed';envSaveOutbox();return false}
+    return res.json().then(function(j){
+      var st=(j&&typeof j.status==='string')?j.status:'received';
+      rec.local_status=(st==='conflict')?'conflict':'received';
+      rec.hub_status=st;rec.sent_at=new Date().toISOString();envSaveOutbox();
+      envFetchStatus();
+      return true;
+    });
+  }).catch(function(){rec.local_status='failed';envSaveOutbox();return false});
+}
+function envFlush(){
+  if(!envCanSend())return;
+  envOutbox.filter(function(r){return r.local_status==='stored'||r.local_status==='failed'}).forEach(function(r){envPost(r).then(function(){inboxSyncSheet()})});
+}
+function envOnConnect(){envFlush();envFetchStatus()}
+/* The projection is public: keep only the whitelisted thread fields. Anything else the hub (or an attacker
+   replaying a hub response) puts in — above all a body field — is dropped here and never reaches the DOM
+   or any storage. */
+function envCleanProjection(raw){
+  if(!raw||typeof raw!=='object'||!raw.threads||typeof raw.threads!=='object')return null;
+  var out={generated_at:asString(raw.generated_at),threads:{}};
+  for(var qid in raw.threads){
+    if(!Object.prototype.hasOwnProperty.call(raw.threads,qid))continue;
+    var arr=raw.threads[qid];if(!Array.isArray(arr))continue;
+    out.threads[qid]=arr.filter(function(x){return x&&typeof x==='object'}).map(function(x){
+      return{envelope_id:asString(x.envelope_id),kind:ENV_KINDS.indexOf(x.kind)>-1?x.kind:null,status:asString(x.status),route:asString(x.route),created_at:asString(x.created_at),updated_at:asString(x.updated_at),summary:typeof x.summary==='string'?x.summary:''};
+    }).filter(function(x){return x.envelope_id&&x.status});
+  }
+  return out;
+}
+function envFetchStatus(){
+  if(!envCanFetch()||envFetching)return;
+  envFetching=true;
+  fetch(envIntakeUrl(),{headers:{'Authorization':'Bearer '+rtToken},credentials:'omit',cache:'no-store'}).then(function(res){
+    envFetching=false;
+    if(res.status===401){rtDrop('revoked','');return null}
+    if(res.status===403){rtDrop('forbidden','');return null}
+    if(!res.ok)return null;
+    return res.json();
+  }).then(function(j){
+    if(!j)return;
+    var clean=envCleanProjection(j);if(!clean)return;
+    envHub=clean;envHubAt=Date.now();
+    var changed=false;
+    envOutbox.forEach(function(r){
+      var th=clean.threads[r.envelope.object_ref.id]||[];
+      for(var i=0;i<th.length;i++){if(th[i].envelope_id===r.envelope.envelope_id&&th[i].status&&th[i].status!==r.hub_status){r.hub_status=th[i].status;changed=true}}
+    });
+    if(changed)envSaveOutbox();
+    inboxRenderHost();inboxSyncSheet();
+  }).catch(function(){envFetching=false});
+}
+/* A new snapshot generation is the change signal (ADR-0001 §5): refresh the receipts with it. */
+function envAfterSnapshot(){
+  if(!envCanFetch())return;
+  var g=snapshot?snapshot.generationSeq:null;
+  if(g===envLastGen)return;
+  envLastGen=g;envFetchStatus();
+}
+function envSeenLoad(){try{var d=JSON.parse(localStorage.getItem(ENV_SEEN_KEY));return d&&typeof d==='object'?d:{}}catch(e){return{}}}
+function envSeenSave(s){try{localStorage.setItem(ENV_SEEN_KEY,JSON.stringify(s))}catch(e){}}
+function envUnreadFor(queue_id){
+  var th=(envHub&&envHub.threads[queue_id])||[];if(!th.length)return false;
+  var seen=envSeenLoad()[queue_id]||'';
+  return th.some(function(x){return (x.updated_at||'')>seen});
+}
+function envMarkSeen(queue_id){
+  var th=(envHub&&envHub.threads[queue_id])||[];if(!th.length)return;
+  var s=envSeenLoad(),mx=s[queue_id]||'';
+  th.forEach(function(x){if((x.updated_at||'')>mx)mx=x.updated_at});
+  if(mx&&mx!==s[queue_id]){s[queue_id]=mx;envSeenSave(s)}
+}
+function envSigFor(queue_id){
+  var parts=[];
+  envOutbox.forEach(function(r){if(r.envelope.object_ref.id===queue_id)parts.push(r.envelope.envelope_id+':'+r.local_status+':'+(r.hub_status||''))});
+  var th=(envHub&&envHub.threads[queue_id])||[];
+  th.forEach(function(x){parts.push('h:'+x.envelope_id+':'+x.status+':'+(x.updated_at||''))});
+  var d=envDrafts[queue_id];
+  parts.push('k:'+(d?d.kind:''));
+  if(envFlash&&envFlash.id===queue_id)parts.push('f:'+envFlash.text);
+  return parts.join('|');
+}
 /* G8-7 Shortcut registry (#18 INT-1). One table drives the key dispatcher, the "?" shortcut sheet and the hint line of the overview.
    Kept as strict JSON between the markers so tests/node-check.js can verify it statically: unique keys, every action
    implemented in SC_ACTIONS. Keys: "mod+k" = Ctrl/Cmd+K; "g b" = G then B within SC_SEQ_MS; display-only rows have
