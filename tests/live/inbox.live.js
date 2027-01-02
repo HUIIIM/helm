@@ -9,10 +9,12 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const REPO = path.resolve(__dirname, '..', '..');
+const { createHandler } = require('../../server/index.js');
 let BASE = '';
 let SERVER = null; // firstFrameFlow: null, { html } (a newer deploy) or { down: true } (offline)
 // The app accepts https snapshot URLs only (F-1), so fixtures are served under an https test host and fulfilled from the repo by a route.
 const FIX = 'https://fixtures.helm.test';
+let API = null; // liveFlow: the real handler of server/index.js over a test adapter; null = this origin has no live service
 const SW_VERSION = (fs.readFileSync(path.join(REPO, 'sw.js'), 'utf8').match(/SW_VERSION = '([^']+)'/) || [])[1];
 const SHOTS = process.argv[2] || path.join(os.tmpdir(), 'helm-live-shots');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -21,6 +23,7 @@ function serve() {
     const srv = http.createServer((req, res) => {
       if (SERVER && SERVER.down) return req.socket.destroy();
       const u = new URL(req.url, 'http://x');
+      if (API && /^\/(api\/|health$)/.test(u.pathname)) return API(req, res);
       if (SERVER && SERVER.html && /^\/(index\.html)?$/.test(u.pathname)) { res.writeHead(200, { 'Content-Type': TYPES['.html'] }); return res.end(SERVER.html); }
       const f = path.join(REPO, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
       if (!f.startsWith(REPO + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end('not found'); }
@@ -268,7 +271,7 @@ async function mainFlow(browser, w, h) {
   const keys = await page.evaluate(() => Object.keys(localStorage).sort());
   ok(keys.every(k => !/token|secret|auth|credential|key$/i.test(k)), 'no token-like localStorage keys', keys);
   const dump = await page.evaluate(() => JSON.stringify(localStorage));
-  ok(!/bearer|ghp_|sk-|authorization/i.test(dump), 'no credential-looking values in localStorage');
+  ok(!/bearer|ghp_|\bsk-|authorization/i.test(dump), 'no credential-looking values in localStorage');
   console.log('  localStorage keys: ' + keys.join(', '));
   // network hygiene
   const nonGet = reqs.filter(r => !r.startsWith('GET '));
@@ -1242,6 +1245,81 @@ async function colorFlow(browser, w, h) {
   ok(!a.cards.length && Object.keys(a.orange).join() === 'freshness marker', 'empty queue: the freshness marker is the only signal on the overview', a.orange); await e.ctx.close();
 }
 
+// The live data service behind its switch: the real server handler on the page's own origin, with an adapter whose time and failures the test sets.
+async function liveFlow(browser, w, h) {
+  console.log(`\n== live data service @ ${w}x${h}`);
+  const seed = JSON.parse(fs.readFileSync(path.join(REPO, 'server/data/fleet-overview.seed.json'), 'utf8')), ago = ms => new Date(Date.now() - ms).toISOString();
+  const ALL = ['active_chats', 'enabled_jobs', 'personal_goals', 'tracked_active', 'anomalies'], handler = sources => createHandler({ adapter: { name: 'file', sources }, log: () => {} });
+  const src = f => handler([{ name: 'muse', surfaces: ALL, read: async () => ({ ...await f(), complete: true }) }]), isApi = r => r.includes('/api/');
+  const on = th => ({ view: 'ops', route: p => p.addInitScript(v => { localStorage.setItem('helm.live.v1', '1'); localStorage.setItem('helm.theme', v); }, th || 'light') });
+  const look = p => p.evaluate(() => { const q = s => document.querySelector(s), shown = s => !!q(s) && q(s).getClientRects().length > 0, vals = s => [...document.querySelectorAll(s)].map(e => [e.dataset.lv, e.dataset.lvState, e.querySelector('.v,.num').textContent]);
+    const color = s => getComputedStyle(q(s)).color; return { state: q('#liveState') && q('#liveState').dataset.liveState, cards: vals('#liveOps .kpi'), rail: vals('#liveTop .lv-row'), rows: vals('#liveOps .panel .lv-row'), railRows: vals('#liveDomains .lv-row'), snap: shown('#opsBody .kpi'), demoCount: shown('#navActN'), banner: shown('#demoBanner'), railShown: shown('#liveTop'), railFirst: q('#nav').firstElementChild.id, top: q('#topSignalText').dataset.sig, notice: q('#liveNotice') && q('#liveNotice').textContent, err: q('#liveOps [data-lv="errored"] .v') && color('#liveOps [data-lv="errored"] .v'), muted: (() => { const e = document.createElement('i'); e.style.color = 'var(--muted)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })() }; });
+  const colours = async (p, th, name, cards) => { const a = await p.evaluate(colorAudit, [SIGNAL[th], SIGNAL_OK]); ok(!a.stray.length && !a.banned.length && !a.low.length && a.cards.length === cards, `${th} ${name}: colour rules hold`, [a.stray, a.banned, a.low, a.cards]); };
+  try {
+    // off (default): the service is there, and the page neither asks it nor shows anything of it
+    API = src(async () => ({ ...seed, read_at: ago(60000) }));
+    let r = await open(browser, w, h, '', { view: 'ops' }), s = await look(r.page);
+    ok(!r.reqs.some(isApi) && s.snap && s.banner && !s.railShown && await r.page.locator('#liveOps').isHidden(), 'switch off: no request, demo overview as before', s);
+    await r.page.goto(BASE + '/index.html?live=1#/ops'); await r.page.locator('#liveState[data-live-state="ok"]').waitFor();
+    ok(r.reqs.filter(isApi).length === 1, '?live=1 turns it on');
+    await r.page.goto(BASE + '/index.html?live=0#/ops'); await r.page.waitForTimeout(500);
+    ok(r.reqs.filter(isApi).length === 1 && (await look(r.page)).snap, '?live=0 turns it off'); await r.ctx.close();
+
+    // loading, then fresh
+    let go; const gate = new Promise(f => { go = f; });
+    API = src(async () => { await gate; return { ...seed, read_at: ago(60000) }; });
+    r = await open(browser, w, h, '', on()); s = await look(r.page);
+    ok(s.state === 'loading' && s.cards.every(c => c[2] === '…') && !s.snap && s.top === 'loading', 'loading: said so, no figures, no demo data in between', s);
+    await r.page.screenshot({ path: path.join(SHOTS, `live-loading-${w}.png`) });
+    go(); await r.page.locator('#liveState[data-live-state="ok"]').waitFor(); s = await look(r.page);
+    ok(JSON.stringify(s.cards.map(c => [c[0], c[2]])) === JSON.stringify([['tap', '未接入'], ['overdue', '未接入'], ['errored', '11 + 56'], ['stalled', '未接入']]), 'four exceptions first, in order; those without a source say so', s.cards);
+    ok(JSON.stringify(s.rows.map(c => [c[0], c[2]])) === JSON.stringify([['chat-err', '11'], ['chat-run', '3'], ['chat-done', '144'], ['cf2', '12'], ['cf1', '56'], ['tracked', '113'], ['personal', '18']]), 'domains, each by attention', s.rows);
+    ok(s.railFirst === 'liveTop' && s.railShown === (w >= 1024) && JSON.stringify(s.rail) === JSON.stringify(s.cards) && JSON.stringify(s.railRows) === JSON.stringify(s.rows), 'rail: exceptions on top, same figures as the overview; desktop only', s);
+    ok(s.top === 'live' && !s.banner && !s.snap && !s.demoCount && s.err !== s.muted, 'fresh: live signal, no demo banner and no demo count beside real figures, errors in the down colour', s);
+    await colours(r.page, 'light', 'fresh', 0); await r.page.screenshot({ path: path.join(SHOTS, `live-ok-${w}.png`) });
+    await nav(r.page, 'v-objects'); s = await look(r.page); ok(s.banner && s.demoCount && s.top === 'demo', 'another view still shows demo data and says so', s);
+    await nav(r.page, 'v-ops');
+    // the service goes away: the last figures stay, gray, with the reason
+    API = src(async () => { throw new Error('down'); });
+    await r.page.locator('#liveRefresh').click(); await r.page.locator('#liveState[data-live-state="error"]').waitFor(); s = await look(r.page);
+    ok(s.cards[2][2] === '11 + 56' && s.err === s.muted && s.notice.includes('HTTP 503') && !s.snap && s.top === 'not_connected', 'error after data: last figures in gray, reason shown', s);
+    ok(await r.page.evaluate(() => document.activeElement.id) === 'liveRefresh', 'the refresh button keeps the focus');
+    await r.page.screenshot({ path: path.join(SHOTS, `live-error-${w}.png`) });
+    ok(r.errs.every(e => e.includes('503')), 'zero page errors', r.errs); await r.ctx.close();
+
+    // past the age limits: status first, then tracking
+    for (const th of ['light', 'dark']) {
+      API = src(async () => ({ ...seed, read_at: ago(2 * 3600e3) })); r = await open(browser, w, h, '', on(th)); s = await look(r.page);
+      ok(s.state === 'stale' && s.top === 'stale' && s.err === s.muted && s.rows.every(c => c[1] === (/tracked|personal/.test(c[0]) ? 'ok' : 'stale')), th + ': 2 h old: status figures gray, tracking still fresh', s);
+      await colours(r.page, th, 'stale', 0); await r.page.screenshot({ path: path.join(SHOTS, `live-stale-${th}-${w}.png`) }); await r.ctx.close();
+      // a source that has the other exceptions
+      API = src(async () => ({ ...seed, read_at: ago(60000), anomalies: { awaiting_tap: 4, overdue: 2, stalled: 0 } })); r = await open(browser, w, h, '', on(th)); s = await look(r.page);
+      ok(s.cards.map(c => c[2]).join() === '4,2,11 + 56,0', th + ': connected exceptions show their counts, zero included', s.cards); await colours(r.page, th, 'awaiting tap', 1); await r.ctx.close();
+    }
+
+    // one source of two fails: its figures stay, gray, and nothing is called removed; a later complete reading removes by name
+    let jobs = { ...seed, complete: true, read_at: ago(60000) };
+    API = handler([{ name: 'chats', surfaces: ['active_chats', 'anomalies'], read: async () => ({ ...seed, complete: true, read_at: ago(60000) }) }, { name: 'jobs', surfaces: ['enabled_jobs'], read: async () => { if (!jobs) throw new Error('down'); return jobs; } }, { name: 'goals', surfaces: ['personal_goals', 'tracked_active'], read: async () => { throw new Error('down'); } }]);
+    r = await open(browser, w, h, '', on()); jobs = null; await r.page.locator('#liveRefresh').click(); await r.page.locator('#liveUnread', { hasText: 'jobs' }).waitFor(); s = await look(r.page);
+    const row = k => s.rows.find(c => c[0] === k).slice(1).join();
+    ok(row('cf1') === 'stale,56' && row('cf2') === 'stale,12' && row('chat-err') === 'ok,11' && row('tracked') === 'stale,未知' && !(await r.page.locator('#liveRemoved').count()), 'a failed source: last figures gray, never read = unknown, nothing removed, the other source live', s);
+    await r.page.screenshot({ path: path.join(SHOTS, `live-source-failed-${w}.png`) });
+    jobs = { complete: true, read_at: ago(60000), enabled_jobs: { total: 601, cf_ge1: 56 } }; await r.page.locator('#liveRefresh').click(); await r.page.locator('#liveRemoved').waitFor(); s = await look(r.page);
+    ok(row('cf2') === 'ok,已移除' && (await r.page.locator('#liveRemoved').textContent()).includes('enabled_jobs.cf_ge2'), 'absent from a complete reading: removed, by name', s);
+    await colours(r.page, 'light', 'source failed', 0); ok(!r.errs.length, 'zero page errors', r.errs); await r.ctx.close();
+
+    // never answered: the snapshot is the fallback, labelled as before
+    API = null; r = await open(browser, w, h, '', on()); await r.page.locator('#liveState[data-live-state="error"]').waitFor(); s = await look(r.page);
+    ok(s.snap && s.banner && s.notice.includes('快照') && !s.cards.length && s.rail.every(c => c[2] === '—'), 'no service: the overview falls back to the snapshot', s);
+    await r.page.screenshot({ path: path.join(SHOTS, `live-fallback-${w}.png`) });
+    // under the service worker a live answer is never served from the cache
+    await r.page.evaluate(() => navigator.serviceWorker.ready); await r.page.reload(); await r.page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    let n = 0; API = src(async () => ({ ...seed, read_at: ago(60000), active_chats: { total: ++n } }));
+    const two = await r.page.evaluate(async () => { const g = async () => (await (await fetch('/api/fleet/overview')).json()).surfaces.active_chats.total; const a = await g(), b = await g(); const ks = await caches.keys(); let hit = false; for (const k of ks) for (const q of await (await caches.open(k)).keys()) hit = hit || q.url.includes('/api/'); return [b - a, hit]; });
+    ok(two[0] >= 1 && two[1] === false, 'service worker: every live request reaches the service, nothing is cached', two); await r.ctx.close();
+  } finally { API = null; }
+}
+
 // The pixels of the first frames: no blue, and the page ground is the token from the first painted frame on. Under a service
 // worker too: a newer deploy is what paints first, and the cached shell still opens offline.
 async function firstFrameFlow(browser, w, h) {
@@ -1955,6 +2033,7 @@ async function stateFixtures(browser, w, h) {
     if (run('noHashFlow')) await noHashFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
+    if (run('liveFlow')) await liveFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
     if (run('shortcutFlow')) await shortcutFlow(browser, w, h);
   }

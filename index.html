@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-TEgq3yVzSr/n9YeSs6J4TwyTi2Y0P9UHk1n72x/CYfs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-Q/G29nLOfAcu5Qn9jkoRIIMoq6CEcIURlTqA0rlUnsg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -155,6 +155,23 @@ button.kpi:hover{border-color:var(--edge)}
 /* beside the timeline a long briefing would push the lists off the first screen: three lines there, the whole text in the detail */
 @media (min-width:1024px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
 .hints{padding:0 12px 16px;color:var(--sub);font-size:11px}
+
+/* live data (off by default): same cards, panels and chips as above. Figures past their age limit, or held after a failed request, are gray. */
+.lv-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 12px 8px;color:var(--sub)}
+.lv-head .btn{margin-left:auto;color:var(--ink)}
+#liveOps .notice{margin:0 12px 8px}
+.kpis.lv{grid-template-columns:repeat(4,minmax(0,1fr))}
+@container (max-width:560px){.kpis.lv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lv-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:25px;padding:3px 10px}
+.panel .lv-row{border-bottom:1px solid var(--hairline)}.panel .lv-row:last-child{border-bottom:0}
+.lv-bad .num,.kpi.lv-bad .v{align-self:flex-start;padding:0 4px;border-radius:2px;background:var(--chip);color:var(--down);font-weight:600}.kpi.lv-bad .v{margin-left:-4px}.lv-row.lv-bad .num{align-self:center}.lv-row .num{margin-right:-4px;padding:0 4px}
+.lv-old .num,.kpi.lv-old .v,.kpi.lv-old .sub{color:var(--sub);font-weight:400}
+nav .lv-row{min-height:22px;padding:0 12px;font-size:12px;color:var(--ink-2)}
+#liveTop{padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--hairline)}#liveTop .grp:first-child{padding-top:2px}
+nav .grp .num{float:right;font-size:11px}
+/* real figures on screen: the demo banner and the snapshot provenance describe data that is not shown here, and demo counts in the rail would pass for real ones */
+.live-cover #demoBanner,.live-cover #prov,.live-cover.is-demo nav .n{display:none}
+@media (max-width:1023px){#liveTop,#liveDomains{display:none}}
 
 /* object browser */
 .ob{display:grid;grid-template-columns:232px minmax(0,1fr);border-top:1px solid var(--hairline)}
@@ -540,6 +557,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 <div id="demoBanner" role="note" hidden><span id="demoTag">DEMO / 示例数据</span><span id="demoText"></span><button id="demoConnect" type="button"></button></div>
 <div class="shell" id="shell">
 <nav id="nav">
+<div id="liveTop" hidden></div>
 <button data-v="v-ops" class="on"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 2h5v7H2zM9 2h5v4H9zM9 8h5v6H9zM2 11h5v3H2z"/></svg><span data-i18n="navOps">Overview</span></button>
 <button data-v="v-objects"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12M5.5 3v10.5"/></svg><span data-i18n="navObjects">Objects</span><span class="n" id="navObjN"></span></button>
 <button data-v="v-actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 4h6v8H2zM8 8h6M11.5 5.5 14 8l-2.5 2.5"/></svg><span data-i18n="navActions">Actions</span><span class="n hot" id="navActN"></span></button>
@@ -553,9 +571,10 @@ input,select,textarea{font-size:16px;min-height:42px}
 <button data-v="v-chat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z"/></svg><span data-i18n="navChat">Journal</span></button>
 <button data-v="v-me"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 4.5h12M2 11.5h12"/><circle cx="6" cy="4.5" r="1.7"/><circle cx="10.5" cy="11.5" r="1.7"/></svg><span data-i18n="navMe">Me</span></button>
 </div>
+<div id="liveDomains" hidden></div>
 </nav>
 <main id="main">
-<section class="view on" id="v-ops"><div class="view-head"><h1 data-i18n="navOps">Overview</h1><p id="dateLine"></p></div><div id="opsBody"></div><p class="hints" id="kbd-hints"></p></section>
+<section class="view on" id="v-ops"><div class="view-head"><h1 data-i18n="navOps">Overview</h1><p id="dateLine"></p></div><div id="liveOps" hidden></div><div id="opsBody"></div><p class="hints" id="kbd-hints"></p></section>
 <section class="view" id="v-objects"><div class="view-head"><h1 data-i18n="navObjects">Objects</h1><p data-i18n="oObjectsLead"></p></div>
 <div class="ob"><div class="facets" id="obFacets"></div><div class="ob-main"><div class="ob-bar"><input id="obQ" type="search" autocomplete="off" data-i18n-ph="oFilterPh"><span class="num" id="obCount"></span><button type="button" id="obClear" data-i18n="oClear" hidden></button></div><div id="obBody"></div></div></div></section>
 <section class="view" id="v-actions"><div class="view-head"><h1 data-i18n="navActions">Actions</h1><p data-i18n="oActionsLead"></p></div><div class="inbox" id="actionsHost"></div></section>
@@ -617,7 +636,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v47';
+var SHELL_VERSION='v48';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -839,7 +858,8 @@ gForm:'Form',gCanvas:'Graph',gColumns:'Columns',gObjs:'{n} objects',gLegend:'Leg
 /* ---- shell rendering ---- */
 function updateTopSignal(){
   var el=document.getElementById('topSignalText'),sig=isLoading()?'loading':signalState(),now=new Date();
-  el.textContent=(sig==='loading'?t('statusLoading'):signalLabel(sig)+(snapshot&&snapshot.generationSeq!==null?' · #'+snapshot.generationSeq:''));el.setAttribute('data-sig',sig);
+  if(liveCover()){var ls=live.state('overview');el.textContent=liveWord(ls);el.setAttribute('data-sig',{ok:'live',stale:'stale',error:'not_connected',loading:'loading'}[ls])}else{
+  el.textContent=(sig==='loading'?t('statusLoading'):signalLabel(sig)+(snapshot&&snapshot.generationSeq!==null?' · #'+snapshot.generationSeq:''));el.setAttribute('data-sig',sig)}
   document.getElementById('topClock').textContent=ontoPad(now.getHours())+':'+ontoPad(now.getMinutes());
 }
 function renderStatus(){
@@ -1734,6 +1754,7 @@ function renderOnto(){
   /* the detail pane opens first: it decides how wide the graph is */
   renderDetail();
   if(ontoView==='v-ops')renderOps();else if(ontoView==='v-objects')renderObjects();else if(ontoView==='v-actions')inboxRenderHost();else if(ontoView==='v-graph')renderGraph();else if(ontoView==='v-onto')renderRegistry();
+  renderLive();
 }
 
 /* ---- command surface: one keyboard search over objects, device content and commands ---- */
@@ -3351,13 +3372,130 @@ function scOpenHelp(){
 function scHelpIsOpen(){var el=document.getElementById('scHelp');return !!(el&&el.classList.contains('open'))}
 function scCloseHelp(){var el=document.getElementById('scHelp');if(el&&el.classList.contains('open')){el.classList.remove('open');return true}return false}
 document.addEventListener('keydown',function(ev){if(ev.isComposing||ev.keyCode===229)return;if(ev.key==='Escape'&&scCloseHelp()){ev.preventDefault();ev.stopImmediatePropagation()}},true);
+/* ---- live data service (off by default) ----
+   Switch: localStorage['helm.live.v1']='1', or open the page once with ?live=1 (?live=0 turns it off). Off: no request, no markup, the page
+   works from the snapshot or the demo exactly as before. On: the overview and the left rail read GET /api/fleet/overview at request time;
+   when the service has never answered, the overview falls back to the snapshot. Address: the page's own origin, or the https URL in
+   localStorage['helm.live.url']. Server: server/README.md.
+   The client between the markers has no dependency on the page; tests/live-client.test.js runs it in Node. */
+/*live-client-begin*/
+/* age limits in seconds, by class of data */
+var LIVE_TTL_S={status:3600,tracking:21600,catalog:86400},LIVE_SKEW_MS=5*60*1000;
+/* one entry per endpoint; each surface names its class. A new endpoint is a new entry. */
+var LIVE_ENDPOINTS={overview:{path:'/api/fleet/overview',surfaces:{active_chats:'status',enabled_jobs:'status',anomalies:'status',personal_goals:'tracking',tracked_active:'tracking'}}};
+/* o: {base, fetchJson(url)->Promise, now()}. States: loading (no answer yet), ok, stale, error (the last request failed; earlier data is kept and returned). */
+function liveClient(o){
+  var mem={},RANK=['ok','stale','loading','error'];
+  var at=function(n){return mem[n]||(mem[n]={data:null,error:'',busy:null})};
+  var c={
+    /* resolves to the endpoint's state and never rejects; calls made while a request is open share it */
+    get:function(n){
+      var m=at(n);if(m.busy)return m.busy;
+      m.busy=o.fetchJson(o.base+LIVE_ENDPOINTS[n].path).then(function(raw){
+        if(!raw||raw.ok!==true||!raw.surfaces||typeof raw.surfaces!=='object')throw new Error('invalid response');
+        m.data=raw;m.error='';
+      }).catch(function(e){m.error=(e&&e.message)||'offline'}).then(function(){m.busy=null;return c.state(n)});
+      return m.busy;
+    },
+    /* One surface. A source the server could not read (read_ok false) is stale whatever its age: its last figures are kept. Otherwise its age is measured at the server's generated_at; a missing, unreadable or future time is stale, never fresh. */
+    surface:function(n,k){
+      var m=at(n),d=m.data?m.data.surfaces[k]||null:null,gen=d?Date.parse(d.generated_at):NaN,age=isNaN(gen)?null:o.now()-gen;
+      var old=(d&&d.read_ok===false)||age===null||age<-LIVE_SKEW_MS||age>LIVE_TTL_S[LIVE_ENDPOINTS[n].surfaces[k]]*1000;
+      return{state:m.error||(m.data&&!d)?'error':(!d?'loading':(old?'stale':'ok')),data:d,ageMs:age,generatedAt:isNaN(gen)?null:d.generated_at};
+    },
+    /* a count the service does not have is null, never 0 */
+    count:function(n,k,f){var d=c.surface(n,k).data,v=d?d[f]:null;return typeof v==='number'&&isFinite(v)?v:null},
+    worst:function(states){return states.reduce(function(a,b){return RANK.indexOf(b)>RANK.indexOf(a)?b:a},'ok')},
+    state:function(n){return c.worst(Object.keys(LIVE_ENDPOINTS[n].surfaces).map(function(k){return c.surface(n,k).state}))},
+    /* objects a complete reading no longer contains, by name; a failed reading never puts anything here */
+    removed:function(n){var d=at(n).data,l=d&&d.diff&&d.diff.removed;return Array.isArray(l)?l.map(function(x){return x&&x.object}).filter(function(x){return typeof x==='string'}):[]},
+    unread:function(n){var d=at(n).data,l=d&&d.sources;return Array.isArray(l)?l.filter(function(x){return x&&x.read_ok===false}).map(function(x){return String(x.name)}):[]},
+    data:function(n){return at(n).data},
+    error:function(n){return at(n).error}
+  };
+  return c;
+}
+/* Order inside a domain: what needs attention first. weight counts only when there is something (n>0); an unknown figure ranks above a quiet one. */
+function liveRank(items){
+  var w=function(x){return x.n===null?1:(x.n>0?x.weight:0)};
+  return items.slice().sort(function(a,b){return w(b)-w(a)||(b.n||0)-(a.n||0)});
+}
+/*live-client-end*/
+var LIVE_FLAG='helm.live.v1',LIVE_URL_KEY='helm.live.url';
+var LIVE_STR={'zh-CN':{lvOk:'实时',lvStale:'超龄',lvError:'取数失败',lvLoading:'读取中',lvAnom:'异常',lvTap:'待点按',lvOverdue:'超期',lvErrored:'报错',lvStalled:'停滞',lvNone:'未接入',lvUnknown:'未知',lvGone:'已移除',lvUnread:'数据源 {s} 读取失败。灰色数字是上次读到的值，不代表对象已消失。',lvRemoved:'整源读取成功后确认移除 {n} 项：{s}',lvNoSource:'还没有数据源',lvChats:'会话',lvJobs:'定时任务',lvGoals:'目标与跟踪',lvChatErr:'报错',lvChatRun:'运行中',lvChatDone:'已完成',lvCf1:'cf≥1',lvCf2:'cf≥2',lvTracked:'跟踪中',lvPersonal:'个人目标',lvErrSub:'会话 {c} · 任务 cf≥1 {j}',lvAt:'数据时间 {t}（{a}）',lvAtNone:'数据时间未知',lvFrom:'来源 {s}',lvRefresh:'刷新',lvHeld:'实时服务取数失败（{e}）。显示的是最后一次读到的数据。',lvFallback:'实时服务取数失败（{e}）。下方显示的是快照。'},
+'en':{lvOk:'Live',lvStale:'Past age limit',lvError:'Request failed',lvLoading:'Loading',lvAnom:'Exceptions',lvTap:'Awaiting tap',lvOverdue:'Overdue',lvErrored:'Errored',lvStalled:'Stalled',lvNone:'n/a',lvUnknown:'Unknown',lvGone:'Removed',lvUnread:'Source {s} could not be read. Gray figures are the last ones received; nothing is known to be gone.',lvRemoved:'Removed, confirmed by a complete reading ({n}): {s}',lvNoSource:'No data source yet',lvChats:'Chats',lvJobs:'Scheduled jobs',lvGoals:'Goals and tracking',lvChatErr:'Errored',lvChatRun:'Running',lvChatDone:'Completed',lvCf1:'cf≥1',lvCf2:'cf≥2',lvTracked:'Tracked',lvPersonal:'Personal goals',lvErrSub:'chats {c} · jobs cf≥1 {j}',lvAt:'Data as of {t} ({a})',lvAtNone:'Data time unknown',lvFrom:'Source {s}',lvRefresh:'Refresh',lvHeld:'The live service did not answer ({e}). These are the last figures received.',lvFallback:'The live service did not answer ({e}). The snapshot is shown below.'}};
+(function(){for(var lc in LIVE_STR){if(!STR[lc])continue;for(var k in LIVE_STR[lc]){STR[lc][k]=LIVE_STR[lc][k]}}})();
+var live=(function(){
+  try{var q=/[?&]live=([01])(?:&|$)/.exec(location.search);if(q){if(q[1]==='1')localStorage.setItem(LIVE_FLAG,'1');else localStorage.removeItem(LIVE_FLAG)}if(localStorage.getItem(LIVE_FLAG)!=='1')return null}catch(e){return null}
+  return liveClient({base:rtGetUrl(LIVE_URL_KEY).replace(/\/+$/,''),fetchJson:fetchSnapshotBounded,now:Date.now});
+})();
+function liveWord(s){return t({ok:'lvOk',stale:'lvStale',error:'lvError',loading:'lvLoading'}[s])}
+/* the service has never answered: the overview shows the snapshot instead */
+function liveFallback(){return !!live.error('overview')&&!live.data('overview')}
+function liveCover(){return !!live&&ontoView==='v-ops'&&!ontoSel&&!liveFallback()}
+function liveFetch(){return live.get('overview').then(renderLive)}
+/* x: {label, surface, field, weight, tone} -> the same with its count and state */
+function liveItem(x){x.n=live.count('overview',x.surface,x.field);x.state=live.surface('overview',x.surface).state;x.label=t(x.label);return x}
+/* why a figure is missing: no answer yet, never answered, source unread, removed, or no source at all */
+function liveNum(x){
+  if(x.n!==null)return String(x.n);if(x.state==='loading')return '…';if(!live.data('overview'))return '—';
+  var d=live.surface('overview',x.surface).data;
+  return t(!d||d.read_ok===false?'lvUnknown':(live.removed('overview').indexOf(x.surface+'.'+x.field)>-1?'lvGone':'lvNone'));
+}
+function liveCls(x){return x.state==='stale'||x.state==='error'?' lv-old':(x.n>0&&x.tone?' lv-'+x.tone:'')}
+function liveRowHtml(x){return '<div class="lv-row'+liveCls(x)+'" data-lv="'+x.key+'" data-lv-state="'+x.state+'"><span class="ell">'+esc(x.label)+'</span><span class="num'+(liveCls(x)===' lv-pend'?' fig pend':'')+'">'+esc(x.text||liveNum(x))+'</span></div>'}
+/* the four exceptions, always all four and in this order */
+function liveAnomalies(){
+  var a=[{key:'tap',label:'lvTap',surface:'anomalies',field:'awaiting_tap',tone:'pend'},{key:'overdue',label:'lvOverdue',surface:'anomalies',field:'overdue'},
+    {key:'errored',label:'lvErrored',surface:'active_chats',field:'errored',tone:'bad'},{key:'stalled',label:'lvStalled',surface:'anomalies',field:'stalled'}].map(liveItem);
+  a.forEach(function(x){x.sub=x.n===null&&liveNum(x)===t('lvNone')?t('lvNoSource'):liveWord(x.state)});
+  /* errored = chats plus jobs: two different things, so they are shown side by side and never added up */
+  var e=a[2],j=liveItem({label:'lvJobs',surface:'enabled_jobs',field:'cf_ge1'});
+  e.state=live.worst([e.state,j.state]);
+  if(live.data('overview')){e.text=liveNum(e)+' + '+liveNum(j);e.sub=t('lvErrSub',{c:liveNum(e),j:liveNum(j)});e.n=Math.max(e.n,j.n)}
+  return a;
+}
+function liveDomains(){
+  return [{key:'chats',title:'lvChats',total:['active_chats','total'],items:[{key:'chat-err',label:'lvChatErr',surface:'active_chats',field:'errored',weight:3,tone:'bad'},{key:'chat-run',label:'lvChatRun',surface:'active_chats',field:'running',weight:2},{key:'chat-done',label:'lvChatDone',surface:'active_chats',field:'completed',weight:0}]},
+    {key:'jobs',title:'lvJobs',total:['enabled_jobs','total'],items:[{key:'cf1',label:'lvCf1',surface:'enabled_jobs',field:'cf_ge1',weight:3,tone:'bad'},{key:'cf2',label:'lvCf2',surface:'enabled_jobs',field:'cf_ge2',weight:4,tone:'bad'}]},
+    {key:'goals',title:'lvGoals',items:[{key:'personal',label:'lvPersonal',surface:'personal_goals',field:'total',weight:2},{key:'tracked',label:'lvTracked',surface:'tracked_active',field:'total',weight:2}]}].map(function(d){
+      d.items=liveRank(d.items.map(liveItem));d.state=live.worst(d.items.map(function(x){return x.state}));
+      d.n=d.total?liveNum(liveItem({label:d.title,surface:d.total[0],field:d.total[1]})):'';return d});
+}
+function liveChip(s,status){return '<span class="st st-'+{ok:'healthy',stale:'degraded',error:'down',loading:'unknown'}[s]+'"'+(status?' role="status" id="liveState" data-live-state="'+s+'"':'')+'>'+esc(liveWord(s))+'</span>'}
+function renderLive(){
+  if(!live)return;
+  var q=function(id){return document.getElementById(id)},an=liveAnomalies(),ds=liveDomains(),s=live.state('overview'),d=live.data('overview'),err=live.error('overview'),fb=liveFallback(),h='';
+  ['liveTop','liveDomains','liveOps'].forEach(function(id){q(id).hidden=false});
+  setHtml(q('liveTop'),'<div class="grp">'+esc(t('lvAnom'))+(s==='ok'?'':'<span class="num">'+esc(liveWord(s))+'</span>')+'</div>'+an.map(liveRowHtml).join(''));
+  setHtml(q('liveDomains'),ds.map(function(x){return '<div class="grp">'+esc(t(x.title))+'<span class="num">'+esc(x.n)+'</span></div>'+x.items.map(liveRowHtml).join('')}).join(''));
+  var gen=d?ontoMs(d.generated_at):null,src=d&&d.source?joinParts([asString(d.source.origin),asString(d.source.adapter)]):'';
+  h='<div class="lv-head">'+liveChip(s,true)+(d?'<span class="num">'+esc(gen===null?t('lvAtNone'):t('lvAt',{t:ontoWhen(d.generated_at),a:formatAge(Date.now()-gen)}))+'</span>'+(src?'<span class="num">'+esc(t('lvFrom',{s:src}))+'</span>':''):'')+'<button type="button" class="btn sm" id="liveRefresh" data-fk="live-refresh">'+esc(t('lvRefresh'))+'</button></div>';
+  if(err)h+='<p class="notice" id="liveNotice">'+esc(t(fb?'lvFallback':'lvHeld',{e:err}))+'</p>';
+  var un=live.unread('overview'),rm=live.removed('overview');
+  if(!err&&un.length)h+='<p class="notice" id="liveUnread">'+esc(t('lvUnread',{s:un.join(', ')}))+'</p>';
+  if(rm.length)h+='<p class="notice" id="liveRemoved">'+esc(t('lvRemoved',{n:rm.length,s:rm.join(', ')}))+'</p>';
+  if(!fb){
+    h+='<div class="kpis lv">'+an.map(function(x){var c=liveCls(x);return '<div class="kpi'+(c===' lv-pend'?' is-signal is-pend':c)+'" data-lv="'+x.key+'" data-lv-state="'+x.state+'"><span class="cap">'+esc(x.label)+'</span><span class="v">'+esc(x.text||liveNum(x))+'</span><span class="sub">'+esc(x.sub)+'</span></div>'}).join('')+'</div><div class="ops">'+
+      ds.map(function(x){return '<section class="panel w4" data-lv-domain="'+x.key+'"><h2>'+esc(t(x.title))+'<span class="n">'+esc(x.n)+'</span>'+(x.state==='ok'?'':liveChip(x.state))+'</h2>'+x.items.map(liveRowHtml).join('')+'</section>'}).join('')+'</div>';
+  }
+  setHtml(q('liveOps'),h);
+  q('opsBody').hidden=!fb;
+  document.body.classList.toggle('live-cover',liveCover());document.body.classList.toggle('is-demo',snapshotDemo);updateTopSignal();
+}
+if(live){
+  document.getElementById('liveOps').addEventListener('click',function(ev){if(ev.target.closest('#liveRefresh'))liveFetch()});
+  /* an open page asks again every minute and when it comes back into view; ages move on even when the answer fails */
+  setInterval(function(){if(!document.hidden)liveFetch()},60000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)liveFetch()});
+}
 /* ---- boot ---- */
 try{themeApply(localStorage.getItem(THEME_KEY)==='dark'?'dark':'light')}catch(e){themeApply('light')}
 /* a cached copy belongs to a configured URL; without one the demo is loaded instead */
 var cached=getSnapshotUrl()?loadSnapshotCache():null;
 if(cached){var fromCache=cleanSnapshot(cached.snapshot);if(fromCache){snapshot=fromCache;snapshotFetchedAt=cached.fetchedAt;snapshotFromCache=true}}
 routeRead();rtBuildCard();renderAll();rtRender();routeApply();
-fetchSnapshot();
+fetchSnapshot();if(live)liveFetch();
 if('serviceWorker' in navigator){var hadController=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',function(){if(!hadController)return;try{if(sessionStorage.getItem(SW_RELOAD_FLAG))return;sessionStorage.setItem(SW_RELOAD_FLAG,'1')}catch(e){return}location.reload()});navigator.serviceWorker.register('sw.js').catch(function(){})}
 })();
 </script>

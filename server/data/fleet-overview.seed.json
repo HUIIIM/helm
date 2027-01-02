@@ -1,0 +1,8 @@
+{
+  "read_at": "2027-01-02T01:04:00-05:00",
+  "origin": "muse.db",
+  "active_chats": { "total": 158, "completed": 144, "errored": 11, "running": 3 },
+  "enabled_jobs": { "total": 601, "cf_ge1": 56, "cf_ge2": 12 },
+  "personal_goals": { "total": 18 },
+  "tracked_active": { "total": 113 }
+}
