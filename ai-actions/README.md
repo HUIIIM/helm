@@ -5,7 +5,7 @@
 ```sh
 node --test ai-actions/test/ai-actions.test.js
 HELM_ONTOLOGY_DIR=<对象层目录> node --test ai-actions/test/object-layer.test.js   # 与对象层联测；找不到对象层时全部跳过，不算通过
-HELM_AI_DEMO_TOKEN=<自定> HELM_AI_DIR=<数据目录> node ai-actions/server.js   # 虚构数据，只监听 127.0.0.1:8792
+HELM_AI_DEMO_TOKEN=<自定> HELM_AI_DIR=<数据目录> node ai-actions/server.js   # 虚构数据，只监听 127.0.0.1:8794
 ```
 
 | 路径 | 所需授权位 | 请求体 |
@@ -30,6 +30,8 @@ HELM_AI_DEMO_TOKEN=<自定> HELM_AI_DIR=<数据目录> node ai-actions/server.js
 - 归组只看 `assigned_to`、`belongs_to` 指向组的边。属于两个组的对象，两组都计。「舰队」即全部组对象，「域」即组。
 - 沟通事件只有编号、时点、类型与对象，不带正文；面板的线程也不返回正文。正文只在提交者提交时返回。
 - 案件只来自 `case_line` 段，编号以 `case:` 开头。其他记录提到案件编号即整件拒收；动作正文提到案件编号即拒绝提交。
+
+**响应**与 `server/` 骨架同形：成功带 `ok: true`，失败为 `{ok: false, error, message}`；审计链是否完好另看 `chain_ok`。
 
 **时点**：每个成功响应带 `served_at` 与 `source_read_at`；段龄按 `source_read_at` 计，超过该段 `max_age_seconds` 标为 `stale`，仍照常作答。
 

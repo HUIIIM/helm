@@ -553,7 +553,8 @@ test('http: endpoints answer with both time points; auth, method, body and path 
   assert.equal((await go('POST', '/api/compare', { body: { groups: ['group:studio', 'group:care'] } })).status, 200);
   assert.equal((await go('POST', '/api/query', { token: null, body: {} })).status, 401);
   assert.equal((await go('POST', '/api/query', { token: 'bad', body: {} })).status, 401);
-  assert.equal((await go('GET', '/api/query')).status, 405);
+  const wrong = await go('GET', '/api/query');
+  assert.deepEqual([r.ok, wrong.status, wrong.json.ok], [true, 405, false]);
   assert.equal((await go('POST', '/api/query', { body: '{' })).status, 400);
   assert.equal((await go('POST', '/api/query', { body: 'null' })).status, 400);
   assert.equal((await go('POST', '/api/query', { body: 'x'.repeat(70000) })).status, 413);
@@ -579,7 +580,7 @@ test('http: open, instruct, dry-run, receipt back on the same object; case-line 
   assert.deepEqual([d.sent, r.delivered, o.thread[0].receipt_url, o.timeline.at(-1).audit.action, o.timeline.at(-1).audit.seq], ['simulated', false, d.receipt_url, 'instruct.dry_run', r.audit.seq]);
   assert.equal((await go('POST', at + '/arm')).status, 403);
   const log = (await go('GET', '/api/actions/audit')).json;
-  assert.deepEqual([log.ok, log.records, log.withheld], [true, 3, 0]);
+  assert.deepEqual([log.ok, log.chain_ok, log.records, log.withheld], [true, true, 3, 0]);
   const c = (await go('GET', '/api/objects/case:demo-1/panel')).json;
   assert.deepEqual([Object.keys(c.object), c.actions_status, c.actions.length], [M.CASE_FIELDS, 'case_line_excluded', 0]);
   assert.equal((await go('POST', '/api/actions/propose', { body: req({ target: CASE }) })).json.error, 'CASE_TARGET');

@@ -4,7 +4,7 @@
  * can mount it in front of its own routes. Run directly, this file serves the fictional demo data on 127.0.0.1.
  *
  *   HELM_AI_DEMO_TOKEN=<token> HELM_AI_DIR=<data dir> node ai-actions/server.js
- *   HELM_AI_PORT   default 8792
+ *   HELM_AI_PORT   default 8794
  *   HELM_AI_FACES     comma list of faces the demo token holds; default all five
  *   HELM_AI_MARKINGS  comma list of markings it holds; default none */
 const http = require('http');
@@ -87,7 +87,7 @@ function createHandler({ adapter, resolvePrincipal, actions, inbox, validateSet,
       need('GET');
       /* The chain is checked whole; rows about objects this caller cannot see are left out and counted. */
       const v = actions.audit.verify(), entries = v.entries.filter(e => view.get(e.target));
-      return { ok: v.ok, records: v.records, head: v.head, problems: v.problems, withheld: v.records - entries.length, entries };
+      return { chain_ok: v.ok, records: v.records, head: v.head, problems: v.problems, withheld: v.records - entries.length, entries };
     }
     if (path === '/api/actions/propose') {
       /* The preview shows the target's name, so the object face is needed as well. */
@@ -108,12 +108,12 @@ function createHandler({ adapter, resolvePrincipal, actions, inbox, validateSet,
     let status = 200, body;
     try {
       const ctx = { now: now(), gw: null }, out = await route(req, path, ctx), s = ctx.gw && ctx.gw.source;
-      body = { ...out, served_at: new Date(ctx.now).toISOString(), source_read_at: s ? s.source_read_at : null, ...(s ? { source: { ...s, segments: freshness(s.segments, ctx.now) } } : {}) };
+      body = { ok: true, ...out, served_at: new Date(ctx.now).toISOString(), source_read_at: s ? s.source_read_at : null, ...(s ? { source: { ...s, segments: freshness(s.segments, ctx.now) } } : {}) };
     } catch (e) {
       const known = e instanceof HelmError;
       if (!known) console.error(e);
       status = known ? e.status : 500;
-      body = { error: known ? e.code : 'INTERNAL', message: known ? e.message : 'internal error' };
+      body = { ok: false, error: known ? e.code : 'INTERNAL', message: known ? e.message : 'internal error' };
     }
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(status === 413 ? { Connection: 'close' } : {}) });
     res.end(JSON.stringify(body));
@@ -131,7 +131,7 @@ function tokenPrincipal(token, faces, markings = [], person_ref = 'person:demo-l
 }
 
 if (require.main === module) {
-  const { HELM_AI_DEMO_TOKEN: token, HELM_AI_DIR: dir, HELM_AI_PORT: port = '8792', HELM_AI_FACES: faces, HELM_AI_MARKINGS: markings = '' } = process.env;
+  const { HELM_AI_DEMO_TOKEN: token, HELM_AI_DIR: dir, HELM_AI_PORT: port = '8794', HELM_AI_FACES: faces, HELM_AI_MARKINGS: markings = '' } = process.env;
   if (!token || !dir) { console.error('set HELM_AI_DEMO_TOKEN and HELM_AI_DIR'); process.exit(2); }
   const adapter = require('./demo-adapter'), { openActions } = require('./actions'), { openInbox } = require('./inbox');
   /* The demo clock starts at the fictional data's own time and runs from there. */
