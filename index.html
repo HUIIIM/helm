@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-8U9FfBDaLSqBt41b12p3hO7bODeXmNDbFZC/9JCgMcY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-5YbZjqhHGxGcyMkShBpv0kMQdd12t9OYNVk1X+MP0Bg='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -36,7 +36,7 @@ html{background:var(--paper)}
 body{font-family:var(--sans);font-size:13px;line-height:18px;color:var(--ink);background:var(--paper);-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;text-align:left;cursor:pointer}
-button[disabled]{cursor:default;opacity:.5}
+button[disabled],button[aria-disabled="true"]{cursor:default;opacity:.5}
 :focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 h1,h2,h3{font-size:13px;line-height:18px;font-weight:600}
 .mono,.num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px}
@@ -328,7 +328,7 @@ label{display:block;margin:10px 0 4px;color:var(--ink-2);font-size:12px}
 input,select,textarea{width:100%;border:1px solid var(--edge);border-radius:2px;background:var(--paper);padding:7px 8px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 12px;border:1px solid var(--edge);border-radius:2px;background:var(--paper);font-weight:500;text-align:center}
-.btn:hover:not([disabled]){background:var(--hover)}
+.btn:hover:not([disabled]):not([aria-disabled="true"]){background:var(--hover)}
 /* the primary action: ink on signal (5.2:1); white would be 3.4:1 at this size */
 .btn.primary{background:var(--signal);border-color:var(--signal);color:var(--on-signal);font-weight:600}
 .btn.primary:hover:not([disabled]){background:var(--signal);box-shadow:inset 0 0 0 1px var(--on-signal)}
@@ -614,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v45';
+var SHELL_VERSION='v46';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -911,28 +911,37 @@ function ontoTimeHtml(raw){return raw?'<time class="mono" datetime="'+esc(raw)+'
 
 /* ---- the object set ---- */
 var onto=null;
+/* Short fingerprint of a text (53 bits), for keys only. */
+function ontoHash(s){
+  var a=0xdeadbeef,b=0x41c6ce57,i,c;for(i=0;i<s.length;i++){c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return 'h'+(4294967296*(2097151&b)+(a>>>0)).toString(36);
+}
 function ontoBuild(){
   var o={list:[],byKey:Object.create(null),byRef:Object.create(null),links:[],dup:0};onto=o;
   if(!snapshot)return;
-  var add=function(type,id,idx,x){
-    x.type=type;x.id=id;x.key=type+':'+(id===null?'~'+idx:id);
+  /* What the source gives no id (every activity, now and then another object) is known by its content, not by its place in the list: new
+     entries move the places. Equal ones are counted. The demo moves its times to now, so there they do not belong to the content. */
+  var seen=Object.create(null),mark=function(type,x){var k=type+ontoHash(JSON.stringify([x.title,x.kind,x.actor,x.ref,x.raw.effect||null,snapshotDemo?null:(x.raw.date||x.raw.requested_at)||null]));seen[k]=(seen[k]||0)+1;return k.slice(type.length)+(seen[k]>1?'-'+seen[k]:'')};
+  var add=function(type,id,x){
+    x.type=type;x.id=id;x.key=type+':'+(type==='activity'?mark(type,x):(id===null?'~'+mark(type,x):id));
     if(o.byKey[x.key]){o.dup++;return}
     x.outs=[];x.ins=[];x.state=x.state||'none';x.ref=x.ref||null;x.at=x.at||null;
     o.byKey[x.key]=x;o.list.push(x);
     if(id!==null&&(type==='goal'||(type==='decision'&&!o.byRef[id])))o.byRef[id]=x;
   };
-  snapshot.goals.forEach(function(g,i){add('goal',g.id,i,{title:g.displayTitle,raw:g})});
-  snapshot.decisions.forEach(function(d,i){add('decision',d.id,i,{title:d.displayTitle,at:d.date,ref:d.subjectRef,raw:d})});
+  snapshot.goals.forEach(function(g){add('goal',g.id,{title:g.displayTitle,raw:g})});
+  snapshot.decisions.forEach(function(d){add('decision',d.id,{title:d.displayTitle,at:d.date,ref:d.subjectRef,raw:d})});
   var q=snapshot.queue,pa=snapshot.pendingApprovals;
-  if(q&&q.status==='connected')q.items.forEach(function(it,i){add('queue',it.queue_id,i,{title:it.display_title,state:it.state,kind:it.kind,actor:it.actor,at:it.decided_at||it.requested_at,ref:it.subject_ref,raw:it})});
-  else if(!q&&pa&&pa.status!=='not_connected'&&pa.items)pa.items.forEach(function(a,i){add('queue',a.id,i,{title:a.displayTitle,state:'pending',actor:a.proposer,ref:a.subjectRef,legacy:true,
+  if(q&&q.status==='connected')q.items.forEach(function(it){add('queue',it.queue_id,{title:it.display_title,state:it.state,kind:it.kind,actor:it.actor,at:it.decided_at||it.requested_at,ref:it.subject_ref,raw:it})});
+  else if(!q&&pa&&pa.status!=='not_connected'&&pa.items)pa.items.forEach(function(a){add('queue',a.id,{title:a.displayTitle,state:'pending',actor:a.proposer,ref:a.subjectRef,legacy:true,
     raw:{queue_id:a.id,kind:null,state:'pending',actor:a.proposer,requested_at:null,subject_ref:a.subjectRef,effect:a.effect,content_hash:null,decided_at:null,decided_via:null,decided_by:null,decision_note:null,display_title:a.displayTitle}})});
   var ov=snapshot.overview;
-  if(ov&&ov.recent_activity)ov.recent_activity.forEach(function(a,i){add('activity','activity-'+i,i,{title:a.displayTitle,kind:a.type,at:a.date,ref:a.subjectRef,raw:a})});
-  if(snapshot.briefing)add('briefing','briefing',0,{title:snapshot.briefing.displayTitle||t('briefing'),kind:snapshot.briefing.kind,at:snapshot.briefing.date,raw:snapshot.briefing});
+  if(ov&&ov.recent_activity)ov.recent_activity.forEach(function(a,i){add('activity','activity-'+i,{title:a.displayTitle,kind:a.type,at:a.date,ref:a.subjectRef,raw:a})});
+  if(snapshot.briefing)add('briefing','briefing',{title:snapshot.briefing.displayTitle||t('briefing'),kind:snapshot.briefing.kind,at:snapshot.briefing.date,raw:snapshot.briefing});
   var fh=snapshot.fleetHealth,tm=snapshot.team;
   if(fh||tm){var hs='none';if(fh){if(fh.down>0)hs='down';else if(fh.degraded>0)hs='degraded';else if(typeof fh.healthy==='number'&&typeof fh.degraded==='number'&&typeof fh.down==='number')hs='healthy'}
-    add('health','team-health',0,{title:t('oTeamHealth'),state:hs,at:snapshot.generatedAt,raw:{fleet:fh||{},team:tm||{}}})}
+    add('health','team-health',{title:t('oTeamHealth'),state:hs,at:snapshot.generatedAt,raw:{fleet:fh||{},team:tm||{}}})}
   o.list.forEach(function(x){
     if(!x.ref)return;
     var to=o.byRef[x.ref]||null;if(to===x)return;
@@ -1009,6 +1018,9 @@ function setHtml(el,html){
   el.innerHTML=html;el._html=html;
   /* a chart bar that became empty is disabled and cannot take the focus: the first bar of the chart that can. Nowhere else: another button would do something else */
   var at=function(k){var n=all(k[0]),e=n[k[1]]||n[0]||null;return e&&e.disabled&&e.parentNode.className==='hb'?e.parentNode.querySelector('button[data-fk]:not([disabled])'):e},to=fk?at(fk):null;
+  /* "Search around" ends with the buttons that started it: the pressed one of Graph / Columns is next to them, and pressing it again changes nothing */
+  if(fk&&!to&&el.id==='gBar')to=el.querySelector('[data-gm][aria-pressed="true"]');
+  if(tipOn&&!to)tip.hidden=true; /* nothing is left that it could belong to */
   /* giving the focus back is no new visit: the tooltip stays if it was there, and does not come back if a scroll had closed it */
   if(to){tipMute=!tipOn;to.focus({preventScroll:true});tipMute=false}
   if(rk)cmdReturn=at(rk)||cmdReturn; /* the open search gives the focus back to the new copy of its opener */
@@ -1089,8 +1101,8 @@ function ontoOwnEvents(x){
   else if(x.type==='health')e(x.at,t('oEvReading'));
   return out;
 }
-/* Finds the mark of an event again after new data: by object and kind of event. An object without an id is known only by its place in the list, which moves, so there the time and the name count. */
-function evKey(e){var x=e.x;return(x.type==='activity'||x.id===null?x.type+':'+e.raw+':'+ontoName(x):x.key)+':'+(e.cls==='local'?'local:'+e.raw:(e.cls==='pending'||e.cls==='asked'?'asked':'done'))}
+/* Finds the mark of an event again after new data: by object and kind of event. */
+function evKey(e){return e.x.key+':'+(e.cls==='local'?'local:'+e.raw:(e.cls==='pending'||e.cls==='asked'?'asked':'done'))}
 function ontoTimelineHtml(ev,self,max){
   if(!ev.length)return '<div class="gap">'+esc(t('oNoEvents'))+'</div>';
   ev.sort(function(a,b){return(b.ms===null?-Infinity:b.ms)-(a.ms===null?-Infinity:a.ms)||0});
@@ -1283,8 +1295,8 @@ function renderGraph(){
   var chip=function(k,l,n,x){return '<button type="button" class="chip" data-sa="'+k+'" data-fk="sa:'+k+'"'+(x||'')+'>'+l+(n===null?'':' <span class="n">'+n+'</span>')+'</button>'};
   if(sx){var nb={};sx.outs.forEach(function(l){if(l.to)nb[l.to.type]=(nb[l.to.type]||0)+1});sx.ins.forEach(function(l){nb[l.from.type]=(nb[l.from.type]||0)+1});
     ar=Object.keys(nb).map(function(k){return chip(k,'+ '+esc(ontoTypeLabel(k)),nb[k])}).join('')}
-  if(set||(sx&&ar)){more=aroundNext(set||(function(o){o[sx.key]=true;return o})({}),null).length;ar+=chip('ring',esc(t('gRingMore')),more,more?'':' disabled')}
-  if(set)ar+=chip('back',esc(t('gRingLess')),null,gF.around.length>1?'':' disabled')+chip('all',esc(t('gAroundAll')),null,' aria-pressed="true"');
+  if(set||(sx&&ar)){more=aroundNext(set||(function(o){o[sx.key]=true;return o})({}),null).length;ar+=chip('ring',esc(t('gRingMore')),more,more?'':' aria-disabled="true"')}
+  if(set)ar+=chip('back',esc(t('gRingLess')),null,gF.around.length>1?'':' aria-disabled="true"')+chip('all',esc(t('gAroundAll')),null,' aria-pressed="true"');
   if(ar)ar='<span class="cap">'+esc(t('gAround'))+(set?' · '+esc(t('gRingN',{n:gF.around.length-1})):'')+'</span>'+ar;
   setHtml(bar,'<span class="seg" role="group" aria-label="'+esc(t('gForm'))+'">'+['canvas','columns'].map(function(k){return '<button type="button" class="chip" data-gm="'+k+'" data-fk="gm:'+k+'" aria-pressed="'+(gMode===k)+'">'+esc(t(k==='canvas'?'gCanvas':'gColumns'))+'</button>'}).join('')+'</span><button type="button" class="chip" data-g="pend" data-fk="g:pend" aria-pressed="'+gF.pend+'">'+esc(t('oGPend'))+'</button>'+(cv?'':'<button type="button" class="chip" data-g="loose" data-fk="g:loose" aria-pressed="'+gF.loose+'">'+esc(t('oGLoose'))+' <span class="n">'+m.loose.length+'</span></button>')+'<span class="mut num" id="gCount">'+esc((cv?t('gObjs',{n:onto.list.length})+' · ':'')+t('oGLinks',{n:main.length})+(dang?' · '+t('oGDangling',{n:dang}):''))+'</span>'+ar);
   if(cv){gvRender(b,sx,sl);return}
@@ -1362,14 +1374,15 @@ function gvSave(){
   var pos={};Object.keys(gv.by).forEach(function(k){var p=gv.pos[k];pos[k]=[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,p[2]]});
   gvStore([{id:gv.id,src:gv.src,at:Date.now(),zone:gv.zone,pos:pos}].concat(gvLoad().filter(function(m){return m.id!==gv.id})).slice(0,GV_CAP));
 }
-/* Positions for this snapshot: its own saved ones, else those of the same source on screen or saved last. An activity has no id of
-   its own, only its place in the list, so its position is not carried to another generation. */
+/* Positions for this snapshot: its own saved ones, else those of the same source on screen or saved last. Up to v45 an
+   activity was stored by its place in the list: that is translated for the same snapshot and dropped for another one. */
 function gvRestore(){
   var id=gvIdent(),src=gvSrc();if(gv.id===id)return;
   var maps=gvLoad(),own=maps.filter(function(m){return m.id===id})[0],from=null,same=gv.id!==null&&gv.src===src;
   if(own)from=own;else if(same)from={pos:gv.pos,zone:gv.zone};else from=maps.filter(function(m){return m.src===src})[0]||null;
   var pos=Object.create(null);
-  if(from)Object.keys(from.pos).forEach(function(k){var p=from.pos[k];if(Array.isArray(p)&&gvNum(p[0])&&gvNum(p[1])&&(own||!/^activity:|:~\d+$/.test(k)))pos[k]=[p[0],p[1],p[2]?1:0]});
+  var place=Object.create(null);if(own)ontoOf('activity').forEach(function(x){place['activity:'+x.id]=x.key});
+  if(from)Object.keys(from.pos).forEach(function(k){var p=from.pos[k];if(/^activity:activity-\d+$|:~\d+$/.test(k))k=place[k];if(k&&Array.isArray(p)&&gvNum(p[0])&&gvNum(p[1]))pos[k]=[p[0],p[1],p[2]?1:0]});
   gv.pos=pos;gv.zone=from&&Array.isArray(from.zone)&&from.zone.length===4&&from.zone.every(gvNum)?from.zone.slice():null;
   if(!same){gv.view=null;gv.seen=null}
   gv.id=id;gv.src=src;
@@ -1390,11 +1403,16 @@ function gvWrap(text,bold){
   return gv.lines[id]={t:out,w:Math.max.apply(null,out.map(wd).concat(10)),cut:cut};
 }
 var GV_R={goal:17,decision:16,queue:14,activity:9,briefing:14,health:14,ghost:8};
+/* How far the corners of a shape reach beyond that radius; the others stay inside it. */
+var GV_C={queue:1.32,briefing:1.29};
 function gvModel(){
-  var by=Object.create(null),es=[],put=function(k,x,type,title){var l=gvWrap(title,type==='goal'),st=x&&x.state!=='none';by[k]={k:k,x:x,type:type,l:l,r:GV_R[type],isl:x&&!x.outs.length&&!x.ins.length?1:0,st:st,w:Math.max(l.w,2*GV_R[type],st?56:0),h:(l.t.length+(st?1:0))*GV_LH+3}};
+  var by=Object.create(null),es=[],put=function(k,x,type,title){var l=gvWrap(title,type==='goal'),st=x&&x.state!=='none';by[k]={k:k,x:x,type:type,l:l,r:GV_R[type],c:GV_R[type]*(GV_C[type]||1),isl:x&&!x.outs.length&&!x.ins.length?1:0,st:st,w:Math.max(l.w,2*GV_R[type],st?56:0),h:(l.t.length+(st?1:0))*GV_LH+3}};
   onto.list.forEach(function(x){put(x.key,x,x.type,ontoName(x))});
   onto.links.forEach(function(l){var z=linkTo(l);if(!l.to&&!by[z])put(z,null,'ghost',l.ref);es.push({l:l,a:l.from.key,z:z})});
   es.forEach(function(e){if(!by[e.a].x.ins.length)by[e.a].tg=e.z});gv.by=by;gv.edges=es;
+  /* the smallest sums of radii: of two linked nodes, and of any two (see gvSize) */
+  var cs=Object.keys(by).map(function(k){return by[k].c}).sort(function(a,b){return a-b});
+  gv.min=[Math.min.apply(null,es.map(function(e){return by[e.a].c+by[e.z].c})),cs.length>1?cs[0]+cs[1]:Infinity];
 }
 /* A leaf that sits above what it points to carries its label on top, so the label never covers the link. */
 function gvSide(k){var n=gv.by[k],p=gv.pos[k],q=n&&n.tg&&gv.pos[n.tg];if(n)n.up=!!(p&&q&&q[1]>p[1]+12)}
@@ -1411,9 +1429,12 @@ function gvPlace(){
   ns.forEach(function(n){if(n.fix)set[n.k]=1});
   hubs.forEach(function(n,m){if(set[n.k])return;var r=150*Math.sqrt(m),t=m*2.39996;n.X=r*Math.cos(t)*asp;n.Y=r*Math.sin(t);set[n.k]=1});
   for(i=0;i<9;i++)ns.forEach(function(n,m){if(set[n.k])return;var h=gv.by[tgt[n.k]];if(!set[tgt[n.k]]&&i<8)return;var c=kid[tgt[n.k]]=(kid[tgt[n.k]]||0)+1,o=set[tgt[n.k]]?h:{X:0,Y:0};n.X=o.X+100*Math.cos(c*2.39996+m);n.Y=o.Y+100*Math.sin(c*2.39996+m);set[n.k]=1});
-  /* two nodes with their labels turned away from each other have only their drawn shapes between them, which a small scale draws larger: more room there */
-  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8+((p.Y<q.Y?p.up&&!q.up:q.up&&!p.up)?(p.r+q.r)*.6:0)-Math.abs(dy);if(ox<=0||oy<=0||(p.fix&&q.fix))return false;
-    var s=p.fix||q.fix?1:.5;if(ox<oy){var sx=(dx<0?-1:1)*ox*s;if(!p.fix)p.X+=sx;if(!q.fix)q.X-=sx}else{var sy=(dy<0?-1:1)*oy*s;if(!p.fix)p.Y+=sy;if(!q.fix)q.Y-=sy}return true};
+  /* Every pair keeps the distance gvRoom asks for, because a small scale draws the shapes larger (see gvSize). */
+  ns.forEach(function(n){n.to=gv.by[tgt[n.k]]});
+  var part=function(p,q){if(p.fix&&q.fix)return false;var s=p.fix||q.fix?1:.5,ex=p.X-q.X||.1,ey=p.Y-q.Y,R=p.c+q.c,far=gvRoom(R,true);if(ex>far||-ex>far||ey>far||-ey>far)return false;var el=Math.sqrt(ex*ex+ey*ey),lack=gvRoom(R,p.to===q||q.to===p)-el;if(lack<=.01)return false;
+    ex*=lack/el*s;ey*=lack/el*s;if(!p.fix){p.X+=ex;p.Y+=ey}if(!q.fix){q.X-=ex;q.Y-=ey}return true};
+  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8-Math.abs(dy);if(p.fix&&q.fix)return false;
+    if(ox<=0||oy<=0)return part(p,q);var s=p.fix||q.fix?1:.5;if(ox<oy){var sx=(dx<0?-1:1)*ox*s;if(!p.fix)p.X+=sx;if(!q.fix)q.X-=sx}else{var sy=(dy<0?-1:1)*oy*s;if(!p.fix)p.Y+=sy;if(!q.fix)q.Y-=sy}return true};
   var sides=function(){ns.forEach(function(n){var q=n.tg&&gv.by[n.tg];n.up=!!(q&&q.Y>n.Y+12)})};
   var K=60,T=N?Math.max(50,Math.min(400,Math.round(5e6/(N*N)))):0;
   for(i=0;i<T;i++){
@@ -1425,7 +1446,9 @@ function gvPlace(){
     sides();
     if(i>T*.5)for(a=0;a<N;a++)for(b=a+1;b<N;b++)hit(ns[a],ns[b]);
   }
-  for(i=0;i<400;i++){var any=false;if(i<300)sides();for(a=0;a<N;a++)for(b=a+1;b<N;b++)if(hit(ns[a],ns[b]))any=true;if(!any)break}
+  var any;for(i=0;i<400;i++){any=false;if(i<300)sides();for(a=0;a<N;a++)for(b=a+1;b<N;b++)if(hit(ns[a],ns[b]))any=true;if(!any)break}
+  /* labels and distances can keep pushing each other: the distances win, a label without room stays hidden until one zooms in */
+  for(i=0;i<400;i++){any=false;for(a=0;a<N;a++)for(b=a+1;b<N;b++)if(part(ns[a],ns[b]))any=true;if(!any)break}
   /* the zone of unlinked objects: a grid under the network, as wide as it */
   if(isl.length){
     var bx=gvBox(ns),cw=136*(cp<1?.62:1),ch=Math.max.apply(null,isl.map(function(n){return n.h*cp+2*n.r}))+16;
@@ -1519,13 +1542,16 @@ function gvSized(){
 function gvReveal(k){var p=gv.pos[k],v=gv.view,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y;if(x<40||x>gv.w-40)v.x+=gv.w/2-x;if(y<30||y>gv.h-60)v.y+=gv.h/2-y}
 function gvLk(k){return k<.9?.9/k:(k>1.4?1.4/k:1)}
 function gvNk(k){return k<.55?.55/k:1}
-/* A small scale draws the shapes larger, each only as far as its neighbours leave room: 6 px stay free between two shapes, so that
-   the link between them can be pressed. Where the layout itself left less (a phone with very many objects), they get a little smaller
-   instead of touching. Two that somebody dragged onto each other still overlap. Returns what changed. */
+/* The distance the layout keeps between the middles of two nodes, by the sum of their radii; more where a link lies between them. */
+function gvRoom(R,tied){return R*(tied?2.2:1.7)+12}
+/* A small scale draws the shapes larger, all by the same factor, so that size never looks like importance: as far as gvRoom leaves 6 px
+   for a link between two shapes and 2 px between others. gv.min holds the smallest sums of radii with and without a link. */
+function gvSize(k){return Math.max(1,Math.min(gvNk(k),2.2+(12-6/k)/gv.min[0],1.7+(12-2/k)/gv.min[1]))}
+/* Nodes closer than that (dragged there, or a layout with no room left) get smaller, down to .7, rather than touch. Returns what changed. */
 function gvSizes(k){
-  var nk=gvNk(k),ns=Object.keys(gv.by).filter(function(x){return gv.pos[x]}).map(function(x){var n=gv.by[x];n.was=n.s;n.s=nk;return n}),ch=Object.create(null);
-  if(nk>1)for(var a=0;a<ns.length;a++)for(var b=a+1;b<ns.length;b++){var n=ns[a],m=ns[b],p=gv.pos[n.k],q=gv.pos[m.k],R=n.r+m.r,far=R*nk+6/k,dx=p[0]-q[0],dy=p[1]-q[1];if(Math.abs(dx)>=far||Math.abs(dy)>=far)continue;
-    var d=Math.hypot(dx,dy),s=Math.max((d-6/k)/R,Math.min(1,(d-1.5/k)/R),.7);if(s<n.s)n.s=s;if(s<m.s)m.s=s}
+  var nk=gvSize(k),ns=Object.keys(gv.by).filter(function(x){return gv.pos[x]}).map(function(x){var n=gv.by[x];n.was=n.s;n.s=nk;return n}),ch=Object.create(null);
+  if(k<.55)for(var a=0;a<ns.length;a++)for(var b=a+1;b<ns.length;b++){var n=ns[a],m=ns[b],p=gv.pos[n.k],q=gv.pos[m.k],R=n.c+m.c,far=R*nk+1.5/k,dx=p[0]-q[0],dy=p[1]-q[1];if(Math.abs(dx)>=far||Math.abs(dy)>=far)continue;
+    var s=Math.max((Math.hypot(dx,dy)-1.5/k)/R,.7);if(s<n.s)n.s=s;if(s<m.s)m.s=s}
   ns.forEach(function(n){if(n.s!==n.was)ch[n.k]=1});return ch;
 }
 /* The Fit control frames what is drawn; an automatic fit always frames every object, so no filter changes the view. */
@@ -1605,11 +1631,11 @@ function gvRehover(){
   e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:gp.at[0],clientY:gp.at[1]}));
 }
 /* Links that run close together share their strips: the pointer means the nearest line, not the one painted last.
-   Lines within a pixel cannot be told apart: there the shorter link is meant, and the longer one beyond it. */
+   Lines within a pixel cannot be told apart: there the link is meant whose own object is nearer (its other end may be shared). */
 function gvLinkAt(ev,q,el){
   var on=(el||ev.target).closest('.hit,.wd');if(!on||!on.closest('.gcv')||!gv.view)return on;
   q=q||gvXY(ev);var v=gv.view,x=(q[0]-v.x)/v.k,y=(q[1]-v.y)/v.k,min=Infinity,best=null;
-  var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(dx,dy)}});
+  var c=gv.eel.filter(function(e){return e.s}).map(function(e){var s=e.s,dx=s[2]-s[0],dy=s[3]-s[1],u=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(s[0]+u*dx-x,s[1]+u*dy-y)*v.k;min=Math.min(min,d);return{e:e,d:d,l:Math.hypot(s[0]-x,s[1]-y)}});
   c.forEach(function(o){if(o.d<=min+1&&(!best||o.l<best.l))best=o});
   gv.ld=min;return best?best.e.hit:on;
 }
@@ -1771,7 +1797,7 @@ document.getElementById('shell').addEventListener('click',function(ev){
   if((b=g('data-g'))){var gk=b.getAttribute('data-g');gF[gk]=!gF[gk];renderGraph();return}
   if((b=g('data-gm'))){gMode=b.getAttribute('data-gm');renderGraph();return}
   if((b=g('data-gv'))){gvControl(b.getAttribute('data-gv'));return}
-  if((b=g('data-sa'))){searchAround(b.getAttribute('data-sa'));return}
+  if((b=g('data-sa'))){if(b.getAttribute('aria-disabled')!=='true')searchAround(b.getAttribute('data-sa'));return}
   if((b=g('data-jump'))){jumpPending(b.getAttribute('data-jump'));return}
   if((b=g('data-drill'))){drill(b.getAttribute('data-drill'));return}
   if((b=g('data-act'))){ontoAct[ontoSel]=b.getAttribute('data-act');renderDetail();return}
@@ -2010,6 +2036,7 @@ inboxActorMissing:"actor 未记录",
 inboxLocalLogged:"本地已记录：{a} · 待封印（未回写）",
 inboxSealAwaiting:"待封印 · 未回写",inboxSealMatch:"中枢已定 · 与本地记录一致（{s}）",inboxSealDiffer:"中枢已定 · 与本地记录不同（中枢：{s}）",inboxSealUnknown:"中枢状态未知 · 无法核对本地记录",
 inboxStepOf:"第 {n} 步，共 2 步",inboxConfirmTitle:"确认这项决定",inboxConfirmLead:"确认后将向本地日志追加以下记录；确认之前不会写入任何内容。",inboxConfirmBtn:"确认{a}并记入本地日志",inboxBack:"返回修改",inboxCAction:"动作",inboxCItem:"件",inboxCReason:"理由",inboxCBasis:"依据",inboxConfirmChanged:"此件内容在确认前已变化（内容哈希不同），本次没有记录。请复核后重新决定。",
+inboxConfirmChangedNoHash:"此件内容在确认前已变化（此件没有内容哈希，按内容比对），本次没有记录。请复核后重新决定。",
 inboxLocalStale:"本地记录基于旧内容（内容哈希已变），需复核",
 inboxActApprove:"批准",inboxActReject:"否决",inboxActWithdraw:"撤回",
 inboxNotice:"决定记录于本地日志、经日志回写中枢确认队列。本页不直写任何源文件，也不表示决定已送达中枢。",
@@ -2094,6 +2121,7 @@ inboxActorMissing:"actor not recorded",
 inboxLocalLogged:"Recorded locally: {a} · awaiting seal (not written back)",
 inboxSealAwaiting:"Awaiting seal · not written back",inboxSealMatch:"Hub decided · matches the local record ({s})",inboxSealDiffer:"Hub decided · differs from the local record (hub: {s})",inboxSealUnknown:"Hub state unknown · the local record cannot be checked",
 inboxStepOf:"Step {n} of 2",inboxConfirmTitle:"Confirm this decision",inboxConfirmLead:"Confirming appends the record below to the local log. Nothing is written before you confirm.",inboxConfirmBtn:"Confirm: {a} and record locally",inboxBack:"Back to edit",inboxCAction:"Action",inboxCItem:"Item",inboxCReason:"Reason",inboxCBasis:"Basis",inboxConfirmChanged:"The content of this item changed before confirmation (content hash differs). Nothing was recorded. Review and decide again.",
+inboxConfirmChangedNoHash:"The content of this item changed before confirmation (it has no content hash, so its content was compared). Nothing was recorded. Review and decide again.",
 inboxLocalStale:"Local record is based on older content (content hash changed) — review again",
 inboxActApprove:"Approve",inboxActReject:"Reject",inboxActWithdraw:"Withdraw",
 inboxNotice:"Decisions are recorded in the local log and written back through the hub confirmation queue. This page never writes a source file and does not mean the decision has reached the hub.",
@@ -2217,6 +2245,9 @@ function inboxLoadLog(){
   return entries||[];
 }
 var inboxLog=inboxLoadLog();
+/* Did the item change since? By its content hash; without one, by its content (the demo moves its times, so there without the time). Only compared in this tab, never stored or sent. */
+function inboxMark(it){return it.content_hash||JSON.stringify([it.kind,it.state,it.actor,it.subject_ref,it.display_title,it.effect,snapshotDemo?null:it.requested_at])}
+function inboxChangedText(it){return t(it.content_hash?'inboxConfirmChanged':'inboxConfirmChangedNoHash')}
 function inboxAppendEntry(entry){
   var cur=inboxLoadLog();var seq=0;
   for(var i=0;i<cur.length;i++){if(typeof cur[i].seq==='number'&&cur[i].seq>seq)seq=cur[i].seq}
@@ -2657,7 +2688,7 @@ function inboxSubmit(){
   /* The reason gate is re-checked here; the disabled button is not the only guard. */
   var rd=inboxFormReady(it);if(!rd.ok){inboxUpdateFormUi();return}
   /* Step 1 only moves to the review step. Nothing is written here. */
-  d.review={at:new Date().toISOString(),content_hash:it.content_hash||null,action:(fs==='withdraw')?'withdraw':d.choice};
+  d.review={at:new Date().toISOString(),mark:inboxMark(it),action:(fs==='withdraw')?'withdraw':d.choice};
   inboxFlash=null;inboxRenderSheet('confirm');
 }
 /* Step 2: a separate button in a separate render. Re-checks the reason gate and that the item did not change since step 1. */
@@ -2667,7 +2698,7 @@ function inboxConfirm(){
   if(fs!=='decide'&&fs!=='redecide'&&fs!=='withdraw')return;
   var rd=inboxFormReady(it);if(!rd.ok||!d.review){d.review=null;inboxRenderSheet('submit');return}
   var action=(fs==='withdraw')?'withdraw':d.choice;
-  if(d.review.action!==action||d.review.content_hash!==(it.content_hash||null)){d.review=null;inboxFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('submit');return}
+  if(d.review.action!==action||d.review.mark!==inboxMark(it)){d.review=null;inboxFlash={id:it.queue_id,text:inboxChangedText(it)};inboxRenderSheet('submit');return}
   var prev=inboxLastEntry(it.queue_id);
   var entry={log_id:newId(),seq:0,queue_id:it.queue_id,action:action,proposed_state:action==='approve'?'approved':(action==='reject'?'rejected':null),decision_note:d.reason.trim(),decided_at:new Date().toISOString(),reviewed_at:d.review.at,decided_via:'helm-pwa-local-log',supersedes:prev?prev.log_id:null,
     basis:{content_hash:it.content_hash,kind:it.kind,state:it.state,subject_ref:it.subject_ref,requested_at:it.requested_at,generation_seq:snapshot?snapshot.generationSeq:null,projection_version:snapshot?snapshot.projectionVersion:null,snapshot_state:signalState(),snapshot_fetched_at:snapshotFetchedAt?new Date(snapshotFetchedAt).toISOString():null},
@@ -2950,7 +2981,7 @@ function rtBuildCard(){
     if(!rtGetUrl(RT_STREAM_KEY)){rtMsg=t('rtNeedStream');rtRender();return}
     if(!tk){rtMsg=t('rtNeedToken');rtRender();return}
     rtMsg='';rtStart(tk)});
-  document.getElementById('rtDisconnect').addEventListener('click',function(){rtMsg='';rtDrop('off',t('rtReasonManual'))});
+  document.getElementById('rtDisconnect').addEventListener('click',function(){if(!rtToken)return;rtMsg='';rtDrop('off',t('rtReasonManual'))});
 }
 function rtRender(){
   rtBuildCard();
@@ -2965,7 +2996,7 @@ function rtRender(){
   if(su&&document.activeElement!==su)su.value=rtGetUrl(RT_STREAM_KEY);
   if(xu&&document.activeElement!==xu)xu.value=rtGetUrl(RT_EXCHANGE_KEY);
   if(iu&&document.activeElement!==iu)iu.value=rtGetUrl(RT_INTAKE_KEY);
-  var dc=document.getElementById('rtDisconnect');if(dc)dc.disabled=!rtToken;
+  var dc=document.getElementById('rtDisconnect');if(dc)dc.setAttribute('aria-disabled',String(!rtToken)); /* not "disabled": that would take the focus from it once it was pressed */
   renderProv();
 }
 rtReason=t('rtReasonRefresh');
@@ -3100,9 +3131,10 @@ function envEntryHtml(m){
   h+='<div class="tags"><span class="tag">'+esc(envStatusLabel(envDisplayStatus(m)))+'</span></div></div>';
   return h;
 }
+function envBase(it){return{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null,mark:inboxMark(it)}}
 function envSectionHtml(it){
   var d=envDraft(it.queue_id);
-  if(!d.baseline)d.baseline={content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null};
+  if(!d.baseline)d.baseline=envBase(it);
   var rd=envFormReady(it),h='';
   if(envFlash&&envFlash.id===it.queue_id)h+='<div class="inbox-flash" role="status">'+esc(envFlash.text)+'</div>';
   h+='<p class="inbox-hint">'+esc(t('envIntro'))+'</p>';
@@ -3133,12 +3165,12 @@ function envSendCurrent(){
   var d=envDraft(it.queue_id),rd=envFormReady(it);
   if(!rd.ok){envUpdateComposerUi();return}
   /* changed since: stop once and show the item as it is now; the next press sends on that basis. A double click is one press. */
-  if(d.stopped&&Date.now()-d.stopped<700)return;
-  if(d.baseline&&d.baseline.content_hash!==(it.content_hash||null)){d.baseline=null;d.stopped=Date.now();envFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('envbody');return}
+  if(d.stopped!==undefined&&performance.now()-d.stopped<700)return; /* not the time of day: that can be set back */
+  if(d.baseline&&d.baseline.mark!==inboxMark(it)){d.baseline=null;d.stopped=performance.now();envFlash={id:it.queue_id,text:inboxChangedText(it)};inboxRenderSheet('envbody');return}
   var env={schema:'helm.envelope.v1',envelope_id:'env-'+newId(),object_ref:{type:'queue',id:it.queue_id},kind:d.kind,action:d.kind==='verdict'?'reject':null,body:d.body.trim(),quote:envQuoteFor(it),baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null},route:'hub',actor:'chairman',created_at:new Date().toISOString()};
   var rec={envelope:env,local_status:'stored',hub_status:null,sent_at:null};
   if(!envAppend(rec)){envFlash={id:it.queue_id,text:t('inboxSaveFailed')};inboxRenderSheet('envbody');return}
-  envDrafts[it.queue_id]={kind:'question',body:'',baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null}};
+  envDrafts[it.queue_id]={kind:'question',body:'',baseline:envBase(it)};
   envFlash={id:it.queue_id,text:t('envSubmitted')};
   inboxRenderSheet('envbody');
   /* envAppend's read-back replaced the outbox array with parsed copies: post the canonical
