@@ -64,7 +64,7 @@ Full audit table and generator gap list are in the PR description for this slice
 
 - Derivable, all from `subject_ref` (the only object-to-object field in projection v2.0): Goal ↔ Activity, Goal ↔ Decision, Goal ↔ Approval (each in both directions, by equality with `goal.id`).
 - Not derivable, therefore not rendered as links: anything involving a Seat (no seat objects exist in projection v2.0 — `team` is counts only); Brief item → anything (the briefing carries no id and no `subject_ref`); Decision/Approval → Activity (no cross-reference, and title equality is not a link); any relation whose only evidence is a matching title or date.
-- Activity items have no stable id in the projection; their address in this slice is their position in `recent_activity` (`activity-<index>`). That is a *local* address for navigation only, not a data claim.
+- Activity items have no stable id in the projection; their address was their position in `recent_activity` (`activity-<index>`) at first; since shell v47 it is a fingerprint of their content (type, title, actor, subject, time), so newer entries do not move it. That is a *local* address for navigation only, not a data claim.
 
 ## 5. Mapping table — reference behaviour → Helm implementation → deviation
 

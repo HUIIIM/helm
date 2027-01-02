@@ -44,6 +44,9 @@ function freshen(body, override) {
   if (body.generated_at !== undefined || body.generatedAt !== undefined) { delete body.generatedAt; body.generated_at = new Date(Date.now() - 5 * 60000).toISOString(); }
   return body;
 }
+// The key of an activity: the source gives none, so the app makes one from its content. The demo moves its times, so there they do not count. Equal ones are counted.
+const actKeys = (list, demo) => { const seen = {}; return list.map(a => { const s = JSON.stringify([a.display_title || null, a.type || null, null, a.subject_ref || null, null, demo ? null : a.date || null]); let x = 0xdeadbeef, y = 0x41c6ce57; for (const c of Array.from({ length: s.length }, (_, i) => s.charCodeAt(i))) { x = Math.imul(x ^ c, 2654435761); y = Math.imul(y ^ c, 1597334677); }
+  x = Math.imul(x ^ (x >>> 16), 2246822507) ^ Math.imul(y ^ (y >>> 13), 3266489909); y = Math.imul(y ^ (y >>> 16), 2246822507) ^ Math.imul(x ^ (x >>> 13), 3266489909); const k = 'activity:h' + (4294967296 * (2097151 & y) + (x >>> 0)).toString(36); seen[k] = (seen[k] || 0) + 1; return k + (seen[k] > 1 ? '-' + seen[k] : ''); }); };
 async function open(browser, w, h, fixture, opts) {
   opts = opts || {};
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: opts.dsf || 1, locale: opts.locale || 'zh-CN', acceptDownloads: true, hasTouch: !!opts.touch });
@@ -56,9 +59,9 @@ async function open(browser, w, h, fixture, opts) {
   // Record every CSP violation the page reports (the page ships a meta CSP; see tests/node-check.js).
   await page.addInitScript(() => { window.__rtStates = []; new MutationObserver(ms => ms.forEach(m => { const v = m.target.getAttribute && m.target.getAttribute('data-rt-state'); if (v && window.__rtStates[window.__rtStates.length - 1] !== v) window.__rtStates.push(v); })).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-rt-state'] }); });
   await page.addInitScript(() => { window.__cspv = []; document.addEventListener('securitypolicyviolation', e => window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI)); });
-  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within a pixel, the shorter. Null when something else is on top.
+  // The link a point of the graph belongs to, worked out from the drawn lines: the nearest one; of lines within a pixel, the one whose own object (the start of the line) is nearer. Null when something else is on top.
   await page.addInitScript(() => { window.__linkOf = (x, y, lim = 1, top = true) => { const t = document.elementFromPoint(x, y); if (top && (!t || !t.matches('#gBody .hit,#gBody .wd'))) return null;
-    const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(dx, dy), e]; }), m = Math.min(...c.map(v => v[0]));
+    const c = [...document.querySelectorAll('#gBody path.hit')].map(e => { const [a, b] = [0, e.getTotalLength()].map(l => e.getPointAtLength(l).matrixTransform(e.getScreenCTM())), dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(a.x + u * dx - x, a.y + u * dy - y), Math.hypot(a.x - x, a.y - y), e]; }), m = Math.min(...c.map(v => v[0]));
     return c.filter(v => v[0] <= m + lim).sort((v, w) => v[1] - w[1])[0][2]; }; });
   if (opts.route) await opts.route(page);
   await page.addInitScript((u) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); if (u) localStorage.setItem('fit.snapshot.url', u); } }, fixture ? FIX + '/tests/fixtures/' + fixture : '');
@@ -505,13 +508,17 @@ async function realtimeFlow(browser, w, h) {
   // Refresh drops the token
   plan.push({ status: 200, body: 'id: 9\ndata: {}\n\n' });
   await p.locator('#rtToken').fill('pasted-TOKEN-2'); await p.locator('#rtConnectToken').click();
-  await p.waitForFunction(() => window.__rtStates.includes('live') && document.getElementById('rtDisconnect') && !document.getElementById('rtDisconnect').disabled, null, { timeout: 8000 });
+  await p.waitForFunction(() => window.__rtStates.includes('live') && document.getElementById('rtDisconnect') && document.getElementById('rtDisconnect').getAttribute('aria-disabled') === 'false', null, { timeout: 8000 });
   await p.reload(); await p.waitForTimeout(900);
   const nAfterReload = log.stream.length;
   await nav(p, 'v-me');
   ok((await state()).startsWith('实时通道未连接') && (await p.locator('#rtDetail').textContent()).includes('刷新或重新打开页面后需要重新提供令牌'), 'refresh: token gone, state says why');
   await p.waitForTimeout(1500);
   ok(log.stream.length === nAfterReload, 'refresh: no stream request without a new token');
+  // Disconnect pressed with the keyboard: it is disabled then, keeps the focus, and another press changes nothing
+  await p.locator('#rtCode').fill('GOOD1'); await p.locator('#rtConnectCode').click(); const dis = p.locator('#rtDisconnect'); await p.waitForFunction(() => document.getElementById('rtDisconnect').getAttribute('aria-disabled') === 'false', null, { timeout: 8000 }); const live = await dis.isEnabled();
+  await dis.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(100); const off = await state(); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+  ok(live && await dis.isDisabled() && await dis.evaluate(e => e === document.activeElement) && await state() === off, 'Disconnect keeps the focus after it was pressed; pressing it again changes nothing', [live, off, await state()]);
   ok((await p.evaluate(() => window.__cspv)).length === 0, 'zero CSP violations in the realtime flow', await p.evaluate(() => window.__cspv));
   const real = r.errs.filter(e => !/Failed to load resource/.test(e));
   ok(real.length === 0, 'no page errors (expected 400/401/403 resource logs excluded)', real);
@@ -854,7 +861,7 @@ async function demoFlow(browser, w, h) {
   const body = await p.locator('#opsBody').innerText();
   const SHIPPED = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8'));
   // what the two lists and the table have to show is worked out from the snapshot: 14 rows per list, compared by object and, where it has one, by title. Hidden text does not count.
-  const named = (list, type) => list.map((x, i) => ({ key: type + ':' + (type === 'activity' ? 'activity-' + i : x.id), title: (x.display_title || '').trim() && x.display_title, x }));
+  const named = (list, type) => list.map((x, i, all) => ({ key: type === 'activity' ? actKeys(all, true)[i] : type + ':' + x.id, title: (x.display_title || '').trim() && x.display_title, x }));
   const shown = (sel, title) => p.locator(sel).evaluateAll((es, title) => es.map(e => [e, e.querySelector(title)]).filter(([, t]) => t && t.getClientRects().length && t.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map(([e, t]) => [e.dataset.obj, t.textContent]), title);
   const named1 = (q, w) => !!q && q[0] === w.key && (w.title ? q[1] === w.title : q[1].trim() !== ''), same = (got, want) => got.length === want.length && want.every((w, i) => named1(got[i], w)), brief = (got, want) => [got, want.map(w => [w.key, w.title])];
   const acts = SHIPPED.overview.recent_activity, entries = [...named(SHIPPED.decisions, 'decision'), ...named(acts, 'activity')];
@@ -1173,14 +1180,14 @@ function colorAudit([signal, allow]) {
 }
 async function colorFlow(browser, w, h) {
   console.log(`\n== colour spec SIGNAL @ ${w}x${h}`);
-  // the shipped files: every colour literal sits in the two token blocks, and none is blue, pure red, pure green or pure black
+  // the shipped files: every colour literal sits in the two token blocks, and none is blue, pure red, pure green or pure black; only the ring of the logo is black
   const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8'), css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')), lit = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
   const blocks = css.match(/:root(?:,:root)?\[data-theme="(?:light|dark)"\]\{[^}]*\}/g) || [], outside = blocks.reduce((s, b) => s.replace(b, ''), css);
   ok(blocks.length === 2 && !(outside.match(lit) || []).length, 'every CSS colour is a token of the light or dark block', outside.match(lit));
   const rgb = c => c[0] === '#' ? [0, 1, 2].map(i => parseInt(c.length === 4 ? c[i + 1] + c[i + 1] : c.substr(1 + 2 * i, 2), 16)) : c.match(/[\d.]+/g).slice(0, 3).map(Number);
   const isBlue = c => { const [r, g, b] = rgb(c); return b > r + 12 && b > g + 6; }, isPure = c => { const [r, g, b] = rgb(c); return (!r && !g && !b) || (r > 200 && g < 40 && b < 40) || (g > 110 && r < 20 && b < 20); };
-  const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8')].join('\n').match(lit);
-  ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon', shipped.filter(c => isBlue(c) || isPure(c)));
+  const shipped = [blocks.join(' '), html.slice(0, html.indexOf('<style>')), html.slice(html.indexOf('</style>')).replace(/&#\d+;/g, ''), fs.readFileSync(path.join(REPO, 'manifest.webmanifest'), 'utf8'), fs.readFileSync(path.join(REPO, 'icons', 'icon.svg'), 'utf8').replace(/#000000\b/g, '')].join('\n').match(lit);
+  ok(shipped.length > 40 && !shipped.some(isBlue) && !shipped.some(isPure) && !/\b(?:color|background|fill|stroke|border(?:-\w+)?)\s*[:=]\s*"?(?:blue|navy|red|green|lime|black)\b/i.test(html), 'no blue, pure red, pure green or pure black in the shipped CSS, markup, manifest and icon (the black ring of the logo aside)', shipped.filter(c => isBlue(c) || isPure(c)));
   // the light status colours stay apart without hue: down < healthy < degraded in relative luminance, each step at least 0.05
   const lum = c => rgb(c).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0), L = TOKENS.light, ls = [L.down, L.healthy, L.degraded].map(lum);
   ok(ls[1] - ls[0] >= .05 && ls[2] - ls[1] >= .05, 'light status colours: luminance steps of at least 0.05', ls);
@@ -1406,7 +1413,10 @@ async function graphFlow(browser, w, h) {
     await p.locator('[data-gv="fit"]').tap(); await settle(); ok((await inside()).length === 0, 'Fit frames the whole graph', await inside());
     const z = await at('goal:demo-goal-support'); await p.locator('[data-gv="area"]').tap(); await touch('touchStart', [[z[0] - 50, z[1] - 50]]); await touch('touchMove', [[z[0], z[1]]]); await touch('touchMove', [[z[0] + 50, z[1] + 50]]); await touch('touchEnd', []); await settle();
     const z2 = await at('goal:demo-goal-support'), s2 = await stage(); ok((await view()).k > 1 && gap(z2, [s2.x + s2.w / 2, s2.y + s2.h / 2]) < 4, 'area tool with one finger', [z2, s2]);
-    await p.locator('[data-gv="fit"]').tap(); await settle(); const v3 = await view(), n = await at('goal:demo-goal-support'); await p.touchscreen.tap(n[0] + 12, n[1]); await p.locator('#dTitle').waitFor();
+    await p.locator('[data-gv="fit"]').tap(); await settle(); const v3 = await view(), n = await at('goal:demo-goal-support'); // the side where no link runs: on a link the nearer of the two counts
+      const q12 = await p.evaluate(([x, y]) => { const ls = [...document.querySelectorAll('#gBody path.hit')].flatMap(e => { const L = e.getTotalLength(), M = e.getScreenCTM(); return Array.from({ length: 41 }, (_, i) => e.getPointAtLength(L * i / 40).matrixTransform(M)); });
+        return Array.from({ length: 16 }, (_, i) => [x + 12 * Math.cos(i * Math.PI / 8), y + 12 * Math.sin(i * Math.PI / 8)]).map(q => [...q, Math.min(...ls.map(m => Math.hypot(m.x - q[0], m.y - q[1])))]).sort((a, b) => b[2] - a[2])[0]; }, n);
+      await p.touchscreen.tap(q12[0], q12[1]); await p.locator('#dTitle').waitFor();
     ok((await p.locator('#dTitle').textContent()) === D.goals.find(g => g.id === 'demo-goal-support').display_title, 'a tap (12 px off the centre) opens the detail', await p.locator('#dTitle').textContent());
     await p.locator('#detail [data-sa="ring"]').tap(); await settle(); ok(!(await p.locator('#detail').isVisible()) && await p.locator(N + ':not(.out)').count() === 1 + [...D.decisions, ...q, ...act].filter(x => x.subject_ref === 'demo-goal-support').length && JSON.stringify(await view()) === JSON.stringify(v3), 'Search around from the detail returns to the canvas with the first ring, view unchanged');
     await p.locator('[data-sa="all"]').tap();
@@ -1449,7 +1459,7 @@ async function graphFlow(browser, w, h) {
   const qk = Object.keys(await opos()).find(k => k.startsWith('queue:'));
   await op.evaluate(([s, k]) => { const g = [...document.querySelectorAll(s)].find(e => e.dataset.n === k).querySelector('.bd'), b = g.getBoundingClientRect(), f = (t, x, y) => g.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'mouse', button: 0, clientX: x, clientY: y })); f('pointerdown', b.x + 5, b.y + 5); f('pointermove', b.x + 40, b.y + 30); f('pointerup', b.x + 40, b.y + 30); }, [N, qk]);
   await op.waitForTimeout(100); const o1 = await opos(); gen = 47; extra = true; await op.reload(); await op.waitForTimeout(600); const o2 = await opos();
-  ok(o2['goal:g-new'] && Object.keys(o1).filter(k => !k.startsWith('activity:')).every(k => o1[k] === o2[k]), 'next generation: known objects stay, the new one is placed', [o1[qk], o2[qk]]);
+  ok(o2['goal:g-new'] && Object.keys(o1).every(k => o1[k] === o2[k]), 'next generation: known objects stay, the new one is placed', [o1[qk], o2[qk]]);
   ok(o.errs.length === 0, 'zero page errors (graph, own source)', o.errs); await o.ctx.close();
 }
 
@@ -1551,6 +1561,11 @@ async function linkHitFlow(browser, w, h) {
     await p.mouse.move(c['line-near'][0], c['line-near'][1]); await p.mouse.down(); await p.mouse.move(c['line-far'][0] + 70, c['line-far'][1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(60); await back(); const d = await spots();
     bad = [...await strip(d['line-goal'], d['line-far'], 'far'), ...await strip(d['line-far'], d['line-near'], 'near')]; ok(d['line-near'][0] > d['line-far'][0] && bad.length === 0 && JSON.stringify(await links()) === JSON.stringify(was), `two links on one line (${name}): also after a drag swaps them, Tab order kept`, [d, bad, await links()]);
   }
+  // links of two goals that run over one line from opposite sides: each answers on the side of its own object, so neither hides the other
+  D.goals = [{ id: 'line-goal', display_title: 'Line goal' }, { id: 'line-goal2', display_title: 'Second goal' }]; D.queue.items = [item('far'), { ...item('near'), subject_ref: 'line-goal2' }];
+  await p.evaluate(seq => localStorage.setItem('helm.graph.v1', JSON.stringify({ v: 1, maps: [{ id: 'demo#' + seq, src: 'demo', at: Date.now(), zone: null, pos: { 'goal:line-goal': [0, 0, false], 'queue:line-near': [110, 0, false], 'queue:line-far': [330, 0, false], 'goal:line-goal2': [430, 0, false] } }] })), D.generation_seq);
+  await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(100); await back(); { const c = await spots(), a = c['line-near'], z = c['line-far'], m = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2]; bad = [...await strip(a, m, 'near'), ...await strip(m, z, 'far')]; ok(bad.length === 0, 'links of two goals on one line: each opens on the side of its own object', bad); }
+  D.goals = D.goals.slice(0, 1); D.queue.items = ['near', 'far'].map(item);
   // nearly one line: the near item .9 px off it on the screen, pressed near its own end, where the lines are furthest apart
   for (const side of [1, -1]) {
     let c; for (const off of [0, 1]) { if (off) { const k = Math.hypot(c['line-near'][0] - c['line-goal'][0], c['line-near'][1] - c['line-goal'][1]) / 110; c.off = side * .9 / k; }
@@ -1568,7 +1583,7 @@ async function linkFocusFlow(browser, w, h) {
   const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')); let gen = 1;
   const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'graph', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 200 + gen; d.generated_at = new Date().toISOString(); d.goals[0].display_title += ' ' + gen; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
   const keys = () => p.evaluate(() => [...document.querySelectorAll('#gBody path.hit')].map(e => e.dataset.obj)), now = () => p.evaluate(() => document.activeElement.dataset.obj || document.activeElement.tagName), focus = k => p.evaluate(k => [...document.querySelectorAll('#gBody path.hit')].find(e => e.dataset.obj === k).focus(), k);
-  const ks = await keys(), want = [...F.decisions.map(x => 'link:decision:' + x.id), ...F.queue.items.map(x => 'link:queue:' + x.queue_id), ...F.overview.recent_activity.map((x, i) => 'link:activity:activity-' + i)].filter(k => ks.includes(k));
+  const ks = await keys(), want = [...F.decisions.map(x => 'link:decision:' + x.id), ...F.queue.items.map(x => 'link:queue:' + x.queue_id), ...actKeys(F.overview.recent_activity, false).map(k => 'link:' + k)].filter(k => ks.includes(k));
   ok(ks.length > 9 && JSON.stringify(ks) === JSON.stringify(want), 'links come in the order of the data', ks);
   const lost = []; for (const [i, k] of ks.entries()) { await focus(k); gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(([t, g]) => [...document.querySelectorAll('#gBody .gn.goal')].some(e => (e.getAttribute('aria-label') || '').includes(t + ' ' + g)), [F.goals[0].display_title, gen], { timeout: 3000 }); await p.waitForTimeout(40); const a = await now(); if (a !== k) { lost.push([k, a]); continue; } if (ks[i + 1]) { await p.keyboard.press('Tab'); const b = await now(); if (b !== ks[i + 1]) lost.push([k, 'Tab', b]); } }
   ok(!lost.length, `new data keeps the focus on each link, and Tab goes on to the next (${ks.length - lost.length}/${ks.length})`, lost.slice(0, 4));
@@ -1596,7 +1611,7 @@ async function focusKeys(p, w, { fresh, nav, key, long, set, wide }) {
   const more3 = await p.evaluate(() => [...document.querySelectorAll('#opsBody .ops>.panel')].map((e, i) => e.querySelector('h2 [data-goto]') ? i + 1 : 0).filter(Boolean)); ok(marks.length === 4 && more3.length === 3, 'four lanes and three more "View all"', [marks.length, more3]); for (const n of more3) await keep(`#opsBody .ops>.panel:nth-child(${n}) h2 button`, `"View all" of panel ${n}`);
   // a newer activity moves the others in the list: the mark of the same event keeps the focus
   const act = await p.evaluate(() => { const e = [...document.querySelectorAll('#opsBody .ev[data-obj^="activity:"]')].pop(); return [e.dataset.tip, e.dataset.obj]; }); set(d => d.overview.recent_activity.unshift({ ...d.overview.recent_activity[0], display_title: 'A newer activity' }));
-  await keep(`#opsBody .ev[data-tip="${esc(act[0])}"]`, 'the mark of an activity, a newer one came'); const now = await p.evaluate(() => [document.activeElement.dataset.tip, document.activeElement.dataset.obj]); ok(now[0] === act[0] && now[1] && now[1] !== act[1], 'it is the same event, though its place in the list moved', [act, now]);
+  await keep(`#opsBody .ev[data-tip="${esc(act[0])}"]`, 'the mark of an activity, a newer one came'); const now = await p.evaluate(() => [document.activeElement.dataset.tip, document.activeElement.dataset.obj]); ok(now[0] === act[0] && now[1] === act[1], 'it is the same event, though its place in the list moved', [act, now]);
   // the item was decided: its request mark stays in place. A bar that became empty passes the focus on. A mark that is gone cannot keep it.
   const open1 = await p.evaluate(() => [...document.querySelectorAll('#opsBody .ev.e-pending')].pop().dataset.obj); set(d => { const x = d.queue.items.find(x => 'queue:' + x.queue_id === open1); x.state = 'approved'; x.decided_at = d.generated_at; x.decided_by = 'test'; }); await keep(`#opsBody .lane:first-child .ev[data-obj="${esc(open1)}"]`, 'the request mark of an item that was decided meanwhile'); set(null); await fresh(long);
   const age = await drill(bar); set(d => d.queue.items.forEach(x => { if (x.state === 'pending') x.requested_at = new Date(Date.parse(d.generated_at) - 60000).toISOString(); })); await keep(age, 'a bar that becomes empty', { want: '#opsBody ' + bar }); set(null); await fresh(long);
@@ -1631,7 +1646,7 @@ async function focusKeys(p, w, { fresh, nav, key, long, set, wide }) {
   await nav('v-graph'); await p.locator('#gBody .gn[data-fk]').first().waitFor(); await search('#gBody .gn[data-fk]', 'a node of the graph', async () => { const old = await p.locator('#gBody .gn[data-fk]').first().elementHandle(); set(d => d.goals.forEach(g => { g.display_title = 'Goal ' + Math.random(); })); await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(o => !o.isConnected, old); await p.waitForTimeout(60); }); set(null); 
   // a button of the graph that becomes disabled must not hand the focus to a button that does something else
   await p.evaluate(k => { location.hash = '#/graph/' + encodeURIComponent(k); }, await p.evaluate(() => document.querySelector('#gBody .gn[data-obj^="goal:"]').dataset.obj)); await p.waitForTimeout(150); if (wide) { const ex = '#gBar [data-sa="ring"]:not([disabled])'; let n = 0; if (await p.locator(ex).count()) { await p.locator(ex).focus(); while (n < 9 && await is(ex)) { await p.keyboard.press('Enter'); await p.waitForTimeout(120); n++; } }
-  ok(n > 0 && await p.locator('#gBar [data-sa="ring"][disabled]').count() === 1 && await is('body'), 'the last "Expand a ring" disables the button: no other button takes the focus', [n, await at()]); }
+  ok(n > 0 && await p.locator('#gBar [data-sa="ring"][aria-disabled="true"]').count() === 1 && await is('#gBar [data-sa="ring"]'), 'the last "Expand a ring" disables the button: it keeps the focus, no other one takes it', [n, await at()]); }
   await shut(); await nav('v-ops');
 }
 
@@ -1660,6 +1675,130 @@ async function focusBackFlow(browser, w, h) {
   await fresh(long); const own2 = await p.evaluate(() => { const e = document.querySelector('#opsBody .row'); e.focus(); return e.dataset.obj; }); await fresh('Short.'); ok(await p.evaluate(k => document.activeElement.matches('.row') && document.activeElement.dataset.obj === k, own2), 'new data takes the focus from nothing else', await at());
   await focusKeys(p, w, { fresh, nav: v => nav(p, v), key, long, set: f => { more = f; }, wide });
   ok(r.errs.length === 0, 'zero page errors (focus after closing)', r.errs); await r.ctx.close();
+}
+
+// A crowded graph (85 objects or more, made from the demo data): all shapes of a view have one size, none lies on another and every link
+// answers to the mouse, also in low windows; and a drag at a small scale leaves the same picture as drawing everything anew.
+async function crowdFlow(browser, w, h) {
+  console.log(`\n== crowded graph @ ${w}x${h}`);
+  const A = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), B = JSON.parse(JSON.stringify(A)), phone = w < 1024, N = '#gBody .nodes>.gn'; B.queue.items = B.queue.items.slice(0, 5); B.overview.recent_activity = B.overview.recent_activity.slice(0, 4);
+  const many = (n, name, to) => ({ ...B, decisions: Array.from({ length: n }, (_, i) => ({ ...B.decisions[0], id: 'x-' + i, display_title: name + ' ' + i, subject_ref: B.goals[to(i)].id })) }), G = B.goals.length, long = 'A considerably longer name for one object in the graph of links';
+  let D = null; const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', touch: phone, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D || A) })) }), p = r.page;
+  const look = () => p.evaluate(s => { const st = document.querySelector('.g-stage').getBoundingClientRect(), b = [...document.querySelectorAll(s)].map(e => { const r = e.querySelector('.bd').getBoundingClientRect(); return [e.dataset.n, r.x + r.width / 2, r.y + r.height / 2, Math.max(r.width, r.height) / 2, r.left < st.left || r.right > st.right || r.top < st.top || r.bottom > st.bottom]; }), near = [];
+    // the drawn outlines themselves, corners included: no point of one lies in another
+    const sh = [...document.querySelectorAll(s)].map(e => { const g = e.querySelector('.bd'), M = g.getScreenCTM(), L = g.getTotalLength(), r = g.getBoundingClientRect(), box = g.tagName === 'rect'; return { k: e.dataset.n, g, M, r, box, q: Array.from({ length: 120 }, (_, i) => g.getPointAtLength(L * i / 120).matrixTransform(M)) }; });
+    const into = (a, c) => { const I = c.M.inverse(); return a.q.some(m => c.g.isPointInFill(m.matrixTransform(I))); };
+    sh.forEach((a, i) => sh.slice(i + 1).forEach(c => { if (a.r.left < c.r.right && c.r.left < a.r.right && a.r.top < c.r.bottom && c.r.top < a.r.bottom && (a.box && c.box || into(a, c) || into(c, a))) near.push([a.k, c.k]); }));
+    const deaf = [...document.querySelectorAll('#gBody path.hit')].filter(e => { const L = e.getTotalLength(), M = e.getScreenCTM(); for (let i = 1; i < 60; i++) { const m = e.getPointAtLength(L * ((i * 23) % 60) / 60).matrixTransform(M); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [4, 0], [0, 4], [-4, 0], [0, -4], [4, 4], [-4, -4], [4, -4], [-4, 4]]) /* the strip of a link is 14 px wide */ if (window.__linkOf(Math.round(m.x + x), Math.round(m.y + y)) === e) return false; } return true; }).map(e => e.dataset.obj);
+    return { n: b.length, near, out: b.filter(x => x[4]).map(x => x[0]), deaf, sizes: [...new Set([...document.querySelectorAll(s + ' .sh')].map(e => e.getAttribute('transform')))] }; }, N);
+  for (const [what, d] of [['the built-in data', null], ['80 on few goals, long names', many(80, long, i => Math.floor(G * Math.pow((i * .618) % 1, 3)))], ['80 on one goal, short names', many(80, 'Ab', () => 0)], ['80 goals without a link, short names', { ...A, goals: A.goals.concat(Array.from({ length: 80 }, (_, i) => ({ id: 'free-' + i, display_title: ['Ab', 'Plan', 'Q3'][i % 3] }))) }], ['60 more items, every other one without a link, short names', { ...A, queue: { ...A.queue, items: A.queue.items.concat(Array.from({ length: 60 }, (_, i) => ({ ...A.queue.items[0], queue_id: 'free-' + i, display_title: ['Ab', 'Plan', 'Q3'][i % 3], subject_ref: i % 2 ? null : A.goals[i % G].id }))) } }], ['the built-in data, its activities without a link, and 60 more items', { ...A, overview: { ...A.overview, recent_activity: A.overview.recent_activity.map(x => ({ ...x, subject_ref: null })) }, queue: { ...A.queue, items: A.queue.items.concat(Array.from({ length: 60 }, (_, i) => ({ ...A.queue.items[0], queue_id: 'half-' + i, display_title: ['Ab', 'Plan', 'Q3'][i % 3], subject_ref: i % 2 ? null : A.goals[i % G].id }))) } }]]) { D = d; for (const [x, y] of phone ? [[w, h]] : d ? [[1280, 640], [1280, 720], [1024, 768]] : [[1280, 720], [1366, 720], [1440, 700], [1024, 768], [1180, 680]]) { await p.setViewportSize({ width: x, height: y }); await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(80); const v = await look();
+    ok(v.n >= (d ? 85 : 20) && !v.near.length && !v.out.length && !v.deaf.length && v.sizes.length === 1, `${what}, ${x} x ${y}: one size, no node on another, all in frame, every link within reach`, v); } }
+  // an arrangement stored by shell v45, which named an activity or an object without an id by its place in the list, is taken over whole
+  D = { ...A, decisions: [{ ...A.decisions[0], id: null, display_title: 'No id' }, ...A.decisions] }; await p.evaluate(() => localStorage.removeItem('helm.graph.v1')); await p.reload(); await p.locator(N).first().waitFor(); const K0 = actKeys(A.overview.recent_activity, true), odd = await p.evaluate(s => [...document.querySelectorAll(s)].map(e => e.dataset.n).find(k => k.startsWith('decision:~')), N), old = k => k === odd ? 'decision:~0' : K0.includes(k) ? 'activity:activity-' + K0.indexOf(k) : k, OLD = Object.fromEntries([...K0, odd].map(k => [k, old(k)])), where = () => p.evaluate(s => Object.fromEntries([...document.querySelectorAll(s)].map(e => [e.dataset.n, e.getAttribute('transform')])), N);
+  // the page writes its own entry (one drag), then the keys and places in it are turned into the old form
+  await p.evaluate(s => { const g = document.querySelector(s), b = g.querySelector('.bd').getBoundingClientRect(), f = (t, x, y) => g.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 9, pointerType: 'mouse', button: 0, clientX: x, clientY: y })); f('pointerdown', b.x + 3, b.y + 3); f('pointermove', b.x + 40, b.y + 30); f('pointerup', b.x + 40, b.y + 30); }, N); await p.waitForTimeout(80);
+  const was = await p.evaluate(OLD => { const d = JSON.parse(localStorage.getItem('helm.graph.v1')), o = {}, was = {}; for (const k in d.maps[0].pos) { const v = d.maps[0].pos[k], q = OLD[k]; if (q) { v[0] += 7; was[k] = v; } o[q || k] = v; } d.maps[0].pos = o; localStorage.setItem('helm.graph.v1', JSON.stringify(d)); return was; }, OLD);
+  await p.reload(); await p.locator(N).first().waitFor(); const w1 = await where(), off = Object.keys(was).filter(k => { const m = (w1[k] || '').match(/-?[\d.]+/g); return !m || Math.abs(m[0] - was[k][0]) > .2 || Math.abs(m[1] - was[k][1]) > .2; }); ok(odd && Object.keys(was).length === K0.length + 1 && !off.length, 'activities and an object without an id of an arrangement stored by shell v45 keep their places', [K0.length, odd, off]); await p.evaluate(() => localStorage.removeItem('helm.graph.v1'));
+  if (!phone) { // the dragged node comes next to another, then goes away again; each time the picture equals a full redraw (Columns and back)
+    D = B; await p.setViewportSize({ width: 1280, height: 640 }); await p.reload(); await p.locator(N).first().waitFor(); for (let i = 0; i < 4; i++) await p.locator('[data-gv="out"]').click(); await p.waitForTimeout(80);
+    const pic = () => p.evaluate(s => JSON.stringify([...document.querySelectorAll(s + ',' + s + ' .sh,' + s + ' .lb,#gBody .un,#gBody .un>*')].map(e => e.getAttribute('transform')).concat([...document.querySelectorAll('#gBody .ln,#gBody .hit,#gBody .wd')].map(e => e.getAttribute('d')))), N);
+    const size = k => p.evaluate(([s, k]) => parseFloat([...document.querySelectorAll(s)].find(e => e.dataset.n === k).querySelector('.sh').getAttribute('transform').slice(6)), [N, k]), at = k => p.evaluate(([s, k]) => { const b = [...document.querySelectorAll(s)].find(e => e.dataset.n === k).querySelector('.bd').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, [N, k]);
+    const a = 'goal:' + B.goals[0].id, b = 'goal:' + B.goals[1].id, all = async () => { await p.locator('[data-gm="columns"]').click(); await p.locator('[data-gm="canvas"]').click(); await p.locator(N).first().waitFor(); await p.waitForTimeout(60); }, res = [], s0 = await size(b), to = await at(b);
+    for (const [dx, dy] of [[3, 1], [90, -40]]) { const from = await at(a); await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(to[0] + dx, to[1] + dy, { steps: 6 }); await p.waitForTimeout(60); const mid = await size(b); await p.mouse.up(); await p.mouse.move(2, 2); await p.waitForTimeout(60); const one = await pic(); await all(); res.push([one === await pic(), mid]); }
+    ok(res.every(x => x[0]) && res[0][1] < s0 && res[1][1] === s0, 'drag at a small scale: the neighbour gets smaller, then its size again, and nothing differs from a full redraw', [s0, res]); }
+  ok(r.errs.length === 0, 'zero page errors (crowded graph)', r.errs); await r.ctx.close();
+}
+
+// What bounds the common size of the shapes: the smallest and the largest pair, with and without a link (see gvSize), and the rows of the grid of
+// objects without a link. The expected sizes are worked out here from every pair that is drawn, not taken from the app.
+async function limitFlow(browser, w, h) {
+  console.log(`\n== limits of the common size @ ${w}x${h}`);
+  const A = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), N = '#gBody .nodes>.gn', loose = x => ({ ...x, subject_ref: null }), times = (n, f) => Array.from({ length: n }, (_, i) => f(i)), nm = i => ['Ab', 'Plan', 'Q3'][i % 3];
+  const ALONE = { ...A, briefing: null, goals: times(7, i => ({ id: 'g' + i, display_title: nm(i) })), decisions: times(7, i => loose({ ...A.decisions[0], id: 'd' + i, display_title: nm(i) })), queue: { ...A.queue, items: times(7, i => loose({ ...A.queue.items[0], queue_id: 'q' + i, display_title: nm(i) })) }, overview: { ...A.overview, recent_activity: times(7, i => loose({ ...A.overview.recent_activity[0], display_title: nm(i) + i })) } };
+  let D = A; const r = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', touch: w < 1024, route: p => p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })) }), p = r.page;
+  // the drawn sizes at this scale, and the largest size that leaves 6 px for a link and 2 px between others: from all pairs, and from all but those with the smallest sum
+  const look = () => p.evaluate(s => {
+    const k = +/scale\(([\d.]+)\)/.exec(document.querySelector('#gBody .vp').getAttribute('transform'))[1], R = {};
+    const sizes = [...document.querySelectorAll(s)].map(e => { const b = e.querySelector('.bd'), L = b.getTotalLength(), q = b.getBBox(); let far = b.tagName === 'rect' ? Math.hypot(q.width, q.height) / 2 : 0; /* square corners; the drawn ones are slightly round */ for (let i = 0; i < 400; i++) { const q = b.getPointAtLength(L * i / 400); far = Math.max(far, Math.hypot(q.x, q.y)); } R[e.dataset.n] = far; return +/scale\(([\d.]+)\)/.exec(e.querySelector('.sh').getAttribute('transform') || 'scale(1)')[1]; });
+    const ks = Object.keys(R), tied = [...document.querySelectorAll('#gBody .ln[data-a]')].map(e => R[e.dataset.a] + R[e.dataset.z]), free = ks.flatMap((a, i) => ks.slice(i + 1).map(b => R[a] + R[b]));
+    const most = (t, f) => Math.max(1, Math.min(k < .55 ? .55 / k : 1, ...t.map(x => (2.2 * x + 12 - 6 / k) / x), ...f.map(x => (1.7 * x + 12 - 2 / k) / x))), big = l => { const m = Math.min(...l); return l.filter(x => x > m + .1); };
+    return { k, links: tied.length, lo: Math.min(...sizes), hi: Math.max(...sizes), want: most(tied, free), noTied: most(big(tied), free), noFree: most(tied, big(free)) }; }, N);
+  const fresh = async d => { D = d; await p.evaluate(() => localStorage.removeItem('helm.graph.v1')); await p.reload(); await p.locator(N).first().waitFor(); await p.waitForTimeout(80); };
+  const out = async () => { const l = [await look()]; for (let i = 0; i < 14; i++) { await p.locator('[data-gv="out"]').click(); await p.waitForTimeout(40); const v = await look(); if (v.k === l[l.length - 1].k) break; l.push(v); } return l; }, off = l => l.filter(v => Math.abs(v.lo - v.want) > .004 || Math.abs(v.hi - v.want) > .004);
+  await fresh(A); const a = await out(); ok(a[0].links > 9 && a.some(v => v.noTied - v.want > .02) && !off(a).length, 'zoomed out step by step: every shape has the size that the smallest pair with a link allows, where that pair is the limit', off(a).length ? off(a) : a);
+  await fresh(ALONE);
+  // the grid: one line per row for shapes of every size, the largest of them 30 below the edge of the zone
+  const g = await p.evaluate(s => { const at = e => e.getAttribute('transform').match(/-?[\d.]+/g).map(Number), rows = {}, c = {}; [...document.querySelectorAll(s)].forEach(e => { const [x, y] = at(e); (c[x] = c[x] || []).push(y); (rows[y] = rows[y] || new Set()).add(e.dataset.n.split(':')[0]); });
+    const cols = Object.values(c).map(l => l.sort((a, b) => a - b)).sort((a, b) => b.length - a.length), z = document.querySelector('#gBody .zone rect'); return { rows: Object.keys(rows).length, most: cols[0].length, mixed: Object.values(rows).filter(s => s.size > 1).length, skew: cols.filter(l => l.some((y, i) => y !== cols[0][i])).length, top: Math.min(...cols.map(l => l[0])) - +z.getAttribute('y') }; }, N);
+  ok(g.rows === g.most && g.most > 1 && g.mixed > 0 && !g.skew && Math.abs(g.top - 47) < .2, 'objects without a link: each row has one common line, whatever the sizes of its shapes', g);
+  const b = await out(); ok(b[0].links === 0 && b.some(v => v.noFree - v.want > .02) && !off(b).length, 'no links at all, zoomed out: every shape has the size that the smallest pair allows, where that pair is the limit', off(b).length ? off(b) : b);
+  ok(r.errs.length === 0, 'zero page errors (limits of the common size)', r.errs); await r.ctx.close();
+  // Each limit by itself, at every scale. The largest pair with a link never decides what is drawn (the limit for pairs without one is tighter there), so only its value
+  // can be checked: the page is served with its own functions in reach, without the upper bound of gvNk and with one kind of pair at a time.
+  const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8'), put = [[/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''], ['function gvNk(k){', 'function gvNk(k){if(window.__free)return Infinity;'], ['function gvSize(k){', 'window.__gv=gv;window.__gvSize=function(k){return gvSize(k)};\nfunction gvSize(k){']];
+  ok(put.every(x => html.split(x[0]).length === 2), 'the functions of the size are where this test looks for them'); D = A;
+  const t = await open(browser, w, h, '', { view: 'graph', locale: 'en-US', route: async p => { await p.route('**/demo-snapshot.json', q => q.fulfill({ contentType: 'application/json', body: JSON.stringify(D) })); await p.route(u => /\/(index\.html)?$/.test(u.pathname), q => q.fulfill({ contentType: 'text/html', body: put.reduce((s, x) => s.replace(x[0], () => x[1]), html) })); } });
+  await t.page.locator(N).first().waitFor(); const bad = await t.page.evaluate(() => { const gv = window.__gv, by = gv.by, ks = Object.keys(by), all = gv.sums, res = { tied: [], free: [], ends: [] }, tied = gv.edges.map(e => by[e.a].c + by[e.z].c), free = ks.flatMap((a, i) => ks.slice(i + 1).map(b => by[a].c + by[b].c)); window.__free = true;
+    for (const [name, sums, l, f, px] of [['tied', [all[0], []], tied, 2.2, 6], ['free', [[], all[1]], free, 1.7, 2]]) { gv.sums = sums; const lo = Math.min(...l), hi = Math.max(...l); let small = 0, large = 0; for (let k = .12; k <= 4; k += .02) { const v = l.map(x => (f * x + 12 - px / k) / x), want = Math.max(1, Math.min(...v)), at = x => Math.max(1, (f * x + 12 - px / k) / x); if (at(hi) - want > .01) small++; if (at(lo) - want > .01) large++; if (Math.abs(window.__gvSize(k) - want) > 1e-6) res[name].push([+k.toFixed(2), window.__gvSize(k), want]); } res.ends.push(small, large); }
+    gv.sums = all; window.__free = false; return res; });
+  ok(bad.ends.every(n => n > 1) && !bad.tied.length, 'pairs with a link: at every scale the limit is that of the tightest pair, the smallest or the largest', [bad.ends, bad.tied.slice(0, 4)]);
+  ok(bad.ends.every(n => n > 1) && !bad.free.length, 'pairs without a link: the same', [bad.ends, bad.free.slice(0, 4)]);
+  ok(t.errs.length === 0, 'zero page errors (limits by themselves)', t.errs); await t.ctx.close();
+}
+
+// An activity has no id: new ones move its place in the list. The open detail, its address and the focus stay with the same activity. Also the
+// focus on buttons that new data or a press takes away, and the tooltip of a control that is gone.
+async function sameThingFlow(browser, w, h) {
+  console.log(`\n== the same thing after new data @ ${w}x${h}`);
+  const F = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')); let gen = 1, more = null;
+  const r = await open(browser, w, h, 'snapshot.queue.json', { view: 'ops', locale: 'en-US', route: p => p.route(FIX + '/**', q => { const d = JSON.parse(JSON.stringify(F)); d.generation_seq = 300 + gen; d.generated_at = new Date().toISOString(); d.goals[0].display_title = 'Goal ' + gen; if (more) more(d); return q.fulfill({ contentType: 'application/json', body: JSON.stringify(d) }); }) }), p = r.page;
+  const fresh = async f => { more = f; gen++; await p.evaluate(() => document.getElementById('refreshSnapshot').click()); await p.waitForFunction(g => document.getElementById('provBar') ? document.body.textContent.includes('#' + g) : true, 300 + gen); await p.waitForTimeout(150); };
+  const foc = () => p.evaluate(() => document.activeElement.outerHTML.slice(0, 160)), title = () => p.locator('#dTitle').textContent(), A = F.overview.recent_activity, hash = () => p.evaluate(() => decodeURIComponent(location.hash));
+  const newer = n => d => { for (let i = 0; i < n; i++) d.overview.recent_activity.unshift({ ...A[0], date: new Date(Date.now() + i * 1000).toISOString(), display_title: 'Newer activity ' + i }); };
+  // the detail of an activity
+  const key = await p.evaluate(() => { const e = [...document.querySelectorAll('#opsBody [data-obj^="activity:"]')][0]; return e.dataset.obj; }); await p.evaluate(k => { location.hash = '#/ops/' + encodeURIComponent(k); }, key); await p.locator('#dTitle').waitFor(); const t0 = await title(), h0 = await hash(); await p.locator('#dTitle').evaluate(e => e.focus());
+  await fresh(newer(2)); ok(t0 && !/^activity:/.test(t0) && await title() === t0 && await hash() === h0 && await p.evaluate(() => document.activeElement.id === 'dTitle'), 'two newer activities: the open detail stays with its activity, address and focus too', [t0, await title()]);
+  await p.reload(); await p.locator('#dTitle').waitFor(); await p.waitForTimeout(300); ok(await title() === t0, 'the address finds it after a reload', await title());
+  await fresh(d => { newer(1)(d); d.overview.recent_activity = d.overview.recent_activity.filter(x => x.display_title !== t0); }); ok(/not in the current snapshot/.test(await p.locator('#detailBody').textContent()), 'when it has left the list the detail says so and shows no other one', await title());
+  await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' });
+  // two activities that are equal in everything are two objects
+  const marks = () => p.evaluate(() => [...document.querySelectorAll('#opsBody .ev[data-obj^="activity:"]')].map(e => e.dataset.obj)); await fresh(d => d.overview.recent_activity.push({ ...A[0] }, { ...A[0] })); const m = await marks(); ok(m.length === A.length + 2 && new Set(m).size === m.length, 'equal activities are kept apart', m);
+  // an object the source gave no id: the focus stays on its row when another one comes before it
+  const odd = n => d => { d.goals = [...Array.from({ length: n }, (_, i) => ({ id: null, display_title: 'Before ' + i })), { id: null, display_title: 'No id' }, ...d.goals]; }; await fresh(odd(0)); await nav(p, 'v-objects'); const row = p.locator('#obBody tr', { hasText: 'No id' }).locator('button').first();
+  if (await row.count()) { await row.evaluate(e => e.focus()); await fresh(odd(2)); ok(await p.evaluate(() => !!document.activeElement.closest('tr') && document.activeElement.closest('tr').textContent.includes('No id')), 'an object without an id keeps the focus when others come before it', await foc()); } else ok(false, 'an object without an id is listed');
+  // two old-style pending items without an id that differ only in their effect: the open detail stays with its own
+  const pend = list => d => { delete d.queue; d.overview.pending_approvals = null; d.pending_approvals = { status: 'connected', items: list.map(e => ({ id: null, display_title: 'Same title', effect: e, proposer: 'Test', subject_ref: null })) }; }; await fresh(pend(['EFFECT ONE'])); await nav(p, 'v-objects'); const one = await p.evaluate(() => { const e = [...document.querySelectorAll('#obBody [data-obj^="queue:"]')][0]; return e && e.dataset.obj; });
+  if (one) { await p.evaluate(k => { location.hash = '#/objects/' + encodeURIComponent(k); }, one); await p.locator('#dTitle').waitFor(); const body = () => p.locator('#detailBody').textContent(), b0 = await body(); await fresh(pend(['EFFECT TWO', 'EFFECT ONE'])); const b1 = await body(); ok(/EFFECT ONE/.test(b0) && /EFFECT ONE/.test(b1) && !/EFFECT TWO/.test(b1), 'items without an id that differ only in their effect are told apart', b1.slice(0, 200)); await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); } else ok(false, 'an old-style pending item without an id is listed');
+  await fresh(null);
+  // the buttons of "Search around"
+  await nav(p, 'v-graph'); await p.locator('#gBody .nodes>.gn').first().waitFor(); const goal = 'goal:' + F.goals[0].id, onBtn = s => p.evaluate(s => document.activeElement.matches(s), s);
+  if (w >= 1024) { await p.evaluate(k => { location.hash = '#/graph/' + encodeURIComponent(k); }, goal); await p.locator('#dTitle').waitFor(); const ring = '#gBar [data-sa="ring"]', back = '#gBar [data-sa="back"]', press = async () => { await p.keyboard.press('Enter'); await p.waitForTimeout(60); }, shown = () => p.locator('#gBody .nodes>.gn:not(.out)').count();
+    await p.locator(ring).focus(); let n = 0; while (n++ < 9 && await p.locator(ring).getAttribute('aria-disabled') !== 'true' && await onBtn(ring)) await press(); const full = await shown(), stay = await onBtn(ring); await press(); ok(stay && await onBtn(ring) && await p.locator(ring).getAttribute('aria-disabled') === 'true' && await shown() === full, 'the last ring: the button keeps the focus and another press does nothing', [n, await foc()]);
+    await p.locator(back).focus(); n = 0; while (n++ < 9 && await p.locator(back).getAttribute('aria-disabled') !== 'true' && await onBtn(back)) await press(); ok(await onBtn(back), 'the first ring: "one ring less" keeps the focus', [n, await foc()]);
+    await p.keyboard.press('Escape'); await p.locator('#detail').waitFor({ state: 'hidden' }); const all = p.locator('#gBar [data-sa="all"]'); await all.focus(); await press(); const mode = () => p.locator('#gBar [data-gm="canvas"]').getAttribute('aria-pressed'); ok(await onBtn('#gBar [data-gm="canvas"]') && await mode() === 'true', '"Show whole graph" ends the search: the focus goes to "Graph" beside it', await foc()); await press(); ok(await mode() === 'true' && await onBtn('#gBar [data-gm="canvas"]'), 'pressing again changes nothing'); }
+  // the tooltip of a control that is gone
+  await nav(p, 'v-ops'); await fresh(newer(1)); const ev = p.locator('#opsBody .ev[data-tip*="Newer activity 0"]').first(), tip = () => p.evaluate(() => { const t = document.getElementById('tip'); return t.hidden ? '' : t.textContent; }); await ev.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(60); await ev.evaluate(e => e.focus({ preventScroll: true })); const said = await tip(); await fresh(null); ok(/Newer activity 0/.test(said) && await ev.count() === 0 && await tip() === '', 'new data takes a focused mark away: its tooltip goes too', [said, await tip()]);
+  if (w >= 1024) { await fresh(newer(1)); await p.evaluate(() => document.activeElement.blur()); await ev.evaluate(e => e.scrollIntoView({ block: 'center' })); const b = await ev.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(80); const over = await tip(); await fresh(null); ok(/Newer activity 0/.test(over) && !/Newer activity 0/.test(await tip()), 'the same for a mark under a mouse that rests', [over, await tip()]); await p.mouse.move(2, 2); }
+  ok(r.errs.length === 0, 'zero page errors (the same thing)', r.errs); await r.ctx.close();
+}
+
+// An item without a content hash changes between review and confirmation: nothing is recorded, and the notice does not speak of a hash.
+async function noHashFlow(browser, w, h) {
+  console.log(`\n== an item without a content hash changes @ ${w}x${h}`);
+  let text = 'First effect', gen = 60, asked = null; const route = page => page.route('**/tests/fixtures/snapshot.queue.json', q => { const d = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/snapshot.queue.json'), 'utf8')), it = d.queue.items.find(i => i.queue_id === 'cq18'); it.content_hash = null; it.effect = text; if (asked) it.requested_at = asked; d.generation_seq = ++gen; return q.fulfill({ contentType: 'application/json', body: JSON.stringify(freshen(d)) }); });
+  const { ctx, page, errs } = await open(browser, w, h, 'snapshot.queue.json', { route, locale: 'en-US' }), S = page.locator('#inboxSheet'), fresh = async () => { const a = page.waitForResponse(x => x.url().includes('snapshot.queue.json')); await page.evaluate(() => document.getElementById('refreshSnapshot').click()); await a; await page.waitForTimeout(300); };
+  const review = async () => { await S.locator('#inboxSubmit').click(); await S.locator('#inboxConfirm').waitFor(); };
+  await openSheet(page, 'cq18'); await S.locator('.inbox-opt').first().click(); await S.locator('#inboxReason').fill('Fine as it is'); await review(); const n = await logLen(page); text = 'Second effect'; await fresh(); await S.locator('#inboxConfirm').click(); await page.waitForTimeout(100);
+  const flash = await S.locator('.inbox-flash').first().textContent(); ok(await logLen(page) === n && /changed before confirmation/.test(flash) && /no content hash/.test(flash) && await S.locator('#inboxReason').inputValue() === 'Fine as it is', 'changed after the review: nothing is recorded, the notice says why, the reason is kept', [n, flash]);
+  await review(); asked = '2026-01-02T03:04:05.000Z'; await fresh(); await S.locator('#inboxConfirm').click(); await page.waitForTimeout(100); ok(await logLen(page) === n && await S.locator('#inboxConfirm').count() === 0, 'only the time of the request changed: not recorded either', await logLen(page));
+  await review(); await fresh(); await S.locator('#inboxConfirm').click(); await page.waitForTimeout(100); ok(await logLen(page) === n + 1, 'unchanged after the next review (new data, same item): it is recorded once', await logLen(page));
+  ok(errs.length === 0, 'zero page errors (no content hash)', errs); await ctx.close();
+  // the built-in data moves its times at every load: that alone is no change of an item
+  const SD = JSON.parse(fs.readFileSync(path.join(REPO, 'demo-snapshot.json'), 'utf8')), di = SD.queue.items.find(i => i.state === 'pending' && i.requested_at); di.content_hash = null;
+  const o = await open(browser, w, h, '', { locale: 'en-US', route: q => q.route('**/demo-snapshot.json', x => x.fulfill({ contentType: 'application/json', body: JSON.stringify(SD) })) }), DS = o.page.locator('#inboxSheet');
+  await openSheet(o.page, di.queue_id); await DS.locator('.inbox-opt').first().click(); await DS.locator('#inboxReason').fill('Time moves'); await DS.locator('#inboxSubmit').click(); await DS.locator('#inboxConfirm').waitFor();
+  const again = o.page.waitForResponse(x => x.url().includes('demo-snapshot.json')); await o.page.evaluate(() => { const real = Date.now; Date.now = () => real() + 600000; document.getElementById('refreshSnapshot').click(); }); await again; await o.page.waitForTimeout(400); await DS.locator('#inboxConfirm').click(); await o.page.waitForTimeout(100);
+  const note = await DS.locator('.inbox-flash').first().textContent(); ok(!/changed/.test(note) && await DS.locator('#inboxConfirm').count() === 0 && await DS.locator('#inboxReason').inputValue().catch(() => '') !== 'Time moves', 'built-in data loaded again ten minutes later: the decision is recorded, no false notice', note); ok(o.errs.length === 0, 'zero page errors (built-in data, no hash)', o.errs); await o.ctx.close();
 }
 
 // Which control gets the focus back when a detail closes, and the tooltip a focused line of the graph keeps while the view changes.
@@ -1810,6 +1949,10 @@ async function stateFixtures(browser, w, h) {
     if (run('linkFocusFlow')) await linkFocusFlow(browser, w, h);
     if (run('focusBackFlow')) await focusBackFlow(browser, w, h);
     if (run('openerFlow')) await openerFlow(browser, w, h);
+    if (run('crowdFlow')) await crowdFlow(browser, w, h);
+    if (run('limitFlow')) await limitFlow(browser, w, h);
+    if (run('sameThingFlow')) await sameThingFlow(browser, w, h);
+    if (run('noHashFlow')) await noHashFlow(browser, w, h);
     if (run('acceptanceFlow')) await acceptanceFlow(browser, w, h);
     if (run('colorFlow')) await colorFlow(browser, w, h);
     if (run('firstFrameFlow')) await firstFrameFlow(browser, w, h);
