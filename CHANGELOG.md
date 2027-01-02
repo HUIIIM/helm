@@ -7,8 +7,14 @@ No release tags yet. Entries before 2026-12-27 were reconstructed from `git log`
 ## [Unreleased]
 
 ### Added
-- 标准基线：CODEOWNERS、`.editorconfig`、Dependabot、gitleaks、依赖审查、OpenSSF Scorecard；PR 上运行 `node-check` 与 `contract-check`。
+- 标准基线：CODEOWNERS、`.editorconfig`、Dependabot、gitleaks、依赖审查、OpenSSF Scorecard；PR 上运行 `node-check`、`contract-check` 与参考收件端的测试。
 - 产品一页纸、架构入口、运行手册、数据处理说明；README 增加事实表与快速开始。
+
+## 2027-01
+
+- 事项上可提问、批注、驳回：信封先落本地发件箱，可选发往收件地址；附参考收件端（ADR-0004，合入 01-01）。
+- 全套图标重绘并留白（01-01）。
+- 关系图、提示框与键盘焦点的修复，外壳至 v45（01-01 至 01-02）。
 
 ## 2026-12
 

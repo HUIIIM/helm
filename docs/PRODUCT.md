@@ -1,6 +1,6 @@
 # Helm：产品一页纸
 
-> 状态：active · early · 版本：无标签，外壳版本见 `sw.js` · 更新：2027-01-01
+> 状态：active · early · 版本：无标签，外壳版本见 `sw.js` · 更新：2027-01-02
 > 所属：[vertciti](https://vertciti.com)
 
 ## 一句话
@@ -29,8 +29,8 @@ Miao 在手机和电脑上打开 Helm，看晨间简报、日程、AI 团队进�
 | 令牌 | 只在页面内存 | 取决于各工具 |
 
 ## 证据
-- 测试：`node tests/node-check.js` 与 `node tests/contract-check.js`，2027-01-01 本地通过（快捷键自测 161 例；8 个 fixture 全部符合预期）。
-- 浏览器级测试 `tests/live/inbox.live.js` 存在，但不在 CI 中运行。
+- 测试：`node tests/node-check.js`、`node tests/contract-check.js` 与 `node --test hub/envelope-intake.test.js`，2027-01-02 本地通过（快捷键自测 161 例；8 个 fixture 全部符合预期）。
+- 浏览器级测试在 `tests/live/`，不在 CI 中运行。
 - 不能证明的：没有真实使用数据；公开页面默认显示的是示例数据，不代表真实快照已接入。
 
 ## 边界与风险
