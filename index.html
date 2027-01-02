@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-tu7R52t2OLcntS7Fj9DyBOTk6IyWhkG/KL1eKqBOhbY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-vwPVKB76S4Ugf4gHuf4spuLuuESDXljv6gLmmMquA2M='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -1944,13 +1944,13 @@ function laneChart(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
   var kept=false,place=function(n){tip.style.left=tip.style.top='0';var r=gvSeen(n)||n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight; /* measured at the left edge: further right it may wrap */
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
-  var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip()){kept=true;return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+  var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip()){kept=!!document.activeElement.closest('.gcv');return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
     tip.textContent=n.getAttribute('data-tip');tip.hidden=false;place(n)};
   /* the graph moved: the tooltip of the focused line or node goes with it, and is not shown while that is out of sight */
   gvTip=function(){var a=document.activeElement;if(tip.hidden||!a||!gv.stage||!gv.stage.contains(a)||a.getAttribute('data-tip')!==tip.textContent)return;
     var l=gvSeen(a),r=a.getBoundingClientRect(),s=gv.stage.getBoundingClientRect();
     tip.style.visibility=l===null||l===undefined&&(r.right<s.left||r.left>s.right||r.bottom<s.top||r.top>s.bottom)?'hidden':'';place(a)};
-  /* a tooltip kept for the keyboard when the view changed under the mouse ends with the next move of the mouse, also where that crosses no edge */
+  /* in the graph, a tooltip kept for the keyboard when the view changed under the mouse ends with the next move of the mouse, also where that crosses no edge */
   document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&(kept&&!gp.keys||ev.target.closest('.gcv .hit,.gcv .wd')))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
 })();
 /* G8-4 Pending inbox (Helm slice 3).
