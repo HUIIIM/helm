@@ -726,7 +726,7 @@ async function shortcutFlow(browser, w, h) {
   const regM = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8').match(/\/\*shortcuts-begin\*\/([\s\S]*?)\/\*shortcuts-end\*\//);
   ok(!!regM, 'shortcut registry present in index.html');
   const reg = regM ? JSON.parse(regM[1]) : [];
-  const keyLabel = k => k.split(' ').map(part => part.split('+').map(x => x === 'mod' ? 'Ctrl/⌘' : x === 'escape' ? 'Esc' : x === 'enter' ? 'Enter' : x.length === 1 ? x.toUpperCase() : x).join('+')).join(' 再按 ');
+  const keyLabel = k => !k.trim() ? 'Space' : k.split(' ').map(part => part.split('+').map(x => x === 'mod' ? 'Ctrl/⌘' : x === 'escape' ? 'Esc' : x === 'enter' ? 'Enter' : x.length === 1 ? x.toUpperCase() : x).join('+')).join(' 再按 ');
   await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', isComposing: true, bubbles: true })));
   ok((await p.locator('#scHelp.open').count()) === 0, 'composing ? does not open the sheet');
   await p.keyboard.press('Shift+Slash');
