@@ -1,0 +1,3 @@
+
+# Raw guard log: stays on the machine. Only the redacted copy is committed (ruling #261).
+.claude/audit/pre-tool-log.jsonl
