@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-vwPVKB76S4Ugf4gHuf4spuLuuESDXljv6gLmmMquA2M='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-8U9FfBDaLSqBt41b12p3hO7bODeXmNDbFZC/9JCgMcY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -150,7 +150,7 @@ button.kpi:hover{border-color:var(--edge)}
 .brief .pad{color:var(--ink-2);overflow-wrap:anywhere}
 .brief b{display:block;color:var(--ink);margin-bottom:4px}
 /* beside the timeline a long briefing would push the lists off the first screen: three lines there, the whole text in the detail */
-@container (min-width:1000.02px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
+@media (min-width:1024px){.brief .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
 .hints{padding:0 12px 16px;color:var(--sub);font-size:11px}
 
 /* object browser */
@@ -614,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v44';
+var SHELL_VERSION='v45';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -999,15 +999,18 @@ function ontoClose(){
 function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}catch(e){return true}}
 
 /* Replace a container's markup only when it changed, and keep the keyboard focus on the same control across the redraw. */
+var tipMute=false;
 function setHtml(el,html){
   if(!el||el._html===html)return;
   /* a key can occur twice in one view (a detail lists an object in two places): remember which one it was */
   var all=function(k){return Array.prototype.filter.call(el.querySelectorAll('[data-fk]'),function(e){return e.getAttribute('data-fk')===k})};
   var key=function(a){var k=(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null;return k?[k,all(k).indexOf(a)]:null},fk=key(document.activeElement),rk=key(cmdReturn);
+  var tip=document.getElementById('tip'),own=fk&&document.activeElement.getAttribute('data-tip'),tipOn=!!(own&&tip&&!tip.hidden&&tip.textContent===own);
   el.innerHTML=html;el._html=html;
   /* a chart bar that became empty is disabled and cannot take the focus: the first bar of the chart that can. Nowhere else: another button would do something else */
   var at=function(k){var n=all(k[0]),e=n[k[1]]||n[0]||null;return e&&e.disabled&&e.parentNode.className==='hb'?e.parentNode.querySelector('button[data-fk]:not([disabled])'):e},to=fk?at(fk):null;
-  if(to)to.focus({preventScroll:true});
+  /* giving the focus back is no new visit: the tooltip stays if it was there, and does not come back if a scroll had closed it */
+  if(to){tipMute=!tipOn;to.focus({preventScroll:true});tipMute=false}
   if(rk)cmdReturn=at(rk)||cmdReturn; /* the open search gives the focus back to the new copy of its opener */
 }
 /* Before the first answer (demo or configured) the page says only that it is loading: no empty state, no "not connected". */
@@ -1408,7 +1411,8 @@ function gvPlace(){
   ns.forEach(function(n){if(n.fix)set[n.k]=1});
   hubs.forEach(function(n,m){if(set[n.k])return;var r=150*Math.sqrt(m),t=m*2.39996;n.X=r*Math.cos(t)*asp;n.Y=r*Math.sin(t);set[n.k]=1});
   for(i=0;i<9;i++)ns.forEach(function(n,m){if(set[n.k])return;var h=gv.by[tgt[n.k]];if(!set[tgt[n.k]]&&i<8)return;var c=kid[tgt[n.k]]=(kid[tgt[n.k]]||0)+1,o=set[tgt[n.k]]?h:{X:0,Y:0};n.X=o.X+100*Math.cos(c*2.39996+m);n.Y=o.Y+100*Math.sin(c*2.39996+m);set[n.k]=1});
-  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8-Math.abs(dy);if(ox<=0||oy<=0||(p.fix&&q.fix))return false;
+  /* two nodes with their labels turned away from each other have only their drawn shapes between them, which a small scale draws larger: more room there */
+  var mid=function(n){return n.Y+(n.up?-n.h/2-4:n.h/2)*cp},hit=function(p,q){var dx=p.X-q.X,dy=mid(p)-mid(q),ox=(p.w+q.w)/2*cp+14-Math.abs(dx),oy=(p.h+q.h)/2*cp+p.r+q.r+8+((p.Y<q.Y?p.up&&!q.up:q.up&&!p.up)?(p.r+q.r)*.6:0)-Math.abs(dy);if(ox<=0||oy<=0||(p.fix&&q.fix))return false;
     var s=p.fix||q.fix?1:.5;if(ox<oy){var sx=(dx<0?-1:1)*ox*s;if(!p.fix)p.X+=sx;if(!q.fix)q.X-=sx}else{var sy=(dy<0?-1:1)*oy*s;if(!p.fix)p.Y+=sy;if(!q.fix)q.Y-=sy}return true};
   var sides=function(){ns.forEach(function(n){var q=n.tg&&gv.by[n.tg];n.up=!!(q&&q.Y>n.Y+12)})};
   var K=60,T=N?Math.max(50,Math.min(400,Math.round(5e6/(N*N)))):0;
@@ -1515,6 +1519,15 @@ function gvSized(){
 function gvReveal(k){var p=gv.pos[k],v=gv.view,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y;if(x<40||x>gv.w-40)v.x+=gv.w/2-x;if(y<30||y>gv.h-60)v.y+=gv.h/2-y}
 function gvLk(k){return k<.9?.9/k:(k>1.4?1.4/k:1)}
 function gvNk(k){return k<.55?.55/k:1}
+/* A small scale draws the shapes larger, each only as far as its neighbours leave room: 6 px stay free between two shapes, so that
+   the link between them can be pressed. Where the layout itself left less (a phone with very many objects), they get a little smaller
+   instead of touching. Two that somebody dragged onto each other still overlap. Returns what changed. */
+function gvSizes(k){
+  var nk=gvNk(k),ns=Object.keys(gv.by).filter(function(x){return gv.pos[x]}).map(function(x){var n=gv.by[x];n.was=n.s;n.s=nk;return n}),ch=Object.create(null);
+  if(nk>1)for(var a=0;a<ns.length;a++)for(var b=a+1;b<ns.length;b++){var n=ns[a],m=ns[b],p=gv.pos[n.k],q=gv.pos[m.k],R=n.r+m.r,far=R*nk+6/k,dx=p[0]-q[0],dy=p[1]-q[1];if(Math.abs(dx)>=far||Math.abs(dy)>=far)continue;
+    var d=Math.hypot(dx,dy),s=Math.max((d-6/k)/R,Math.min(1,(d-1.5/k)/R),.7);if(s<n.s)n.s=s;if(s<m.s)m.s=s}
+  ns.forEach(function(n){if(n.s!==n.was)ch[n.k]=1});return ch;
+}
 /* The Fit control frames what is drawn; an automatic fit always frames every object, so no filter changes the view. */
 function gvFit(quiet,every){
   if(gv.stage){gv.w=gv.stage.clientWidth||gv.w;gv.h=gv.stage.clientHeight||gv.h}
@@ -1534,28 +1547,28 @@ function gvPaint(key){
   var v=gv.view,lk=gvLk(v.k),nk=gvNk(v.k),all=!key&&(gv.lk!==lk||gv.nk!==nk);if(!gv.svg)return;
   if(!key){gv.vp.setAttribute('transform','translate('+v.x.toFixed(2)+' '+v.y.toFixed(2)+') scale('+v.k.toFixed(4)+')');gv.stage.style.backgroundPosition=v.x.toFixed(1)+'px '+v.y.toFixed(1)+'px'}
   if(all||key){
-    if(key){gvSide(key);gv.edges.forEach(function(e){if(e.z===key)gvSide(e.a)})}
-    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)[e.lb,e.lh].forEach(function(b){b.setAttribute('transform','translate(0 '+(n.up?-(n.r+8)*nk:(n.r+2)*nk).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')})};
-    (key?[key]:Object.keys(gv.el)).forEach(function(k){
+    var ch=gvSizes(v.k);if(key){ch[key]=1;gvSide(key);gv.edges.forEach(function(e){if(e.z===key)gvSide(e.a)})}
+    var side=function(k){var e=gv.el[k],n=gv.by[k];if(e&&n)[e.lb,e.lh].forEach(function(b){b.setAttribute('transform','translate(0 '+((n.up?-(n.r+8):n.r+2)*n.s).toFixed(1)+') scale('+lk.toFixed(3)+') translate(0 '+(n.up?6-n.h:11)+')')})};
+    Object.keys(key?ch:gv.el).forEach(function(k){
       var e=gv.el[k],p=gv.pos[k];if(!e||!p)return;[e.g,e.un].forEach(function(g){g.setAttribute('transform','translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')')});
-      if(all){[e.sh,e.uh].forEach(function(g){g.setAttribute('transform','scale('+nk.toFixed(3)+')')});side(k)}
+      [e.sh,e.uh].forEach(function(g){g.setAttribute('transform','scale('+gv.by[k].s.toFixed(3)+')')});side(k);
     });
     gv.eel.forEach(function(e){
-      if(key){if(e.a!==key&&e.z!==key)return;side(e.a)}var p=gv.pos[e.a],q=gv.pos[e.z];if(!p||!q||!gv.by[e.z])return;
-      var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,r=Math.min(d*.8,(gv.by[e.z].r+4)*nk),s=6*nk,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
+      if(key){if(!ch[e.a]&&!ch[e.z])return;side(e.a)}var p=gv.pos[e.a],q=gv.pos[e.z];if(!p||!q||!gv.by[e.z])return;
+      var dx=q[0]-p[0],dy=q[1]-p[1],d=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/d,uy=dy/d,z=gv.by[e.z],r=Math.min(d*.8,(z.r+4)*z.s),s=6*z.s,x=q[0]-ux*r,y=q[1]-uy*r,f=function(m){return m.toFixed(1)};
       var ln='M'+f(p[0])+' '+f(p[1])+'L'+f(x)+' '+f(y);
       e.ln.setAttribute('d',ln+'M'+f(x-ux*s*1.5-uy*s)+' '+f(y-uy*s*1.5+ux*s)+'L'+f(x)+' '+f(y)+'L'+f(x-ux*s*1.5+uy*s)+' '+f(y-uy*s*1.5-ux*s));e.hit.setAttribute('d',ln);e.wd.setAttribute('d',ln);e.s=[p[0],p[1],x,y]});
     if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
-  gvLabels(lk,nk);
+  gvLabels(lk);
   gvTip();if(!key)gvRehover();
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
-function gvLabels(lk,nk){
+function gvLabels(lk){
   var v=gv.view,put=[],rank=function(n){return n.k===ontoSel?0:(n.k===gp.node?0:(!gv.el[n.k].g.classList.contains('lo')&&ontoSel?1:({goal:2,decision:3,queue:n.x&&n.x.state==='pending'?3:4}[n.type]||5)))+(n.out?6:0)};
-  var ns=Object.keys(gv.el).map(function(k){return gv.by[k]}).filter(Boolean),dots=ns.map(function(n){var p=gv.pos[n.k],x=p[0]*v.k+v.x,y=p[1]*v.k+v.y,r=n.r*nk*v.k*.8;return[x-r,y-r,x+r,y+r,n.k,n.type!=='activity']});
+  var ns=Object.keys(gv.el).map(function(k){return gv.by[k]}).filter(Boolean),dots=ns.map(function(n){var p=gv.pos[n.k],x=p[0]*v.k+v.x,y=p[1]*v.k+v.y,r=n.r*n.s*v.k*.8;return[x-r,y-r,x+r,y+r,n.k,n.type!=='activity']});
   ns.map(function(n){return[rank(n),n]}).sort(function(a,b){return a[0]-b[0]}).forEach(function(a){
-    var n=a[1],p=gv.pos[n.k],s=lk*v.k,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y+(n.up?-(n.r+8)*nk*v.k-n.h*s:(n.r+2)*nk*v.k),b=[x-n.l.w/2*s,y,x+n.l.w/2*s,y+n.h*s];
+    var n=a[1],p=gv.pos[n.k],s=lk*v.k,x=p[0]*v.k+v.x,y=p[1]*v.k+v.y+(n.up?-(n.r+8)*n.s*v.k-n.h*s:(n.r+2)*n.s*v.k),b=[x-n.l.w/2*s,y,x+n.l.w/2*s,y+n.h*s];
     var over=function(q){return b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]},hide=n.k!==ontoSel&&n.k!==gp.node&&((gv.fit&&(b[0]<0||b[1]<0||b[2]>gv.w||b[3]>gv.h))||put.some(over)||dots.some(function(q){return q[4]!==n.k&&(q[5]||n.type!=='goal')&&over(q)}));if(!hide)put.push(b);
     gv.el[n.k].lb.classList.toggle('hid',hide);gv.el[n.k].lh.style.display=hide?'none':''});
 }
@@ -1652,7 +1665,7 @@ function gvEnd(ok){
     /* read the press, not the click: a click comes in whole pixels, and a browser may move a tap to a target it guesses */
     var q=gp.start,v=gv.view,r=gv.stage.getBoundingClientRect(),el=gp.touch&&document.elementFromPoint(q[0]+r.left,q[1]+r.top)||ev.target,own=gvKeyAt(el),ln=gvLinkAt(ev,q,el),best=null,bd=24;
     if(own&&gv.by[own]&&gv.by[own].x)best=own;
-    else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*gvNk(v.k)*v.k<gv.ld)){bd=d;best=k}});
+    else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*n.s*v.k<gv.ld)){bd=d;best=k}});
     if(!best&&ln)best=ln.getAttribute('data-obj');
     if(best){ev.stopPropagation();ontoSelect(best,gv.el[best]&&gv.el[best].g)}
   },true);
@@ -1944,7 +1957,7 @@ function laneChart(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
   var kept=false,place=function(n){tip.style.left=tip.style.top='0';var r=gvSeen(n)||n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight; /* measured at the left edge: further right it may wrap */
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
-  var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip()){kept=!!document.activeElement.closest('.gcv');return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+  var show=function(ev){if(tipMute&&ev.type==='focusin')return;if(ev.type==='mouseover'&&gvKeyTip()){kept=!!document.activeElement.closest('.gcv');return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
     tip.textContent=n.getAttribute('data-tip');tip.hidden=false;place(n)};
   /* the graph moved: the tooltip of the focused line or node goes with it, and is not shown while that is out of sight */
   gvTip=function(){var a=document.activeElement;if(tip.hidden||!a||!gv.stage||!gv.stage.contains(a)||a.getAttribute('data-tip')!==tip.textContent)return;
@@ -3119,7 +3132,9 @@ function envSendCurrent(){
   var it=inboxItemById(inboxOpenId);if(!it)return;
   var d=envDraft(it.queue_id),rd=envFormReady(it);
   if(!rd.ok){envUpdateComposerUi();return}
-  if(d.baseline&&d.baseline.content_hash!==(it.content_hash||null)){envFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('envbody');return}
+  /* changed since: stop once and show the item as it is now; the next press sends on that basis. A double click is one press. */
+  if(d.stopped&&Date.now()-d.stopped<700)return;
+  if(d.baseline&&d.baseline.content_hash!==(it.content_hash||null)){d.baseline=null;d.stopped=Date.now();envFlash={id:it.queue_id,text:t('inboxConfirmChanged')};inboxRenderSheet('envbody');return}
   var env={schema:'helm.envelope.v1',envelope_id:'env-'+newId(),object_ref:{type:'queue',id:it.queue_id},kind:d.kind,action:d.kind==='verdict'?'reject':null,body:d.body.trim(),quote:envQuoteFor(it),baseline:{content_hash:it.content_hash||null,generation_seq:snapshot?snapshot.generationSeq:null},route:'hub',actor:'chairman',created_at:new Date().toISOString()};
   var rec={envelope:env,local_status:'stored',hub_status:null,sent_at:null};
   if(!envAppend(rec)){envFlash={id:it.queue_id,text:t('inboxSaveFailed')};inboxRenderSheet('envbody');return}

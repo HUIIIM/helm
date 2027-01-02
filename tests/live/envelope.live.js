@@ -259,7 +259,7 @@ async function connect(page, code) {
       /* Poisoned projection: done + summary, body smuggled back — client must drop it. */
       const envId = posted.envelope_id;
       state.statusById[envId] = 'done';
-      state.updatedById[envId] = '2027-01-01T23:59:00.000Z';
+      state.updatedById[envId] = new Date(Date.now() + 60000).toISOString();
       state.summaryById[envId] = 'Handled: owner confirmed, all clear';
       state.poison = true;
       await page.click('#inboxSheet [data-env-refresh]');
@@ -296,6 +296,33 @@ async function connect(page, code) {
       const recE = boxE && boxE.entries.find((r) => r.envelope.object_ref.id === 'cq04');
       check('C no-scope envelope stored locally', !!recE && recE.local_status === 'stored', JSON.stringify(boxE).slice(0, 300));
       check('C zero page errors', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    /* ---------- D: the item changes while a message is written ---------- */
+    {
+      const opts = { fixture: 'snapshot.queue.json', mutated: false };
+      const { ctx, page, errors } = await openPage(browser, opts);
+      await page.waitForSelector('#actionsHost [data-obj="queue:cq01"]', { timeout: 25000 });
+      await openSheet(page, 'cq01');
+      await page.fill('#inboxSheet [data-fk="envbody"]', 'DRAFT BODY 3c3c');
+      opts.mutated = true;
+      const again = page.waitForResponse((r) => r.url().includes('/tests/fixtures/snapshot.queue.json'), { timeout: 20000 });
+      await page.evaluate(() => document.getElementById('refreshSnapshot').click());
+      await again;
+      await page.waitForTimeout(400);
+      const count = async () => { const b = await outbox(page, false); return b ? b.entries.length : 0; };
+      await page.dblclick('#inboxSheet [data-env-send]');
+      await page.waitForTimeout(200);
+      const flash = await page.textContent('#inboxSheet .inbox-flash');
+      check('D changed item: a double click on Send stops with the notice', /content hash differs/.test(flash || '') && await count() === 0, flash + ' stored=' + await count());
+      check('D the text is kept and the new basis is shown', await page.inputValue('#inboxSheet [data-fk="envbody"]') === 'DRAFT BODY 3c3c' && (await page.textContent('#inboxSheet .env-composer >> xpath=preceding-sibling::div[contains(@class,"basis")]')).includes('1111111'));
+      await page.waitForTimeout(800);
+      await page.click('#inboxSheet [data-env-send]');
+      await page.waitForTimeout(300);
+      const boxD = await outbox(page, false);
+      check('D the next press sends it on the new basis', !!boxD && boxD.entries.length === 1 && boxD.entries[0].envelope.body === 'DRAFT BODY 3c3c' && boxD.entries[0].envelope.baseline.content_hash.startsWith('sha256:1111') && boxD.entries[0].envelope.baseline.generation_seq === 47, JSON.stringify(boxD).slice(0, 300));
+      check('D zero page errors', errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
   } finally {
