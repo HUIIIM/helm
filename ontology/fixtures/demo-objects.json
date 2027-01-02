@@ -1,0 +1,29 @@
+{
+  "source": "demo",
+  "generated_at": "2027-01-01T08:00:00Z",
+  "objects": [
+    { "id": "group:demo-north", "type": "group", "state": "active", "source": "demo", "age_days": 40, "counts": { "members": 1, "tasks_open": 2, "tasks_blocked": 1 }, "edges": [] },
+    { "id": "group:demo-south", "type": "group", "state": "idle", "source": "demo", "age_days": 12, "counts": { "members": 1, "tasks_open": 1 }, "edges": [] },
+    { "id": "person:demo-ada", "type": "person", "state": "active", "source": "demo", "display_name": "Demo 甲", "edges": [{ "rel": "belongs_to", "to": "group:demo-north" }] },
+    { "id": "person:demo-bo", "type": "person", "state": "away", "source": "demo", "display_name": "Demo 乙", "edges": [{ "rel": "belongs_to", "to": "group:demo-south" }] },
+    { "id": "goal:demo-lighthouse", "type": "goal", "state": "active", "source": "demo", "number": "DEMO-G-01", "display_name": "Demo 灯塔模型", "keywords": ["模型", "lighthouse"], "due_at": "2027-02-01T00:00:00Z", "edges": [] },
+    { "id": "tracked_item:demo-paint", "type": "tracked_item", "state": "watching", "source": "demo", "number": "DEMO-K-01", "display_name": "Demo 涂料到货", "keywords": ["涂料"], "edges": [{ "rel": "blocks", "to": "task:demo-assemble" }] },
+    { "id": "deliverable:demo-drawing", "type": "deliverable", "state": "delivered", "source": "demo", "number": "DEMO-D-01", "display_name": "Demo 灯塔图纸", "keywords": ["图纸"], "edges": [{ "rel": "belongs_to", "to": "goal:demo-lighthouse" }] },
+    { "id": "task:demo-draw", "type": "task", "state": "done", "source": "demo", "number": "DEMO-T-01", "display_name": "Demo 绘制图纸", "edges": [{ "rel": "belongs_to", "to": "goal:demo-lighthouse" }, { "rel": "assigned_to", "to": "group:demo-north" }, { "rel": "produces", "to": "deliverable:demo-drawing" }] },
+    { "id": "task:demo-assemble", "type": "task", "state": "blocked", "source": "demo", "number": "DEMO-T-02", "display_name": "Demo 组装底座", "edges": [{ "rel": "assigned_to", "to": "group:demo-north" }, { "rel": "references", "to": "deliverable:demo-drawing" }] },
+    { "id": "task:demo-pay", "type": "task", "state": "awaiting_chairman", "gate": "payment_click", "source": "demo", "number": "DEMO-T-03", "display_name": "Demo 支付涂料款", "edges": [{ "rel": "blocks", "to": "tracked_item:demo-paint" }] }
+  ],
+  "events": [
+    { "event_id": "event:demo-0001", "at": "2026-12-30T09:00:00Z", "kind": "dispatch", "object_refs": ["task:demo-draw", "group:demo-north"], "summary": "Demo 派工：绘制图纸" },
+    { "event_id": "event:demo-0002", "at": "2026-12-31T10:30:00Z", "kind": "reply", "object_refs": ["task:demo-draw", "deliverable:demo-drawing"], "summary": "Demo 回件：图纸已交" },
+    { "event_id": "event:demo-0003", "at": "2027-01-01T07:45:00Z", "kind": "state_change", "object_refs": ["task:demo-assemble"] },
+    { "event_id": "event:demo-0004", "at": "2026-12-29T00:00:00Z", "kind": "state_change", "object_refs": ["case:demo-c1"] }
+  ],
+  "case_line": [
+    { "ref": "case:demo-c1", "display_name": "Demo 虚构事项", "state": "active", "last_activity_at": "2026-12-29T00:00:00Z" }
+  ],
+  "threads": [
+    { "thread_id": "thread:demo-m1", "object_ref": "task:demo-assemble", "author": "Demo 甲", "kind": "question", "body": "Demo 原话：底座何时能装？", "created_at": "2027-01-01T07:50:00Z", "status": "received", "receipt_ref": "demo-receipt-1" },
+    { "thread_id": "thread:demo-m2", "object_ref": "task:demo-assemble", "author": "Demo 甲", "kind": "instruct", "body": "Demo 原话：先装底座。", "created_at": "2027-01-01T07:55:00Z", "status": "submitted", "receipt_ref": null }
+  ]
+}
