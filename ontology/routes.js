@@ -21,7 +21,7 @@ const { buildIndex, search } = require('./search');
 const LIST_TYPES = [...TYPES, 'case'];
 const href = id => '/api/objects/' + encodeURIComponent(id);
 const reply = (status, body) => ({ status, body });
-const bad = message => reply(400, { error: 'bad_request', message });
+const bad = message => reply(400, { ok: false, error: 'bad_request', message });
 
 /* One validated view per request; nothing that failed validation is reachable from it. */
 async function open(adapter) {
@@ -32,7 +32,7 @@ async function open(adapter) {
     set, objects,
     byId: new Map([...objects.map(o => [o.id, o]), ...set.case_line.map(c => [c.ref, c])]),
     // `rejected` is a count only: details would repeat what validation kept out.
-    meta: { source: set.source, generated_at: set.generated_at, rejected: set.rejected.length },
+    meta: { ok: true, source: set.source, generated_at: set.generated_at, rejected: set.rejected.length },
   };
 }
 
@@ -65,7 +65,7 @@ function createRoutes({ adapter, onError = () => {} }) {
     async handler({ params = {}, query = new URLSearchParams() } = {}) {
       let view;
       try { view = await open(adapter); }
-      catch (e) { onError(e); return reply(503, { error: 'source_unavailable' }); }
+      catch (e) { onError(e); return reply(503, { ok: false, error: 'source_unavailable' }); }
       return handler(view, query, params);
     },
   });
@@ -78,7 +78,7 @@ function createRoutes({ adapter, onError = () => {} }) {
       return reply(200, Object.assign({}, view.meta, { type, total: items.length, items }));
     }),
     route('/api/objects/:id', (view, query, { id }) => {
-      if (!view.byId.has(id)) return reply(404, { error: 'not_found' });
+      if (!view.byId.has(id)) return reply(404, { ok: false, error: 'not_found' });
       return reply(200, Object.assign({}, view.meta, {
         object: view.byId.get(id), links: jumpList(view, id), thread: threadOf(view, id), actions: ACTIONS[view.byId.get(id).type || 'case'],
       }));
@@ -120,13 +120,13 @@ function createHandler(options) {
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
     if (req.method !== 'GET') {
       headers.Allow = 'GET';
-      result = reply(405, { error: 'method_not_allowed' });
+      result = reply(405, { ok: false, error: 'method_not_allowed' });
     } else {
       try {
         let id;
         try { id = m ? decodeURIComponent(m[1]) : undefined; } catch (e) { result = bad('malformed id'); }
         if (!result) result = await target.handler({ params: { id }, query });
-      } catch (e) { onError(e); result = reply(500, { error: 'internal' }); }
+      } catch (e) { onError(e); result = reply(500, { ok: false, error: 'internal' }); }
     }
     res.writeHead(result.status, headers);
     res.end(JSON.stringify(result.body));

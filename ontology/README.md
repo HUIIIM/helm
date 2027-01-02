@@ -40,7 +40,7 @@ createRoutes({ adapter });   // [{ method, path, handler }]，handler({ params, 
 createHandler({ adapter });  // (req, res) → Promise<boolean>，false 表示不是本模块的路径
 ```
 
-适配器只需实现 `load()`，返回 `{ source, generated_at?, objects, events, case_line, threads? }`；端点每次请求都会校验它的输出。鉴权、CORS 与限流由宿主 server 负责，必须挂在其后。
+适配器只需实现 `load()`，返回 `{ source, generated_at?, objects, events, case_line, threads? }`；端点每次请求都会校验它的输出。响应体与 `server/` 骨架同形：成功带 `ok: true`，失败为 `{ ok: false, error }`。鉴权、CORS 与限流由宿主 server 负责，必须挂在其后；宿主先用 `res.setHeader` 设好的响应头会保留。
 
 `/api/events` 接受 `object`、`from`、`to`、`limit`；时段含 `from` 不含 `to`，时间须带时区。
 
@@ -48,5 +48,5 @@ createHandler({ adapter });  // (req, res) → Promise<boolean>，false 表示�
 
 ```sh
 node --test ontology/ontology.test.js
-node ontology/demo-server.js   # 127.0.0.1:8792，无鉴权，不可部署
+node ontology/demo-server.js   # 127.0.0.1:8793，无鉴权，不可部署
 ```

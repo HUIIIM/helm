@@ -228,7 +228,7 @@ async function serve(t, adapter) {
 test('endpoints: list, detail with jump list, events, search', async t => {
   const get = await serve(t, createDemoAdapter());
   const all = await get('/api/objects');
-  assert.deepEqual([all.status, all.body.source, all.body.total, all.body.rejected], [200, 'demo', 16, 0]);
+  assert.deepEqual([all.status, all.body.ok, all.body.source, all.body.total, all.body.rejected], [200, true, 'demo', 16, 0]);
   assert.ok((await get('/api/objects?type=task')).body.items.every(o => o.type === 'task'));
   assert.equal((await get('/api/objects?type=event')).body.total, 6);
   const cases = (await get('/api/objects?type=case')).body.items;
@@ -262,7 +262,8 @@ test('endpoints: bad input, unknown ids and writes are refused; other paths fall
   for (const u of ['/api/objects?type=robot', '/api/objects?type=', '/api/events?from=x', '/api/events?limit=0', '/api/search', '/api/search?q=%20', '/api/objects/%zz']) {
     assert.equal((await get(u)).status, 400, u);
   }
-  assert.equal((await get('/api/objects/task:none')).status, 404);
+  const gone = await get('/api/objects/task:none');
+  assert.deepEqual([gone.status, gone.body], [404, { ok: false, error: 'not_found' }]);
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) {
     const r = await get('/api/objects', m);
     assert.deepEqual([r.status, r.headers.allow], [405, 'GET']);
@@ -283,7 +284,7 @@ test('endpoints: rejected records are unreachable and only counted; a failing so
   assert.equal((await get('/api/objects/case:demo-leak')).status, 404);
   assert.deepEqual((await get('/api/objects/person:demo-ada')).body.links.at(-1), { direction: 'out', rel: 'references', id: 'group:demo-leak', resolved: false });
   const down = await serve(t, { load: async () => { throw new Error('SECRET path'); } });
-  assert.deepEqual([(await down('/api/events')).status, (await down('/api/events')).body], [503, { error: 'source_unavailable' }]);
+  assert.deepEqual([(await down('/api/events')).status, (await down('/api/events')).body], [503, { ok: false, error: 'source_unavailable' }]);
 });
 test('endpoints: the route table can be mounted without node:http', async () => {
   const routes = createRoutes({ adapter: createDemoAdapter() });
