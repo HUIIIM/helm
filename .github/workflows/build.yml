@@ -80,3 +80,22 @@ jobs:
             sbom.cdx.json
           if-no-files-found: error
           retention-days: 90
+
+  # A separate job, so a broken object layer shows up under its own name and the build above is not held up.
+  ontology:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Zero dependencies: the Node on the runner image is enough.
+      - name: Run object layer tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          test -s ontology/ontology.test.js
+          node --test ontology/ontology.test.js
