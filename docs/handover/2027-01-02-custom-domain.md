@@ -2,7 +2,7 @@
 
 Date: 2027-01-02. State of the code: `335f334` (shell v47).
 
-Commit `32c4a1b` (2027-01-02 05:14:59 UTC) added `CNAME` with `helm.vertciti.com`. Since then every address under `https://huiiim.github.io/helm/` answers 301 to `https://helm.vertciti.com/`. For a browser this is a new origin. Two things depend on the origin and did not move with it.
+Commit `32c4a1b` (2027-01-02 05:14:59 UTC) added `CNAME` with `helm.vertciti.com`. Every address under `https://huiiim.github.io/helm/` now answers 301 to the same path at `https://helm.vertciti.com/` (`/helm/sw.js` goes to `/sw.js`). For a browser this is a new origin. Two things depend on the origin and did not move with it.
 
 | Item | What | Status |
 |---|---|---|
@@ -41,7 +41,7 @@ The browser refuses the answers of the server. The app cannot tell this from a f
 | Realtime stream | The realtime channel does not connect. |
 | Snapshot file | The snapshot does not load. |
 
-Messages are kept on the device. After the setting is right they are sent again on the next connect with a short code, or with the refresh button of the message thread.
+Messages are kept on the device. After the setting is right they are sent again on the next connect with a short code, if the answer of the exchange grants `write:envelope`, or with the refresh button of the message thread while so connected. A message whose page was closed while it was being sent stays "Submitted · awaiting receipt" and is not sent again.
 
 ### Check after the change
 
@@ -53,7 +53,7 @@ Expected: `Access-Control-Allow-Origin: https://helm.vertciti.com`.
 
 ### Texts that still name the old origin
 
-They record a ruling, so they are left for its owner: `docs/adr/0002-realtime-channel-auth.md` §7 no. 3, `docs/contract/envelope.v1.md` §6, `hub/README.md`, and the default and comment in `hub/envelope-intake.js`.
+They record a ruling, so they are left for its owner: `docs/adr/0002-realtime-channel-auth.md` §7 no. 3, `docs/contract/envelope.v1.md` §6, `hub/README.md`, and the default and comment in `hub/envelope-intake.js`. Outside the files, the homepage field of the GitHub repository names the old address too.
 
 ## Item 36: browser data left at the old address
 
@@ -78,20 +78,22 @@ Keys of the form `helm.decisions.v1.unreadable.<time>` and `helm.envelopes.v1.un
 
 ### What the user sees
 
-The new address opens like a first visit: the demo company instead of the own snapshot, an empty decision log, no plan or journal entries, no trend, the default graph layout and the light theme. There is no notice that data exists at the old address.
+The new address opens like a first visit: the demo company instead of the own snapshot, no journal entries, no trend, the default graph layout and the light theme. The decision log and the plan are not empty, but they show entries of the demo only (one decision, two plan entries), none of the user's own. There is no notice that data exists at the old address.
+
+**An export made at the new address does not contain the old data.** It holds the demo decision and can be mistaken for a copy of the own log.
 
 ### How to get the data out
 
-Use the browser and device that used the old address. **Do not clear the site data or the browsing data first**, that deletes it. Do this soon: a browser may remove data of sites that are not visited.
+Use the browser and device that used the old address. **Do not clear the site data or the browsing data first**, and do not press "Clear all local data" in the app at the old address. Both delete data. Do this soon: a browser may remove data of sites that are not visited.
 
-1. **Offline, in the app.** This works if the app was opened at the old address before, so that its offline copy is installed. Switch the device offline and open `https://huiiim.github.io/helm/`. The old app opens with its data. Go to Actions, "Decision log", "Export JSON file". The file holds the decision log and the messages. Copy the addresses from Settings, and the plan and journal entries by hand.
-2. **Online, with the developer tools.** `https://huiiim.github.io/` itself is not redirected (it answers 404) and has the same origin. Open it, open the console, and run:
+1. **Offline, in the app.** This works if the app was opened at the old address before, so that its offline copy is installed. Switch the device offline and open `https://huiiim.github.io/helm/`. The old app opens with its data. Go to Settings, "Decision log", "Export JSON file". The file holds the decision log and the messages. Before keeping it, check that it has the own entries. It does not hold the trend, the graph arrangements, the read marks or the `.unreadable.` copies; only way 2 gets those. Copy the addresses from Settings, and the plan and journal entries by hand.
+2. **Online, with the developer tools** (computers only; phones have no console). `https://huiiim.github.io/` itself is not redirected (it answers 404) and has the same origin. Open it, open the console, and run:
 
    ```js
    copy(JSON.stringify(Object.fromEntries(Object.entries(localStorage)), null, 2))
    ```
 
-   This puts every key on the clipboard. Save it as a private file: it contains decision reasons and message texts.
+   Chrome may ask to type `allow pasting` first. This puts every key on the clipboard. Save it as a private file: it contains decision reasons and message texts.
 
 The app has no import. The exported file is an archive; the new address cannot read it in.
 
