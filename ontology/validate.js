@@ -115,7 +115,12 @@ const validateCase = record => run('case_line', record, { state: CASE_STATES });
 const fold = s => s.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase().trim();
 const isCaseRef = v => typeof v === 'string' && fold(v).startsWith('case:');
 const ID_IN_TEXT = /(?<![a-z0-9._-])(case|event):[a-z0-9][a-z0-9._-]*/g;
-const bare = id => id.replace(/[._-]+$/, '');
+/* Drops trailing punctuation. A loop, because /[._-]+$/ takes quadratic time on a long run inside the id. */
+const bare = id => {
+  let end = id.length;
+  while (end && '._-'.includes(id[end - 1])) end--;
+  return id.slice(0, end);
+};
 
 /* True when any string of the record names a case (listed or not) or the event of a case. */
 function mentions(v, refs, caseEvents) {

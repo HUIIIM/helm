@@ -220,6 +220,20 @@ test('search: finds by name, number and keyword and returns object references', 
   assert.deepEqual(ids('   '), []);
   assert.deepEqual(search(index, '虚构事项')[0].object, { id: 'case:demo-c1', type: 'case', label: 'Demo 虚构事项', state: 'active' });
 });
+test('oversized input: a long run of punctuation in an id costs linear time', () => {
+  // Quadratic trimming took about 5 s here; linear takes a few milliseconds, so the limit is far from both.
+  const long = 'event:a' + '-'.repeat(100000) + 'x', start = process.hrtime.bigint();
+  const r = validateSet({ source: 'demo', objects: [obj('task', { display_name: long })], events: [], case_line: [] });
+  assert.equal(r.objects.length, 1);
+  assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 1000);
+});
+test('oversized input: repeating a search term adds neither work nor score', () => {
+  let reads = 0;
+  const index = [{ ref: { id: 'task:a' }, fields: [{ field: 'name', get text() { reads++; return 'demo'; } }] }];
+  const once = search(index, 'demo'), cost = reads;
+  assert.deepEqual(search(index, 'demo '.repeat(3000)), once);
+  assert.equal(reads, cost * 2);
+});
 test('search: an exact number outranks a longer one', () => {
   const index = buildIndex([obj('task', { id: 'task:b', number: 'T-10' }), obj('task', { id: 'task:z', number: 'T-1' })]);
   assert.deepEqual(search(index, 't-1').map(h => h.object.id), ['task:z', 'task:b']);

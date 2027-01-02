@@ -26,7 +26,7 @@ function buildIndex(records) {
 
 /* Every whitespace-separated term must match some field. Whole-field matches rank over prefixes, prefixes over the rest. */
 function search(index, query) {
-  const terms = fold(String(query)).split(/\s+/).filter(Boolean);
+  const terms = [...new Set(fold(String(query)).split(/\s+/).filter(Boolean))];
   if (!terms.length) return [];
   const hits = [];
   for (const { ref, fields } of index) {
