@@ -1,0 +1,833 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HUIIIM/helm/docs/contract/ontology.v1.schema.json",
+  "title": "Helm object set, contract v1",
+  "description": "Generated from ontology/model.js by ontology/write-schema.js; do not edit by hand. Describes an object set after closed-set normalization (out-of-set states, event kinds, thread statuses and sources become \"unknown\"). Unknown fields are violations. Rules across records (unique ids, no case mentioned outside case_line and bare state changes) are checked by ontology/validate.js.",
+  "type": "object",
+  "required": [
+    "source",
+    "objects",
+    "events",
+    "case_line"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "enum": [
+        "demo",
+        "snapshot",
+        "realtime",
+        "hub",
+        "unknown"
+      ]
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "objects": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/group"
+          },
+          {
+            "$ref": "#/$defs/person"
+          },
+          {
+            "$ref": "#/$defs/goal"
+          },
+          {
+            "$ref": "#/$defs/tracked_item"
+          },
+          {
+            "$ref": "#/$defs/deliverable"
+          },
+          {
+            "$ref": "#/$defs/task"
+          }
+        ]
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event_record"
+      }
+    },
+    "case_line": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case_line"
+      }
+    },
+    "threads": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/thread_record"
+      }
+    }
+  },
+  "$defs": {
+    "edge": {
+      "type": "object",
+      "required": [
+        "rel",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rel": {
+          "enum": [
+            "belongs_to",
+            "assigned_to",
+            "blocks",
+            "references",
+            "produces"
+          ]
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^(group|person|goal|tracked_item|deliverable|task|event):[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^group:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "group"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "idle",
+            "blocked",
+            "offline",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "counts": {
+          "type": "object",
+          "required": [],
+          "additionalProperties": false,
+          "properties": {
+            "members": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "goals": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks_open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks_blocked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tasks_done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "deliverables": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "events_24h": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "person": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "person"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "away",
+            "inactive",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^goal:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "goal"
+        },
+        "state": {
+          "enum": [
+            "proposed",
+            "active",
+            "paused",
+            "achieved",
+            "abandoned",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "tracked_item": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^tracked_item:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "tracked_item"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "watching",
+            "blocked",
+            "awaiting_chairman",
+            "closed",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "gate": {
+          "enum": [
+            "payment_click",
+            "physical_gate"
+          ]
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "if": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "awaiting_chairman"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "gate"
+        ]
+      },
+      "else": {
+        "properties": {
+          "gate": false
+        }
+      }
+    },
+    "deliverable": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^deliverable:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "deliverable"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "in_review",
+            "delivered",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^task:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "task"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "dispatched",
+            "in_progress",
+            "blocked",
+            "awaiting_chairman",
+            "done",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "gate": {
+          "enum": [
+            "payment_click",
+            "physical_gate"
+          ]
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "if": {
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "const": "awaiting_chairman"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "gate"
+        ]
+      },
+      "else": {
+        "properties": {
+          "gate": false
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "state",
+        "source",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^event:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "type": {
+          "const": "event"
+        },
+        "state": {
+          "enum": [
+            "recorded",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "demo",
+            "snapshot",
+            "realtime",
+            "hub",
+            "unknown"
+          ]
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rel",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rel": {
+                "const": "references"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(group|person|goal|tracked_item|deliverable|task|event|case):[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+              }
+            }
+          }
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "enum": [
+            "dispatch",
+            "reply",
+            "naming",
+            "deployment",
+            "decision",
+            "state_change",
+            "communication",
+            "unknown"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "if": {
+        "required": [
+          "edges"
+        ],
+        "properties": {
+          "edges": {
+            "contains": {
+              "type": "object",
+              "required": [
+                "to"
+              ],
+              "properties": {
+                "to": {
+                  "type": "string",
+                  "pattern": "^case:"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "state_change"
+          },
+          "summary": false,
+          "edges": {
+            "items": {
+              "type": "object",
+              "required": [
+                "to"
+              ],
+              "properties": {
+                "to": {
+                  "pattern": "^case:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "event_record": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "at",
+        "kind",
+        "object_refs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^event:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "enum": [
+            "dispatch",
+            "reply",
+            "naming",
+            "deployment",
+            "decision",
+            "state_change",
+            "communication",
+            "unknown"
+          ]
+        },
+        "object_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(group|person|goal|tracked_item|deliverable|task|event|case):[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "if": {
+        "required": [
+          "object_refs"
+        ],
+        "properties": {
+          "object_refs": {
+            "contains": {
+              "type": "string",
+              "pattern": "^case:"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "state_change"
+          },
+          "summary": false,
+          "object_refs": {
+            "items": {
+              "pattern": "^case:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+            }
+          }
+        }
+      }
+    },
+    "thread_record": {
+      "type": "object",
+      "required": [
+        "thread_id",
+        "object_ref",
+        "author",
+        "kind",
+        "body",
+        "created_at",
+        "status",
+        "receipt_ref"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "pattern": "^thread:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "object_ref": {
+          "type": "string",
+          "pattern": "^(group|person|goal|tracked_item|deliverable|task|event):[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "annotate",
+            "question",
+            "instruct",
+            "approve",
+            "reject"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "enum": [
+            "submitted",
+            "received",
+            "dispatched",
+            "in_progress",
+            "done",
+            "rejected",
+            "conflict",
+            "unknown"
+          ]
+        },
+        "receipt_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "null until the receiving side has issued a receipt."
+        }
+      }
+    },
+    "case_line": {
+      "type": "object",
+      "required": [
+        "ref",
+        "display_name",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^case:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "closed",
+            "unknown"
+          ]
+        },
+        "last_activity_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}
