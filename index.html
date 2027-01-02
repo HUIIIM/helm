@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-Vh1idIe2eUbCswB3nkmtiEOlVE8IvsUh3UetPhi8EyM='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-GpoXKr5Iyx3LmdQ/YiCRk90yZsvisURyikDo6fjQP18='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -614,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v42';
+var SHELL_VERSION='v43';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -994,9 +994,12 @@ function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}
 /* Replace a container's markup only when it changed, and keep the keyboard focus on the same control across the redraw. */
 function setHtml(el,html){
   if(!el||el._html===html)return;
-  var key=function(a){return(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null},fk=key(document.activeElement),rk=key(cmdReturn);
+  /* a key can occur twice in one view (a detail lists an object in two places): remember which one it was */
+  var all=function(k){return Array.prototype.filter.call(el.querySelectorAll('[data-fk]'),function(e){return e.getAttribute('data-fk')===k})};
+  var key=function(a){var k=(a&&a!==el&&el.contains(a))?a.getAttribute('data-fk'):null;return k?[k,all(k).indexOf(a)]:null},fk=key(document.activeElement),rk=key(cmdReturn);
   el.innerHTML=html;el._html=html;
-  var at=function(k){var n=el.querySelectorAll('[data-fk]');for(var i=0;i<n.length;i++){if(n[i].getAttribute('data-fk')===k)return n[i]}return null},to=fk?at(fk):null;
+  /* a chart bar that became empty is disabled and cannot take the focus: the first bar of the chart that can. Nowhere else: another button would do something else */
+  var at=function(k){var n=all(k[0]),e=n[k[1]]||n[0]||null;return e&&e.disabled&&e.parentNode.className==='hb'?e.parentNode.querySelector('button[data-fk]:not([disabled])'):e},to=fk?at(fk):null;
   if(to)to.focus({preventScroll:true});
   if(rk)cmdReturn=at(rk)||cmdReturn; /* the open search gives the focus back to the new copy of its opener */
 }
@@ -1076,12 +1079,14 @@ function ontoOwnEvents(x){
   else if(x.type==='health')e(x.at,t('oEvReading'));
   return out;
 }
+/* Finds the mark of an event again after new data: by object and kind of event. An object without an id is known only by its place in the list, which moves, so there the time and the name count. */
+function evKey(e){var x=e.x;return(x.type==='activity'||x.id===null?x.type+':'+e.raw+':'+ontoName(x):x.key)+':'+(e.cls==='local'?'local:'+e.raw:(e.cls==='pending'||e.cls==='asked'?'asked':'done'))}
 function ontoTimelineHtml(ev,self,max){
   if(!ev.length)return '<div class="gap">'+esc(t('oNoEvents'))+'</div>';
   ev.sort(function(a,b){return(b.ms===null?-Infinity:b.ms)-(a.ms===null?-Infinity:a.ms)||0});
   return '<ul class="tl">'+ev.slice(0,max||60).map(function(e){
     var own=self&&e.x===self;
-    return '<li class="e-'+(e.cls||'plain')+'"><time datetime="'+esc(e.raw)+'" title="'+esc(e.raw)+'">'+esc(ontoWhen(e.raw))+'</time><div>'+(own?esc(e.text):'<button type="button" data-obj="'+esc(e.x.key)+'">'+ontoNameHtml(e.x)+'</button><span class="via">'+esc(ontoTypeLabel(e.x.type)+' · '+e.text+(e.via?' · '+t('oVia',{t:e.via}):''))+'</span>')+(own&&e.x.raw.decision_note&&(e.cls==='ok'||e.cls==='bad')?'<span class="via">'+esc(e.x.raw.decision_note)+'</span>':'')+'</div></li>';
+    return '<li class="e-'+(e.cls||'plain')+'"><time datetime="'+esc(e.raw)+'" title="'+esc(e.raw)+'">'+esc(ontoWhen(e.raw))+'</time><div>'+(own?esc(e.text):'<button type="button" data-obj="'+esc(e.x.key)+'" data-fk="ev:'+esc(evKey(e))+'">'+ontoNameHtml(e.x)+'</button><span class="via">'+esc(ontoTypeLabel(e.x.type)+' · '+e.text+(e.via?' · '+t('oVia',{t:e.via}):''))+'</span>')+(own&&e.x.raw.decision_note&&(e.cls==='ok'||e.cls==='bad')?'<span class="via">'+esc(e.x.raw.decision_note)+'</span>':'')+'</div></li>';
   }).join('')+'</ul>';
 }
 
@@ -1209,13 +1214,13 @@ function ontoFlowText(x){return x.state==='pending'?'pending → …':(x.state==
 function sourceHtml(tools){
   var u=null;try{u=snapshotDemo?null:new URL(getSnapshotUrl())}catch(e){}
   var m=function(v){return v?'<span class="mono">'+esc(v)+'</span>':ontoMiss()},sm=function(v){return v?'<small>'+esc(v)+'</small>':''},ga=snapshot.generatedAt,n=histPts.length;
-  var h='<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+esc(t('sTitle'))+'</h1><div class="d-sub"><span>'+esc(signalLabel(signalState()))+'</span><span class="mono">#'+esc(numDash(snapshot.generationSeq))+'</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('vFresh'))+'</h2><dl class="kv">';
+  var h='<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+esc(t('sTitle'))+'</h1><div class="d-sub"><span>'+esc(signalLabel(signalState()))+'</span><span class="mono">#'+esc(numDash(snapshot.generationSeq))+'</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('vFresh'))+'</h2><dl class="kv">';
   h+=ontoKv(t('sUrl'),'source',(u?m(u.origin+u.pathname):m(provSource()))+sm(snapshotDemo?t('sDemo'):(u&&u.search?t('sQuery'):'')));
   h+=ontoKv(t('pvGen'),'generation_seq',m(snapshot.generationSeq===null?'':'#'+snapshot.generationSeq))+ontoKv(t('pvProj'),'projection_version',m(snapshot.projectionVersion===null?'':'v'+snapshot.projectionVersion));
   h+=ontoKv(t('pvGenerated'),'generated_at',ga?ontoTimeHtml(ga)+'<small class="mono">'+esc(ga)+'</small>'+sm(snapshotDemo?t('vDemoGen',{d:demoGeneratedAt||'—'}):''):ontoMiss());
   h+=ontoKv(t('pvAge'),'—',esc(snapshotDataAgeText()))+ontoKv(t('pvFetched'),'—',(snapshotFetchedAt?ontoTimeHtml(new Date(snapshotFetchedAt).toISOString()):ontoMiss())+sm(snapshotFromCache?t('statusCached'):''));
   h+='</dl></section></div><div><section class="sec"><h2>'+esc(t('sHist'))+'</h2><dl class="kv">'+ontoKv(t('sHistN'),HIST_KEY,'<span class="num">'+n+' / '+HIST_CAP+'</span>')+ontoKv(t('sHistR'),'generation_seq',n?m('#'+histPts[0].g+(n>1?' – #'+histPts[n-1].g:'')):'—')+ontoKv(t('sHistS'),'—',esc(histNote()))+'</dl>';
-  return h+'<div class="act-foot"><button type="button" class="btn sm" data-v="v-me">'+esc(t('sSettings'))+'</button></div></section></div></div>';
+  return h+'<div class="act-foot"><button type="button" class="btn sm" data-v="v-me" data-fk="me">'+esc(t('sSettings'))+'</button></div></section></div></div>';
 }
 function renderDetail(){
   var d=document.getElementById('detail'),b=document.getElementById('detailBody'),sh=document.getElementById('shell'),on=!!ontoSel&&ONTO_VIEWS.indexOf(ontoView)>-1;
@@ -1225,14 +1230,14 @@ function renderDetail(){
   if(ontoSel==='meta:source'&&snapshot){setHtml(b,sourceHtml(tools));return}
   if(lk){
     var a=lk.from,z=lk.to;
-    setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+ontoNameHtml(a)+' → '+(z?ontoNameHtml(z):esc(lk.ref))+'</h1><div class="d-sub"><span>'+esc(t('gEdge'))+'</span><span class="mono">subject_ref</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('oProps'))+'</h2><dl class="kv">'+ontoKv(t('oFrom'),ontoTypeDef(a.type).api,'<span class="mono">'+esc(a.id||'—')+'</span>')+ontoKv(t('gField'),'subject_ref','<span class="mono">'+esc(lk.ref)+'</span>')+ontoKv(t('oTo'),z?ontoTypeDef(z.type).api:'—',z?'<span class="mono">'+esc(z.id)+'</span>':esc(t('oDangling')))+ontoKv(t('gRes'),'—',esc(z?t('gResOk'):t('oDangling')))+'</dl></section></div><div><section class="sec"><h2>'+esc(t('oLinks'))+'</h2>'+ontoRow(a)+(z?ontoRow(z):'')+'</section></div></div>');
+    setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+ontoNameHtml(a)+' → '+(z?ontoNameHtml(z):esc(lk.ref))+'</h1><div class="d-sub"><span>'+esc(t('gEdge'))+'</span><span class="mono">subject_ref</span></div></div><div class="d-grid"><div><section class="sec"><h2>'+esc(t('oProps'))+'</h2><dl class="kv">'+ontoKv(t('oFrom'),ontoTypeDef(a.type).api,'<span class="mono">'+esc(a.id||'—')+'</span>')+ontoKv(t('gField'),'subject_ref','<span class="mono">'+esc(lk.ref)+'</span>')+ontoKv(t('oTo'),z?ontoTypeDef(z.type).api:'—',z?'<span class="mono">'+esc(z.id)+'</span>':esc(t('oDangling')))+ontoKv(t('gRes'),'—',esc(z?t('gResOk'):t('oDangling')))+'</dl></section></div><div><section class="sec"><h2>'+esc(t('oLinks'))+'</h2>'+ontoRow(a)+(z?ontoRow(z):'')+'</section></div></div>');
     return;
   }
-  if(!x){setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" class="mono">'+esc(ontoSel)+'</h1></div>'+(snapshot?'<div class="gap">'+esc(t('oGone'))+'</div>':ontoGapHtml()));return}
+  if(!x){setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title" class="mono">'+esc(ontoSel)+'</h1></div>'+(snapshot?'<div class="gap">'+esc(t('oGone'))+'</div>':ontoGapHtml()));return}
   var ev=ontoOwnEvents(x);x.ins.forEach(function(l){ontoOwnEvents(l.from).forEach(function(e){ev.push(e)})});
   if(x.outs[0]&&x.outs[0].to)ontoSiblings(x).forEach(function(y){ontoOwnEvents(y).forEach(function(e){e.via=ontoName(x.outs[0].to);ev.push(e)})});
   var sec=function(cls,title,n,html){return '<section class="sec '+cls+'"><h2>'+esc(t(title))+(n===null?'':'<span class="n">'+n+'</span>')+'</h2>'+html+'</section>'};
-  setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1">'+ontoNameHtml(x)+'</h1><div class="d-sub">'+ontoGlyph(x.type)+'<span>'+esc(ontoTypeLabel(x.type))+'</span>'+(x.state==='none'?'':ontoState(x.state))+'<span class="mono">'+esc(x.id||t('oNoId'))+'</span></div></div>'+
+  setHtml(b,'<div class="d-head">'+tools+'<h1 id="dTitle" tabindex="-1" data-fk="title">'+ontoNameHtml(x)+'</h1><div class="d-sub">'+ontoGlyph(x.type)+'<span>'+esc(ontoTypeLabel(x.type))+'</span>'+(x.state==='none'?'':ontoState(x.state))+'<span class="mono">'+esc(x.id||t('oNoId'))+'</span></div></div>'+
     '<div class="d-grid"><div>'+sec('sec-props','oProps',null,ontoPropsHtml(x))+sec('sec-links','oLinkSec',x.outs.length+x.ins.length,ontoLinksHtml(x))+'</div><div>'+sec('sec-action act'+(x.type==='queue'?' is-own':''),'oAction',null,ontoActionHtml(x))+sec('sec-time','oTimeline',ev.length,ontoTimelineHtml(ev,x))+'</div></div>'+
     '<p class="d-prov">'+esc(joinParts([signalLabel(signalState()),provSource(),snapshot.generationSeq===null?'':'#'+snapshot.generationSeq,t('pvGenerated')+' '+(snapshot.generatedAt?ontoWhen(snapshot.generatedAt):t('pvNone')),snapshotDataAgeText()]))+'</p>');
   drawEdges(b);
@@ -1650,7 +1655,7 @@ function gvControl(k){
 function renderRegistry(){
   var b=document.getElementById('ontoBody');if(!snapshot){setHtml(b,'<div class="panel">'+ontoGapHtml()+'</div>');return}
   var th=function(ks){return '<thead><tr>'+ks.map(function(k){return '<th scope="col"'+(k==='oN'||k==='oResolved'||k==='oDanglingH'||k==='oPendN'||k==='oTakenN'?' class="r"':'')+'>'+esc(t(k))+'</th>'}).join('')+'</tr></thead>'};
-  var h='<section class="panel"><h2>'+esc(t('oObjTypes'))+'</h2><table class="o-tbl">'+th(['oType','oProperties','oN'])+'<tbody>'+ONTO_TYPES.map(function(d){return '<tr><td>'+ontoGlyph(d.type)+' '+esc(t(d.label))+(t(d.label)===d.api?'':'<div class="cap mono">'+esc(d.api)+'</div>')+'</td><td class="mono">'+esc(d.props)+'<div class="cap">'+esc(t('oSource')+': '+d.src)+'</div></td><td class="r num"><button type="button" data-browse="'+d.type+'">'+ontoOf(d.type).length+'</button></td></tr>'}).join('')+'</tbody></table></section>';
+  var h='<section class="panel"><h2>'+esc(t('oObjTypes'))+'</h2><table class="o-tbl">'+th(['oType','oProperties','oN'])+'<tbody>'+ONTO_TYPES.map(function(d){return '<tr><td>'+ontoGlyph(d.type)+' '+esc(t(d.label))+(t(d.label)===d.api?'':'<div class="cap mono">'+esc(d.api)+'</div>')+'</td><td class="mono">'+esc(d.props)+'<div class="cap">'+esc(t('oSource')+': '+d.src)+'</div></td><td class="r num"><button type="button" data-browse="'+d.type+'" data-fk="b:'+d.type+'">'+ontoOf(d.type).length+'</button></td></tr>'}).join('')+'</tbody></table></section>';
   h+='<section class="panel"><h2>'+esc(t('oLinkTypes'))+'</h2><table class="o-tbl">'+th(['oFrom','oTo','oResolved','oDanglingH'])+'<tbody>'+['decision','queue','activity'].map(function(ty){var ls=onto.links.filter(function(l){return l.from.type===ty}),r=ls.filter(function(l){return l.to}).length;return '<tr><td>'+esc(ontoTypeLabel(ty))+'<div class="cap mono">subject_ref</div></td><td>'+esc(t('oGoal')+' | '+t('oDecision'))+'</td><td class="r num">'+r+'</td><td class="r num">'+(ls.length-r)+'</td></tr>'}).join('')+'</tbody></table></section>';
   var qs=ontoOf('queue'),op=qs.filter(function(x){return x.state==='pending'}).length;
   h+='<section class="panel"><h2>'+esc(t('oActTypes'))+'</h2><table class="o-tbl">'+th(['oAction','oResult','oPendN','oTakenN'])+'<tbody>'+['approve','reject'].map(function(a){return '<tr><td>'+esc(t(a==='approve'?'oApprove':'oReject'))+'<div class="cap mono">QueueItem.'+a+'</div></td><td>'+ontoState('pending')+' → '+ontoState(a==='approve'?'approved':'rejected')+'</td><td class="r num">'+op+'</td><td class="r num">'+qs.filter(function(x){return ontoTaken(x.state)===a}).length+'</td></tr>'}).join('')+'</tbody></table><p class="pad cap">'+esc(t('oRules'))+' '+esc(t('oReadOnly'))+'</p></section>';
@@ -1869,7 +1874,7 @@ function freshCard(){
 }
 /* the swatch repeats the fill of the bar segment */
 function swatch(k){return '<i class="swt f-'+k+'"></i>'+esc(ontoStateLabel(k))}
-function legendHtml(ks,counts,drillKey){return '<div class="lg">'+ks.map(function(k){return '<button type="button" data-drill="'+esc(drillKey(k))+'">'+swatch(k)+'<b class="num">'+counts[k]+'</b></button>'}).join('')+'</div>'}
+function legendHtml(ks,counts,drillKey){return '<div class="lg">'+ks.map(function(k){return '<button type="button" data-drill="'+esc(drillKey(k))+'" data-fk="lg:'+esc(drillKey(k))+'">'+swatch(k)+'<b class="num">'+counts[k]+'</b></button>'}).join('')+'</div>'}
 function queueChart(){
   var qs=ontoOf('queue'),c={},ks=['pending','approved','executed','rejected','unknown'].filter(function(s){c[s]=qs.filter(function(x){return x.state===s}).length;return c[s]>0});
   if(!qs.length)return '<div class="gap">'+esc(inboxGapText()||t('oNoneAwaiting'))+'</div>';
@@ -1878,7 +1883,7 @@ function queueChart(){
 function ageChart(){
   var p=ontoPendAll();if(!p.length)return '<div class="gap">'+esc(queueKnown()&&pendCount()===0?t('oNoneAwaiting'):inboxGapText()||t('approvalsNoItems'))+'</div>';
   var bs=ageBands(p),mx=Math.max.apply(null,bs.map(function(b){return b.xs.length}));
-  return '<div class="hb">'+bs.map(function(a){var v=a.xs.length;return '<button type="button" '+(v?'':'disabled ')+(ageOver(a.k)?'class="over" ':'')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="'+agePend(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
+  return '<div class="hb">'+bs.map(function(a){var v=a.xs.length;return '<button type="button" '+(v?'':'disabled ')+(ageOver(a.k)?'class="over" ':'')+'data-drill="type=queue&amp;state=pending&amp;age='+a.k+'&amp;dir=1" data-fk="age:'+a.k+'" data-tip="'+esc(ageLabel(a.k)+' · '+v+' / '+p.length)+'"><span>'+esc(ageLabel(a.k))+'</span><span class="bar"><i class="'+agePend(a.k)+'" style="width:'+(100*v/mx)+'%"></i></span><b class="num">'+v+'</b></button>'}).join('')+'</div>';
 }
 function goalChart(){
   var ov=snapshot.overview,b=ov&&ov.goals_activity_buckets||{},parts=[['updated_last_24h','vB24','q3'],['updated_last_7d','vB7','q2'],['older','vBold','q1']],known=parts.filter(function(p){return typeof b[p[0]]==='number'}),sum=known.reduce(function(a,p){return a+b[p[0]]},0);
@@ -1900,7 +1905,7 @@ function actorMatrix(){
   if(!qs.length)return '<div class="gap">'+esc(inboxGapText()||'—')+'</div>';
   qs.forEach(function(x){var a=x.actor||'';by[a]=by[a]||{n:0};by[a][x.state]=(by[a][x.state]||0)+1;by[a].n++;mx=Math.max(mx,by[a][x.state])});
   var as=Object.keys(by).sort(function(a,b){return(by[b].pending||0)-(by[a].pending||0)||by[b].n-by[a].n});
-  return '<table class="mx"><thead><tr><th></th>'+ss.map(function(s){return '<th scope="col">'+esc(ontoStateLabel(s))+'</th>'}).join('')+'</tr></thead><tbody>'+as.map(function(a){return '<tr><th scope="row">'+esc(a||t('inboxActorMissing'))+'</th>'+ss.map(function(s){var v=by[a][s]||0;return '<td>'+(v?'<button type="button" class="m-'+s+'" style="--a:'+(12+Math.round(23*v/mx))+'%" data-drill="'+esc('type=queue&state='+s+(a?'&q='+a:''))+'" data-tip="'+esc((a||t('inboxActorMissing'))+' · '+ontoStateLabel(s)+' '+v)+'">'+v+'</button>':'<span class="mut">·</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
+  return '<table class="mx"><thead><tr><th></th>'+ss.map(function(s){return '<th scope="col">'+esc(ontoStateLabel(s))+'</th>'}).join('')+'</tr></thead><tbody>'+as.map(function(a){return '<tr><th scope="row">'+esc(a||t('inboxActorMissing'))+'</th>'+ss.map(function(s){var v=by[a][s]||0;return '<td>'+(v?'<button type="button" class="m-'+s+'" style="--a:'+(12+Math.round(23*v/mx))+'%" data-drill="'+esc('type=queue&state='+s+(a?'&q='+a:''))+'" data-fk="'+esc('mx:'+s+':'+a)+'" data-tip="'+esc((a||t('inboxActorMissing'))+' · '+ontoStateLabel(s)+' '+v)+'">'+v+'</button>':'<span class="mut">·</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
 }
 /* Activity timeline: one lane per kind of event, one mark per event. At most 14 days; older events are counted, not hidden. */
 function laneChart(){
@@ -1914,7 +1919,7 @@ function laneChart(){
   var tk='';for(var i=0;i<=4;i++){var d=new Date(lo+r*i/4);tk+='<span style="left:'+i*25+'%">'+esc(r>2*86400000?ontoPad(d.getMonth()+1)+'-'+ontoPad(d.getDate()):ontoPad(d.getHours())+':'+ontoPad(d.getMinutes()))+'</span>'}
   return '<div class="lanes">'+L.map(function(l){
     var used=[];l[1].sort(function(a,b){return a.ms-b.ms});
-    return '<div class="lane"><span class="cap">'+esc(t(l[0]))+' <b class="num">'+l[1].length+'</b></span><div class="tr">'+l[1].map(function(e){var x=100*(e.ms-lo)/r,k=0;while(used[k]!==undefined&&x-used[k]<1.4&&k<2)k++;used[k]=x;return '<button type="button" class="ev e-'+(e.cls||'plain')+(ontoSel===e.x.key?' sel':'')+'" style="left:'+x.toFixed(2)+'%;top:'+(50+(k===0?0:(k===1?-28:28)))+'%" data-obj="'+esc(e.x.key)+'" aria-label="'+esc(ontoWhen(e.raw)+' '+ontoName(e.x)+' '+e.text)+'" data-tip="'+esc(ontoWhen(e.raw)+' · '+ontoName(e.x)+' · '+e.text)+'"></button>'}).join('')+'</div></div>'}).join('')+'<div class="lane ax"><span></span><div class="tr">'+tk+'</div></div></div>'+(old?'<p class="cap pad">'+esc(t('vOlderEv',{n:old}))+'</p>':'');
+    return '<div class="lane"><span class="cap">'+esc(t(l[0]))+' <b class="num">'+l[1].length+'</b></span><div class="tr">'+l[1].map(function(e){var x=100*(e.ms-lo)/r,k=0;while(used[k]!==undefined&&x-used[k]<1.4&&k<2)k++;used[k]=x;return '<button type="button" class="ev e-'+(e.cls||'plain')+(ontoSel===e.x.key?' sel':'')+'" style="left:'+x.toFixed(2)+'%;top:'+(50+(k===0?0:(k===1?-28:28)))+'%" data-obj="'+esc(e.x.key)+'" data-fk="ev:'+esc(evKey(e))+'" aria-label="'+esc(ontoWhen(e.raw)+' '+ontoName(e.x)+' '+e.text)+'" data-tip="'+esc(ontoWhen(e.raw)+' · '+ontoName(e.x)+' · '+e.text)+'"></button>'}).join('')+'</div></div>'}).join('')+'<div class="lane ax"><span></span><div class="tr">'+tk+'</div></div></div>'+(old?'<p class="cap pad">'+esc(t('vOlderEv',{n:old}))+'</p>':'');
 }
 
 /* ---- tooltip: the exact value of a mark on hover or focus ---- */
