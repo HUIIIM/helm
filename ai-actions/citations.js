@@ -1,7 +1,7 @@
 'use strict';
 /* Citations: issued while an answer is assembled, checked against the source again before it leaves. Each one states
  * the markings its source needs, and the answer needs all of them: it is never more visible than what it rests on. */
-const { HelmError, isPlain, refKey } = require('./util');
+const { HelmError, isPlain, canonical } = require('./util');
 
 const union = lists => [...new Set(lists.flat())].sort();
 
@@ -14,11 +14,11 @@ function createLedger(gw) {
   }
   return {
     list,
-    object: o => add({ kind: 'object', object_ref: { ...o.object_ref }, as_of: o.as_of, requires: gw.markingsOf(o) }),
-    event: e => add({ kind: 'event', object_ref: { ...e.object_ref }, event_id: e.event_id, as_of: e.at, requires: gw.markingsOfEvent(e) }),
+    object: o => add({ kind: 'object', object_ref: o.id, as_of: o.as_of, requires: gw.markingsOf(o) }),
+    event: e => add({ kind: 'event', event_id: e.event_id, object_refs: [...e.object_refs], as_of: e.at, requires: gw.markingsOfEvent(e) }),
     /* A count cites the segment it was counted over, so a real 0 has a source too. It rests on every object it
      * looked at, not only on those it counted. */
-    segment: (segment, filter, pool, hits) => add({ kind: 'segment', segment, filter, as_of: gw.source.segments[segment].source_read_at, scanned: pool.length, object_refs: hits.map(o => ({ ...o.object_ref })), requires: union(pool.map(gw.markingsOf)) }),
+    segment: (segment, filter, pool, hits) => add({ kind: 'segment', segment, filter, as_of: gw.source.segments[segment].source_read_at, scanned: pool.length, object_refs: hits.map(o => o.id), requires: union(pool.map(gw.markingsOf)) }),
     /* `searched` = what was looked through for an answer that cites nothing: "not found" is a statement about it. */
     visibility: (faces, searched = []) => ({ rule: 'all_of', faces: [...faces], markings: union([...list.map(c => c.requires), ...searched.map(gw.markingsOf)]) })
   };
@@ -41,10 +41,10 @@ function verifyCitations(response, gw) {
       actual = union(c.object_refs.map(r => gw.markingsOf(gw.get(r))));
     } else if (c.kind === 'event') {
       const e = gw.events.find(x => x.event_id === c.event_id);
-      if (!e || e.at !== c.as_of || refKey(e.object_ref) !== refKey(c.object_ref)) fail('event citation does not match the source');
+      if (!e || e.at !== c.as_of || canonical(e.object_refs) !== canonical(c.object_refs)) fail('event citation does not match the source');
       actual = gw.markingsOfEvent(e);
     } else if (c.kind === 'object') {
-      const o = isPlain(c.object_ref) && gw.get(c.object_ref);
+      const o = gw.get(c.object_ref);
       if (!o || !c.as_of || o.as_of !== c.as_of) fail('object citation does not match the source');
       actual = gw.markingsOf(o);
     } else fail('unknown citation kind');

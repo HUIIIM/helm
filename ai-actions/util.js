@@ -13,15 +13,16 @@ function canonical(v) {
 }
 function sha256(text) { return 'sha256:' + crypto.createHash('sha256').update(text, 'utf8').digest('hex'); }
 
-/* Milliseconds, or null. An ISO time without a zone is refused: its age would depend on the host. */
+/* Milliseconds, or null. An ISO time without a zone is refused: its age would depend on the host. So is a day that
+ * does not exist, which Date.parse would move into the next month. */
 function parseTime(s) {
-  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return null;
+  const m = typeof s === 'string' && /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(s);
+  if (!m || +m[3] > new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate()) return null;
   const t = Date.parse(s);
   return Number.isNaN(t) ? null : t;
 }
 function isPlain(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 function isId(v, max = 128) { return typeof v === 'string' && v.trim() !== '' && v.length <= max; }
-function refKey(ref) { return JSON.stringify([ref.type, ref.id]); }
 function round1(n) { return Math.round(n * 10) / 10; }
 /* Closed input: an unknown field is refused, never ignored, so no switch can be smuggled in unseen. */
 function onlyKeys(obj, allowed, where) {
@@ -33,4 +34,4 @@ function deepFreeze(o) {
   return o;
 }
 
-module.exports = { HelmError, canonical, sha256, parseTime, isPlain, isId, refKey, round1, onlyKeys, deepFreeze };
+module.exports = { HelmError, canonical, sha256, parseTime, isPlain, isId, round1, onlyKeys, deepFreeze };

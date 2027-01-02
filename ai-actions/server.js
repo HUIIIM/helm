@@ -10,7 +10,7 @@
 const http = require('http');
 const crypto = require('crypto');
 const P = require('./policy');
-const { HelmError, refKey } = require('./util');
+const { HelmError } = require('./util');
 const { can, requireFaces, assertCaseSafe, assertNoCase } = require('./acl');
 const { openGateway, freshness } = require('./gateway');
 const { verifyCitations } = require('./citations');
@@ -27,7 +27,7 @@ const AI = {
 };
 
 /* Only these two object paths are taken; the rest of /api/objects belongs to the object layer. */
-const PANEL = /^\/api\/objects\/([^/]+)\/([^/]+)\/(panel|timeline)$/;
+const PANEL = /^\/api\/objects\/([^/]+)\/(panel|timeline)$/;
 const INBOX = /^\/api\/(?:subscriptions|subscriptions\/(sub-[0-9a-f-]{36})\/remove|inbox|inbox\/refresh|inbox\/(ntf-[0-9a-f-]{36})\/archive)$/;
 
 function readBody(req) {
@@ -42,29 +42,30 @@ function readBody(req) {
   });
 }
 
-/* resolvePrincipal(req) -> { id, faces, markings? } | null, supplied by the host. Without one every call is refused. */
-function createHandler({ adapter, resolvePrincipal, actions, inbox, objectValidator, now = () => Date.now() }) {
+/* resolvePrincipal(req) -> { id, faces, markings?, person_ref? } | null, supplied by the host. Without one every call is refused. */
+function createHandler({ adapter, resolvePrincipal, actions, inbox, validateSet, now = () => Date.now() }) {
   /* ctx.gw is the source a response was made from; its reading time goes on the response next to served_at. */
   async function route(req, path, ctx) {
     const need = m => { if (req.method !== m) throw new HelmError(405, 'METHOD', 'use ' + m); };
     const principal = resolvePrincipal ? await resolvePrincipal(req) : null;
     if (actions) actions.sweep();
-    const gateway = async () => ctx.gw = await openGateway(adapter, { objectValidator, communications: actions ? actions.communications() : [] });
+    const gateway = async () => ctx.gw = await openGateway(adapter, { validateSet, communications: actions ? actions.communications() : [] });
     let m;
     if (Object.prototype.hasOwnProperty.call(AI, path)) {
       const ep = AI[path];
       requireFaces(principal, ep.faces); need('POST');
       const body = await readBody(req), gw = await gateway(), view = gw.aiView(principal);
       /* Counts and "not found" are about what this caller may see, and say so. */
-      const out = { ...ep.run(body, view, ctx.now), scope: 'visible_to_caller' };
-      return assertNoCase(verifyCitations(out, view), gw.caseKeys, refKey);
+      const out = verifyCitations({ ...ep.run(body, view, ctx.now), scope: 'visible_to_caller' }, view);
+      assertNoCase(out);
+      return out;
     }
     if (actions && (m = PANEL.exec(path))) {
       requireFaces(principal, ['object']); need('GET');
-      let ref; try { ref = { type: decodeURIComponent(m[1]), id: decodeURIComponent(m[2]) }; } catch { throw new HelmError(400, 'BAD_INPUT', 'bad object path'); }
-      const gw = await gateway(), out = actions.openObject(gw.view(principal), ref, can(principal, 'actions'));
+      let ref; try { ref = decodeURIComponent(m[1]); } catch { throw new HelmError(400, 'BAD_INPUT', 'bad object path'); }
+      const out = actions.openObject((await gateway()).view(principal), ref, can(principal, 'actions'));
       if (!out) throw new HelmError(404, 'NO_TARGET', 'object not found');
-      return assertCaseSafe(m[3] === 'timeline' ? { thread: out.thread, timeline: out.timeline } : out, gw.caseKeys, refKey);
+      return assertCaseSafe(m[2] === 'timeline' ? { thread: out.thread, timeline: out.timeline } : out);
     }
     if (inbox && INBOX.test(path)) {
       requireFaces(principal, ['object']);
@@ -121,11 +122,11 @@ function createHandler({ adapter, resolvePrincipal, actions, inbox, objectValida
 }
 
 /* Demo identity: one token, compared by hash. */
-function tokenPrincipal(token, faces, markings = []) {
+function tokenPrincipal(token, faces, markings = [], person_ref = 'person:demo-lin') {
   const want = crypto.createHash('sha256').update(token).digest();
   return req => {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-    return m && crypto.timingSafeEqual(crypto.createHash('sha256').update(m[1]).digest(), want) ? { id: 'demo-user', faces: Object.fromEntries(faces.map(f => [f, true])), markings } : null;
+    return m && crypto.timingSafeEqual(crypto.createHash('sha256').update(m[1]).digest(), want) ? { id: 'demo-user', faces: Object.fromEntries(faces.map(f => [f, true])), markings, person_ref } : null;
   };
 }
 

@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { HelmError, canonical, sha256, isId, isPlain, onlyKeys, parseTime } = require('./util');
 const { getAction, checkPayload, conditions, actionsFor, expectedState, render, CATALOG_VERSION } = require('./actions-catalog');
+const M = require('./object-model');
 const { openAudit, SERVER } = require('./actions-audit');
 const { communications, openObject } = require('./threads');
 
@@ -37,8 +38,8 @@ function openActions({ dir, now = () => Date.now() }) {
   function sweep() {
     for (const a of audit.all()) if (!a.closed && ['proposed', 'dry_run'].includes(a.state) && now() >= parseTime(a.expires_at)) record(a, { event: 'expired', initiator: SERVER, reason: 'EXPIRED' });
   }
-  /* An action on an object the caller cannot see does not exist for that caller. A case-line object is seen, but as
-   * an object that carries no actions. */
+  /* An action on an object the caller cannot see does not exist for that caller. A case is never
+   * the target of one. */
   function lookup(id, view) {
     sweep();
     const a = typeof id === 'string' ? audit.get(id) : null;
@@ -57,7 +58,7 @@ function openActions({ dir, now = () => Date.now() }) {
 
   return {
     audit, sweep,
-    communications: () => communications(audit, contentOf),
+    communications: () => communications(audit),
     openObject: (view, ref, withActions) => openObject(view, ref, { audit, contentOf, actionsFor: withActions ? actionsFor : null }),
 
     /* initiator = { principal, face }, set by the server from the caller's identity, never from the request body. */
@@ -65,15 +66,14 @@ function openActions({ dir, now = () => Date.now() }) {
       sweep();
       onlyKeys(input, ['kind', 'target', 'payload', 'idempotency_key', 'expires_at'], 'body');
       const def = getAction(input.kind);
-      onlyKeys(input.target, ['type', 'id'], 'target');
-      if (!isId(input.target.type) || !isId(input.target.id)) throw new HelmError(400, 'BAD_INPUT', 'target needs type and id');
-      const target = { type: input.target.type, id: input.target.id };
-      if (view.getCase(target)) throw new HelmError(403, 'CASE_TARGET', 'case-line objects carry no actions');
+      const target = input.target;
+      if (typeof target === 'string' && M.mentionsCase(target)) throw new HelmError(403, 'CASE_TARGET', 'a case carries no actions');
+      if (!M.isObjectId(target)) throw new HelmError(400, 'BAD_INPUT', 'target must be an object id, like task:demo-1');
       const obj = view.get(target);
       if (!obj) throw new HelmError(404, 'NO_TARGET', 'target object not found');
-      if (!isId(input.idempotency_key)) throw new HelmError(400, 'BAD_INPUT', 'idempotency_key is required');
+      if (!isId(input.idempotency_key) || M.mentionsCase(input.idempotency_key)) throw new HelmError(400, 'BAD_INPUT', 'idempotency_key is required');
       if (parseTime(input.expires_at) === null) throw new HelmError(400, 'BAD_INPUT', 'expires_at is required, an ISO time with a zone');
-      checkPayload(def, input.payload);
+      checkPayload(def, input.payload, view);
 
       /* Same key: the first action is the answer, whatever became of it. Same key for something else is an error. */
       const request = { kind: input.kind, target, payload: input.payload, idempotency_key: input.idempotency_key, expires_at: input.expires_at, initiator };
@@ -87,11 +87,12 @@ function openActions({ dir, now = () => Date.now() }) {
       const off = conditions(input.kind, obj).filter(c => !c.ok).map(c => c.condition);
       if (off.length) throw new HelmError(409, 'CONDITION', 'not available on this object: ' + off.join(', '));
 
-      const route = { channel: 'fleet', to: input.payload.assignee_line || (target.type === 'group' ? target.id : obj.group) || obj.line };
+      /* Only edges say which group an object belongs to. Without one there is no recipient yet, and the text says so. */
+      const route = { channel: 'fleet', to: input.payload.assignee_group ? [input.payload.assignee_group] : obj.type === 'group' ? [obj.id] : M.groupsOf(obj) };
       const content = {
         catalog_version: CATALOG_VERSION, request, payload: request.payload, route,
-        baseline: { state: obj.state, as_of: obj.as_of }, state_change: { from: obj.state, to: expectedState(input.kind, obj.state) },
-        rendered: render(input.kind, (obj.display_name || target.id) + '（' + target.type + ':' + target.id + '）', input.payload, ['送达：' + route.to, '有效期至：' + input.expires_at, '发起：' + initiator.principal + ' / ' + initiator.face])
+        baseline: { state: obj.state, as_of: obj.as_of }, state_change: { from: obj.state, to: expectedState(input.kind, obj) },
+        rendered: render(input.kind, (obj.display_name ? obj.display_name + '（' + target + '）' : target), input.payload, ['送达：' + (route.to.join('、') || '未定（对象未归组）'), '有效期至：' + input.expires_at, '发起：' + initiator.principal + ' / ' + initiator.face])
       };
       const action_id = 'act-' + crypto.randomUUID(), content_hash = sha256(canonical(content));
       fs.writeFileSync(file(action_id), JSON.stringify(content, null, 2), { flag: 'wx' });

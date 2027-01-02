@@ -1,7 +1,10 @@
 'use strict';
-/* Face-level ACL, markings, and the case-line rules. */
+/* Face-level ACL, markings, and the rules for case lines. */
 const P = require('./policy');
+const M = require('./object-model');
 const { HelmError, isPlain, isId } = require('./util');
+
+const CASE_EVENT_FIELDS = M.EVENT_FIELDS.filter(k => k !== 'summary');
 
 /* Bits are independent: none implies another, anything but a literal true is a no, an unknown face is an error. */
 function can(principal, face) {
@@ -28,48 +31,29 @@ function canView(principal, visibility) {
     && visibility.faces.every(f => can(principal, f)) && holds(principal, visibility.markings);
 }
 
-/* Hard-coded, not configurable. Both case lines match by prefix ("case", "case-a", "case_b", "案件一线"), so neither
- * line's name has to be written here. Fails closed: an object that does not name its line is case-line. */
-function isCaseLine(obj) {
-  const norm = v => typeof v === 'string' ? v.normalize('NFKC').trim().toLowerCase() : '';
-  const isCase = v => /^(case(?![a-z])|案件)/.test(v);
-  const line = norm(obj && obj.line);
-  return line === '' || isCase(line) || isCase(norm(obj.object_ref && obj.object_ref.type));
-}
-/* Built from the whitelist, field by field: nothing else of the record is read. */
-function projectCase(obj) {
-  return {
-    ref: { type: String(obj.object_ref.type), id: String(obj.object_ref.id) },
-    display_name: typeof obj.display_name === 'string' ? obj.display_name : null,
-    state: P.STATES.includes(obj.state) ? obj.state : 'unknown',
-    last_activity_at: typeof obj.last_activity_at === 'string' ? obj.last_activity_at : null
-  };
+/* Built from the whitelist, field by field. A case is known by its section and its `case:` ref, nothing else. */
+function projectCase(c) {
+  return { ref: c.ref, display_name: c.display_name, state: M.CASE_STATES.includes(c.state) ? c.state : 'unknown', ...(c.last_activity_at === undefined ? {} : { last_activity_at: c.last_activity_at }) };
 }
 
 /* Exit checks. They throw rather than repair: reaching one means a bug upstream.
- * Object face: a node about a case-line object is exactly the four fields, or a state_change event without summary. */
-function assertCaseSafe(response, caseKeys, refKey) {
-  const isRef = r => isPlain(r) && isId(r.type) && isId(r.id);
-  (function walk(node) {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!isPlain(node)) return;
-    for (const ref of [node.ref, node.object_ref, node.target]) if (isRef(ref) && caseKeys.has(refKey(ref))) {
-      const allowed = node.kind === P.CASE_EVENT_KIND ? P.CASE_EVENT_FIELDS : P.CASE_FIELDS;
-      if (Object.keys(node).some(k => !allowed.includes(k)) || Object.keys(ref).some(k => k !== 'type' && k !== 'id')) throw new HelmError(500, 'CASE_FILTER', 'case-line object carried fields outside the whitelist');
-    }
-    Object.values(node).forEach(walk);
+ * Object face: a case may be named only by its four-field record, or by a bare state change. */
+function assertCaseSafe(response) {
+  const fail = () => { throw new HelmError(500, 'CASE_FILTER', 'a case carried fields outside the whitelist'); };
+  const only = (n, allowed) => Object.keys(n).every(k => allowed.includes(k));
+  (function walk(n) {
+    if (typeof n === 'string') { if (M.mentionsCase(n)) fail(); return; }
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!isPlain(n)) return;
+    if (M.isCaseId(n.ref)) { if (!only(n, M.CASE_FIELDS)) fail(); return; }
+    if (Array.isArray(n.object_refs) && n.object_refs.some(M.mentionsCase)) { if (!only(n, CASE_EVENT_FIELDS) || n.kind !== P.CASE_EVENT_KIND || !n.object_refs.every(M.isCaseId)) fail(); return; }
+    Object.values(n).forEach(walk);
   })(response);
   return response;
 }
-/* AI output: a case-line object may not be there at all, not even by reference. */
-function assertNoCase(response, caseKeys, refKey) {
-  (function walk(node) {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!isPlain(node)) return;
-    if (isId(node.type) && isId(node.id) && caseKeys.has(refKey(node))) throw new HelmError(500, 'CASE_IN_AI', 'a case-line source reached an AI answer');
-    Object.values(node).forEach(walk);
-  })(response);
-  return response;
+/* AI output: a case may not be there at all, not even by reference. The caller's own question is repeated as asked. */
+function assertNoCase({ question: _q, ...response }) {
+  if (M.mentionsCase(response)) throw new HelmError(500, 'CASE_IN_AI', 'a case reached an AI answer');
 }
 
-module.exports = { can, requireFaces, holds, canView, isCaseLine, projectCase, assertCaseSafe, assertNoCase };
+module.exports = { can, requireFaces, holds, canView, projectCase, assertCaseSafe, assertNoCase };

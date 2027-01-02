@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { canonical, sha256, isPlain, isId, parseTime } = require('./util');
+const { isObjectId } = require('./object-model');
 
 /* proposed -> dry_run -> armed (named ruling) -> executed (channel receipt) -> verified; failed and timeout end it. */
 const TRANSITIONS = Object.freeze({ proposed: ['dry_run'], dry_run: ['armed'], armed: ['executed', 'failed', 'timeout'], executed: ['verified', 'failed', 'timeout'], verified: [], failed: [], timeout: [] });
@@ -42,6 +43,7 @@ function applyRecord(cur, r) {
   if (r.sent !== null && !(r.sent === 'simulated' && intoDry)) fail('sent is allowed only as "simulated", on the step into dry_run');
   if (r.event === 'proposed') {
     if (cur) fail('action proposed twice');
+    if (!isObjectId(r.target)) fail('the target is not an object id');
     if (r.from !== null || r.to !== 'proposed') fail('an action starts as proposed');
     if (!isId(r.idempotency_key) || parseTime(r.expires_at) === null || parseTime(r.expires_at) <= at) fail('an action needs an idempotency_key and a later expires_at');
     return { action_id: r.action_id, ...Object.fromEntries(CONSTANT.map(k => [k, r[k]])), initiator: r.initiator, created_at: r.at, state: 'proposed', closed: null, sent: null, result: null, executor: null, observable: false };
