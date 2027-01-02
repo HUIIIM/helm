@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-vS2ebKmEuGgUFGzEa3ciK5yCDVBr7pNZzlSKO4nVv/0='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-TEgq3yVzSr/n9YeSs6J4TwyTi2Y0P9UHk1n72x/CYfs='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -1411,9 +1411,10 @@ function gvModel(){
   onto.list.forEach(function(x){put(x.key,x,x.type,ontoName(x))});
   onto.links.forEach(function(l){var z=linkTo(l);if(!l.to&&!by[z])put(z,null,'ghost',l.ref);es.push({l:l,a:l.from.key,z:z})});
   es.forEach(function(e){if(!by[e.a].x.ins.length)by[e.a].tg=e.z});gv.by=by;gv.edges=es;
-  /* the smallest sums of radii: of two linked nodes, and of any two (see gvSize) */
+  /* the smallest and the largest sum of radii: of two linked nodes, and of any two (see gvSize) */
   var cs=Object.keys(by).map(function(k){return by[k].c}).sort(function(a,b){return a-b});
-  gv.min=[Math.min.apply(null,es.map(function(e){return by[e.a].c+by[e.z].c})),cs.length>1?cs[0]+cs[1]:Infinity];
+  var ls=es.map(function(e){return by[e.a].c+by[e.z].c}),N=cs.length;
+  gv.sums=[ls.length?[Math.min.apply(null,ls),Math.max.apply(null,ls)]:[],N>1?[cs[0]+cs[1],cs[N-1]+cs[N-2]]:[]];
 }
 /* A leaf that sits above what it points to carries its label on top, so the label never covers the link. */
 function gvSide(k){var n=gv.by[k],p=gv.pos[k],q=n&&n.tg&&gv.pos[n.tg];if(n)n.up=!!(p&&q&&q[1]>p[1]+12)}
@@ -1548,8 +1549,12 @@ function gvNk(k){return k<.55?.55/k:1}
 /* The distance the layout keeps between the middles of two nodes, by the sum of their radii; more where a link lies between them. */
 function gvRoom(R,tied){return R*(tied?2.2:1.7)+12}
 /* A small scale draws the shapes larger, all by the same factor, so that size never looks like importance: as far as gvRoom leaves 6 px
-   for a link between two shapes and 2 px between others. gv.min holds the smallest sums of radii with and without a link. */
-function gvSize(k){return Math.max(1,Math.min(gvNk(k),2.2+(12-6/k)/gv.min[0],1.7+(12-2/k)/gv.min[1]))}
+   for a link between two shapes and 2 px between others. gv.sums holds the sums of radii,
+   with and without a link; the bound runs one way between the smallest and the largest, so these two are enough. */
+function gvSize(k){
+  var s=gvNk(k);gv.sums[0].forEach(function(R){s=Math.min(s,(gvRoom(R,true)-6/k)/R)});gv.sums[1].forEach(function(R){s=Math.min(s,(gvRoom(R)-2/k)/R)});
+  return Math.max(1,s);
+}
 /* Nodes closer than that (dragged there, or a layout with no room left) get smaller, down to .7, rather than touch. Returns what changed. */
 function gvSizes(k){
   var nk=gvSize(k),ns=Object.keys(gv.by).filter(function(x){return gv.pos[x]}).map(function(x){var n=gv.by[x];n.was=n.s;n.s=nk;return n}),ch=Object.create(null);
