@@ -4,35 +4,35 @@
 const P = require('./policy');
 const { onlyKeys } = require('./util');
 const { createLedger } = require('./citations');
-const { CRITERIA, evaluateRule } = require('./alerts');
+const { requireAiView } = require('./gateway');
+const { CLASSES, anomalyIndex } = require('./alerts');
 
 function line(template, numbers) {
   return { text: template.replace(/\{n(\d+)\}/g, (_, i) => numbers[i].value === null ? P.MISSING : String(numbers[i].value)), numbers, cites: [...new Set(numbers.flatMap(n => n.cites))] };
 }
-/* PROVISIONAL: the brief says four classes and gives three criteria; the fourth here is a fleet unit not healthy. */
-const CLASSES = [['stalled_over_age', '停滞超龄'], ['cf_at_least', 'CF 达到阈值'], ['pending_over_age', '待决超龄'], ['fleet_unhealthy', '舰队异常']];
+const LABEL = { awaiting_chairman: '等董事长', overdue: '已逾期', errored: '出错', stalled: '停滞' };
 
 function runBriefing(input, gw, now) {
+  requireAiView(gw);
   onlyKeys(input, [], 'body');
   const ledger = createLedger(gw);
   const fleet = gw.objects.filter(o => o.object_ref.type === P.FLEET_TYPE);
   const work = gw.objects.filter(o => o.object_ref.type !== P.FLEET_TYPE && o.object_ref.type !== P.GROUP_TYPE);
-  const count = (segment, filter, pool, hits) => ({ value: hits.length, cites: [ledger.segment(segment, filter, pool.length, hits)] });
+  const count = (segment, filter, pool, hits) => ({ value: hits.length, cites: [ledger.segment(segment, filter, pool, hits)] });
 
-  const anomalies = CLASSES.map(([key, label]) => {
-    if (key === 'fleet_unhealthy') {
-      if (!fleet.length) return { class: key, label, status: P.NO_EVIDENCE, text: label + '：' + P.NO_EVIDENCE, items: [] };
-      const bad = fleet.filter(o => o.state === 'degraded' || o.state === 'down');
-      const unknown = fleet.filter(o => o.state === 'unknown');
-      return { class: key, label, status: 'ok', ...line(label + '：{n0} 个，状态未知 {n1} 个', [count('fleet', 'state in degraded,down', fleet, bad), count('fleet', 'state=unknown', fleet, unknown)]), items: bad.map(o => ({ text: (o.title || o.object_ref.id) + '：' + o.state, cites: [ledger.object(o)] })) };
-    }
-    const c = CRITERIA[key], pool = work.filter(c.applies);
-    const r = evaluateRule({ rule_id: 'briefing-' + key, subscriber: 'briefing', criterion: key }, { objects: work, events: gw.events }, now);
-    const at = xs => xs.map(h => gw.get(h.object_ref));
+  const all = gw.objects, segmentOf = o => o.object_ref.type === P.FLEET_TYPE ? 'fleet' : o.object_ref.type === P.GROUP_TYPE ? 'directory' : 'tracked';
+  /* A class is counted over every segment; each segment is cited, as each has its own age. */
+  const countAll = (filter, hits) => ({ value: hits.length, cites: ['tracked', 'fleet', 'directory'].filter(s => all.some(o => segmentOf(o) === s)).map(s => ledger.segment(s, filter, all.filter(o => segmentOf(o) === s), hits.filter(o => segmentOf(o) === s))) });
+  const anomalies = CLASSES.map(cls => {
+    const label = LABEL[cls];
+    if (!all.length) return { class: cls, label, status: P.NO_EVIDENCE, text: label + '：' + P.NO_EVIDENCE, items: [], lines: [], discrepancies: [] };
+    const r = anomalyIndex(cls, gw, now), at = xs => xs.map(x => gw.get(x.object_ref));
     return {
-      class: key, label, status: 'ok', threshold: c.default + ' ' + c.unit,
-      ...line(label + '：{n0} 件，无法判定 {n1} 件', [count('objects', key + ' ' + c.default + ' ' + c.unit, pool, at(r.hits)), count('objects', key + ' not evaluable', pool, at(r.not_evaluable))]),
-      items: r.hits.map(h => { const o = gw.get(h.object_ref), n = { value: h.observed, unit: h.unit, cites: [ledger.object(o)] }; return line((o.title || o.object_ref.id).replace(/[{}]/g, '') + '：{n0} ' + (h.unit === 'hours' ? '小时' : '次'), [n]); })
+      class: cls, label, status: r.discrepancies.length ? 'discrepancy' : 'ok',
+      ...line(label + '：{n0} 件，无法判定 {n1} 件，报差 {n2} 件', [countAll(cls, at(r.entries)), countAll(cls + ' not evaluable', at(r.not_evaluable)), countAll(cls + ' discrepancy', at(r.discrepancies))]),
+      /* `items` is the contract's index form and nothing else; `lines` says the same in words, in order, cited. */
+      items: r.entries, discrepancies: r.discrepancies,
+      lines: r.entries.map(e => { const o = gw.get(e.object_ref); return line((o.display_name || o.object_ref.id).replace(/[{}]/g, '') + '：已 {n0} 小时', [{ value: e.age_hours, unit: 'hours', cites: [ledger.object(o)] }]); })
     };
   });
 
@@ -42,14 +42,14 @@ function runBriefing(input, gw, now) {
     : { status: P.NO_EVIDENCE, text: '舰队：' + P.NO_EVIDENCE };
 
   const domains = [...new Set(work.map(o => o.line))].sort().map(name => {
-    const pool = work.filter(o => o.line === name), pick = (f, p) => count('objects', 'line=' + name + ',' + f, pool, pool.filter(p));
+    const pool = work.filter(o => o.line === name), pick = (f, p) => count('tracked', 'line=' + name + ',' + f, pool, pool.filter(p));
     return {
       domain: name,
-      ...line((name === P.CASE_LINE ? '案件线' : name.replace(/[{}]/g, '')) + '：共 {n0} 件，推进中 {n1}、受阻 {n2}、待决 {n3}、已完成 {n4}', [pick('all', () => true), pick('state in open,in_progress', o => o.state === 'open' || o.state === 'in_progress'), pick('state=blocked', o => o.state === 'blocked'), pick('state=pending', o => o.state === 'pending'), pick('state=done', o => o.state === 'done')])
+      ...line(name.replace(/[{}]/g, '') + '：共 {n0} 件，推进中 {n1}、受阻 {n2}、待决 {n3}、已完成 {n4}', [pick('all', () => true), pick('state in open,in_progress', o => o.state === 'open' || o.state === 'in_progress'), pick('state=blocked', o => o.state === 'blocked'), pick('state=pending', o => o.state === 'pending'), pick('state=done', o => o.state === 'done')])
     };
   });
 
-  return { endpoint: 'briefing', anomalies, fleet: fleetSection, domains, domains_status: work.length ? 'ok' : P.NO_EVIDENCE, citations: ledger.list };
+  return { endpoint: 'briefing', anomalies, fleet: fleetSection, domains, domains_status: work.length ? 'ok' : P.NO_EVIDENCE, citations: ledger.list, visibility: ledger.visibility(['ai', 'overview'], ledger.list.length ? [] : gw.objects) };
 }
 
-module.exports = { runBriefing, CLASSES };
+module.exports = { runBriefing };

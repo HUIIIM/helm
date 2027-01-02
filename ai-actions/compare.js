@@ -3,6 +3,7 @@
 const P = require('./policy');
 const { HelmError, onlyKeys, isId, parseTime, isPlain, round1 } = require('./util');
 const { createLedger } = require('./citations');
+const { requireAiView } = require('./gateway');
 const { evaluateRule } = require('./alerts');
 
 const missing = reason => ({ value: null, status: P.MISSING, reason });
@@ -15,7 +16,7 @@ const derived = compute => c => {
   const r = compute(c);
   if (r.value === null) return missing(r.reason);
   const hits = r.hits.map(ref => c.gw.get(ref));
-  return { value: r.value, status: r.skipped ? 'partial' : 'ok', skipped: r.skipped || 0, cites: [c.ledger.segment('objects', 'group=' + c.group + ',' + c.metric, c.members.length, hits)] };
+  return { value: r.value, status: r.skipped ? 'partial' : 'ok', skipped: r.skipped || 0, cites: [c.ledger.segment('tracked', 'group=' + c.group + ',' + c.metric, c.members, hits)] };
 };
 /* Reported by the group object itself. Usable only on the exact basis and unit declared here. */
 const reported = (unit, basis) => c => {
@@ -27,8 +28,8 @@ const reported = (unit, basis) => c => {
 
 const METRICS = Object.freeze({
   object_count: { unit: '件', definition: '归属该组的工作对象数（不含舰队单元与组对象）', read: derived(c => ({ value: c.members.length, hits: ids(c.members) })) },
-  stalled_count: { unit: '件', definition: '停滞超过 ' + P.STALLED_HOURS + ' 小时的未完成对象数', read: derived(c => { const r = ruleHits('stalled_over_age', c); return { value: r.hits.length, ...r }; }) },
-  pending_overdue_count: { unit: '件', definition: '待决超过 ' + P.PENDING_HOURS + ' 小时的对象数', read: derived(c => { const r = ruleHits('pending_over_age', c); return { value: r.hits.length, ...r }; }) },
+  stalled_count: { unit: '件', definition: '停滞对象数：有节律的静默超过 ' + P.STALLED_RHYTHM_HOURS + ' 小时，无节律的超过 ' + P.STALLED_HOURS + ' 小时', read: derived(c => { const r = ruleHits('stalled', c); return { value: r.hits.length, ...r }; }) },
+  overdue_count: { unit: '件', definition: '过期限而未完成的对象数', read: derived(c => { const r = ruleHits('overdue', c); return { value: r.hits.length, ...r }; }) },
   oldest_pending_hours: {
     unit: '小时', definition: '待决对象中最长的等待时长', read: derived(c => {
       const pending = c.members.filter(o => o.state === 'pending'), ok = pending.filter(o => { const t = parseTime(o.pending_since); return t !== null && t <= c.now; });
@@ -38,7 +39,7 @@ const METRICS = Object.freeze({
     })
   },
   cf_max: {
-    unit: '次', definition: '该组对象 cf 的最大值', read: derived(c => {
+    unit: '次', definition: '该组对象连续失败次数（CF）的最大值', read: derived(c => {
       const ok = c.members.filter(o => o.metrics && Number.isInteger(o.metrics.cf) && o.metrics.cf >= 0);
       if (!ok.length) return { value: null, reason: 'no_cf' };
       const top = ok.reduce((a, b) => b.metrics.cf > a.metrics.cf ? b : a);
@@ -54,6 +55,7 @@ function list(v, name, max) {
 }
 
 function runCompare(input, gw, now) {
+  requireAiView(gw);
   onlyKeys(input, ['groups', 'metrics'], 'body');
   const groups = list(input.groups, 'groups', 12), names = input.metrics === undefined ? Object.keys(METRICS) : list(input.metrics, 'metrics', 20);
   if (groups.length < 2) throw new HelmError(400, 'BAD_INPUT', 'groups needs at least 2 ids to compare');
@@ -65,8 +67,7 @@ function runCompare(input, gw, now) {
     metric, unit: METRICS[metric].unit, definition: METRICS[metric].definition,
     cells: groups.map(group => ({ group, ...METRICS[metric].read({ gw, ledger, now, group, metric, members: work.filter(o => o.group === group) }) }))
   }));
-  /* Case-line objects carry no group after filtering, so no group total can include them; say so. */
-  return { endpoint: 'compare', groups, rows, note: '案件线对象不带组信息，不计入任何组。', citations: ledger.list };
+  return { endpoint: 'compare', groups, rows, citations: ledger.list, visibility: ledger.visibility(['ai', 'group'], work) };
 }
 
 module.exports = { runCompare, METRICS };
