@@ -17,9 +17,13 @@
 - 状态、事件 `kind`、`source` 越界归 `unknown`；关系类型越界则拒绝。
 - **组**：除身份字段（`id`、`type`、`source`、`edges`）外，只许 `state`、`age_days`、`counts`（键也是闭集）。组没有名称字段，界面以 `id` 显示。
 - **案件线**：只许 `ref`、`display_name`、`state`、`last_activity_at`。它不是七类对象之一，单列在 `case_line`，经 `?type=case` 读取。其他记录只要提到案件 `ref`，也整件拒绝；唯一例外是案件事件的 `object_refs`。
-  - **会误拒的普通文字**：`case:` 后面紧跟 ASCII 字母或数字即算提到案件（不分大小写与全半角），例如名称 `use case:login` 会使整件被拒，并计入 `rejected`。`edge case: x`（冒号后有空格）与 `showcase:x` 不受影响。这是有意从严；接真实数据前，先查来源文字里有没有这种写法。
+  - **会误拒的普通文字**：`case:` 后面紧跟 ASCII 字母或数字，且前面不紧接 ASCII 字母、数字、`.`、`_`、`-` 时，算提到案件（不分大小写与全半角），整件被拒并计入 `rejected`，例如 `use case:login`、`用例case:login`。
+    不算的例子：`use_case:login`、`use-case:login`、`showcase:x`、`edge case: x`（冒号后有空格）。
+    例外：文字里只要含有 `case_line` 中出现过的 `ref`，不论前面是什么都拒；若 `case:login` 是其中之一，`use_case:login` 也会被拒。
+    这是有意从严；接真实数据前，先查来源文字里有没有这种写法。
 - **案件事件**：只许 `state_change`，不带 `summary`，且不得与其他对象同列一条事件。案件事件本身也按案件对待：不开放沟通动作，其他记录不得以线程、边、事件或文字提到它的 id。
 - **沟通动作**：`ACTIONS` 定义每类对象可用的沟通动作，案件恒为空；`validateActions` 与 `validateThread` 都硬性拒绝案件（`CASE_ACTION_EXCLUDED`）。判断某个对象可用哪些动作，**只许调用 `availableActions(record)`**（`validate.js`），或读详情端点的 `actions`，两者同源；不得直接读 `ACTIONS.event` 等表项，否则会在案件事件上开放沟通动作。
+  - 事件要传**对象形式**，即 `/api/objects?type=event` 的条目或详情端点的 `object`。`/api/events` 的原始事件没有 `type`，直接传入一律得到空数组，正常动作会被误藏。
 - **`awaiting_chairman`**：只用于任务与跟踪项，且必须带 `gate`，值为 `payment_click`（付款点按）或 `physical_gate`（真物理闸）。
 
 id 为 `<type>:<来源主键>`，只由类型与来源主键得出，不含名称、状态或代号，所以跨代不变。
