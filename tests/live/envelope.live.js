@@ -70,6 +70,11 @@ async function openPage(browser, opts) {
       const it = body.queue.items.find((i) => i.queue_id === 'cq01');
       if (it) it.content_hash = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
     }
+    if (opts.noHash && body.queue) {
+      const it = body.queue.items.find((i) => i.queue_id === 'cq01');
+      it.content_hash = null;
+      it.effect = opts.noHash;
+    }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
   if (opts.outlet) await opts.outlet(page);
@@ -312,17 +317,49 @@ async function connect(page, code) {
       await again;
       await page.waitForTimeout(400);
       const count = async () => { const b = await outbox(page, false); return b ? b.entries.length : 0; };
-      await page.dblclick('#inboxSheet [data-env-send]');
+      /* The notice moves the button, so a real second click can miss it: press the button itself twice. */
+      await page.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#inboxSheet [data-env-send]').click(); });
       await page.waitForTimeout(200);
       const flash = await page.textContent('#inboxSheet .inbox-flash');
       check('D changed item: a double click on Send stops with the notice', /content hash differs/.test(flash || '') && await count() === 0, flash + ' stored=' + await count());
       check('D the text is kept and the new basis is shown', await page.inputValue('#inboxSheet [data-fk="envbody"]') === 'DRAFT BODY 3c3c' && (await page.textContent('#inboxSheet .env-composer >> xpath=preceding-sibling::div[contains(@class,"basis")]')).includes('1111111'));
+      await page.evaluate(() => { const real = Date.now; Date.now = () => real() - 3600000; }); /* the clock of the device is set back: the next press still counts */
       await page.waitForTimeout(800);
       await page.click('#inboxSheet [data-env-send]');
       await page.waitForTimeout(300);
       const boxD = await outbox(page, false);
       check('D the next press sends it on the new basis', !!boxD && boxD.entries.length === 1 && boxD.entries[0].envelope.body === 'DRAFT BODY 3c3c' && boxD.entries[0].envelope.baseline.content_hash.startsWith('sha256:1111') && boxD.entries[0].envelope.baseline.generation_seq === 47, JSON.stringify(boxD).slice(0, 300));
       check('D zero page errors', errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+
+    /* ---------- E: the same for an item without a content hash ---------- */
+    {
+      const opts = { fixture: 'snapshot.queue.json', mutated: false, noHash: 'First effect' };
+      const { ctx, page, errors } = await openPage(browser, opts);
+      await page.waitForSelector('#actionsHost [data-obj="queue:cq01"]', { timeout: 25000 });
+      await openSheet(page, 'cq01');
+      const fresh = async () => {
+        const again = page.waitForResponse((r) => r.url().includes('/tests/fixtures/snapshot.queue.json'), { timeout: 20000 });
+        await page.evaluate(() => document.getElementById('refreshSnapshot').click());
+        await again;
+        await page.waitForTimeout(400);
+      };
+      await page.fill('#inboxSheet [data-fk="envbody"]', 'DRAFT BODY 4d4d');
+      opts.noHash = 'Second effect';
+      await fresh();
+      await page.click('#inboxSheet [data-env-send]');
+      await page.waitForTimeout(200);
+      const flash = await page.textContent('#inboxSheet .inbox-flash');
+      check('E no hash, changed effect: the send stops and the notice says how it was noticed', /no content hash/.test(flash || '') && await outbox(page, false) === null, flash);
+      await fresh();
+      await page.waitForTimeout(500);
+      await page.click('#inboxSheet [data-env-send]');
+      await page.waitForTimeout(300);
+      const boxN = await outbox(page, false);
+      const keys = boxN && Object.keys(boxN.entries[0].envelope.baseline).sort().join();
+      check('E same content in new data: the next press sends, and the message carries only the contract fields', !!boxN && boxN.entries.length === 1 && boxN.entries[0].envelope.baseline.content_hash === null && keys === 'content_hash,generation_seq', JSON.stringify(boxN).slice(0, 300));
+      check('E zero page errors', errors.length === 0, errors.join(' | '));
       await ctx.close();
     }
   } finally {
