@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-GpoXKr5Iyx3LmdQ/YiCRk90yZsvisURyikDo6fjQP18='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-oXEZtF893AQ4Yx4fSA3DaIZL4P45q1EbPvdQbZupPhE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -614,7 +614,7 @@ input,select,textarea{font-size:16px;min-height:42px}
 var KEY='fit.state.v1';
 var SNAP_URL_KEY='fit.snapshot.url';
 var SNAP_CACHE_KEY='fit.snapshot.cache.v1';
-var SHELL_VERSION='v43';
+var SHELL_VERSION='v44';
 var SW_RELOAD_FLAG='helm.sw.reloaded.'+SHELL_VERSION;
 /* Helm overview strings only, extended to every UI string in this file. zh-CN is the default; en is used when the browser language starts with en. STR completeness: every key below has both zh-CN and en. */
 var STR={
@@ -954,18 +954,20 @@ function queueKnown(){return !!(snapshot&&(snapshot.queue?snapshot.queue.status=
 function ontoPending(){return ontoOf('queue').filter(function(x){return x.state==='pending'&&(x.legacy||inboxBucket(x.raw)==='todo')}).sort(function(a,b){var x=ontoMs(a.raw.requested_at),y=ontoMs(b.raw.requested_at);return(x===null?Infinity:x)<(y===null?Infinity:y)?-1:((x===null?Infinity:x)>(y===null?Infinity:y)?1:0)})}
 
 /* ---- route: #/view or #/view/type:id. The hash never leaves the browser. ---- */
-var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoReturn=null,ontoFrom=-1;
+var ontoView='v-ops',ontoSel=null,ontoDepth=0,ontoWide=false,ontoOpener=null;
 var ONTO_VIEWS=['v-ops','v-objects','v-actions','v-graph','v-onto'];
 var ALL_VIEWS=ONTO_VIEWS.concat(['v-plan','v-team','v-chat','v-me']);
 function routeRead(){
   var m=/^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash||''),v=m?'v-'+m[1]:'v-ops',k=null;
   if(ALL_VIEWS.indexOf(v)<0)v='v-ops';
   if(m&&m[2]&&ONTO_VIEWS.indexOf(v)>-1){try{k=decodeURIComponent(m[2])}catch(e){}}
-  ontoView=v;ontoSel=k;ontoDepth=(history.state&&typeof history.state.d==='number')?history.state.d:0;
+  ontoView=v;ontoSel=k;ontoDepth=(history.state&&typeof history.state.d==='number')?history.state.d:0;ontoOpener=(k&&history.state&&history.state.o)||null;
 }
 function routeGo(v,k){
   var h='#/'+v.slice(2)+(k?'/'+encodeURIComponent(k):'');
-  if(h!==(location.hash||'#/ops')){ontoDepth=k?ontoDepth+1:0;try{history.pushState({d:ontoDepth},'',h)}catch(e){}}
+  if(!k)ontoOpener=null;
+  var go=h!==(location.hash||'#/ops');if(go)ontoDepth=k?ontoDepth+1:0;
+  try{if(go)history.pushState({d:ontoDepth,o:ontoOpener},'',h);else history.replaceState({d:ontoDepth,o:ontoOpener},'')}catch(e){}
   ontoView=v;ontoSel=k||null;routeApply();
 }
 function routeApply(){
@@ -975,18 +977,23 @@ function routeApply(){
 }
 function navMore(open){var n=document.getElementById('nav');n.classList.toggle('more',open);document.getElementById('navMore').setAttribute('aria-expanded',open?'true':'false')}
 function showView(id){ontoWide=false;routeGo(id,null);document.getElementById('main').scrollTop=0;window.scrollTo(0,0)}
-/* One object can have several controls in a view (a row, its mark on the timeline): remember which of them opened the detail. */
+/* One object can have several controls in a view (a row, its mark on the timeline): remember which of them opened the detail, by its key,
+   because new data can add or remove another one before it. A control of the view used while the detail is open takes over; a link inside the
+   detail does not. The opener is kept with the history entry, so Back brings back the one that belongs to it. */
 function ontoCtls(key){return Array.prototype.filter.call(document.querySelectorAll('#main .view.on [data-obj]'),function(e){return e.getAttribute('data-obj')===key&&(e.tagName==='BUTTON'||e.hasAttribute('data-n'))})}
+function ontoSame(c,f){return f?c.filter(function(e){return e.getAttribute('data-fk')===f}):c}
 function ontoSelect(key,el){
-  if(!ontoSel){ontoReturn=key;ontoFrom=ontoCtls(key).indexOf(el||document.activeElement)}
+  el=el||document.activeElement;var c=ontoCtls(key);if(el&&el.tagName==='TR')el=c.filter(function(e){return el.contains(e)})[0]||el; /* a click anywhere in a table row stands for its button */
+  var f=c.indexOf(el)>-1?el.getAttribute('data-fk'):null;
+  if(!ontoSel||c.indexOf(el)>-1)ontoOpener={k:key,f:f,i:ontoSame(c,f).indexOf(el)};
   routeGo(ONTO_VIEWS.indexOf(ontoView)>-1?ontoView:'v-objects',key);
   var d=document.getElementById('detail');d.scrollTop=0;if(!isDesktop())window.scrollTo(0,0);
   var h=document.getElementById('dTitle');if(h)h.focus({preventScroll:true});
 }
 function ontoClose(){
   if(!ontoSel)return false;
-  var back=ontoReturn||ontoSel;ontoWide=false;ontoReturn=null;routeGo(ontoView,null);
-  var c=ontoCtls(back),seen=function(e){return e&&e.getClientRects().length>0},to=seen(c[ontoFrom])?c[ontoFrom]:c.filter(seen)[0];ontoFrom=-1;if(to)to.focus();
+  var o=ontoOpener||{k:ontoSel,i:-1,f:null};ontoWide=false;routeGo(ontoView,null);
+  var c=ontoCtls(o.k),same=ontoSame(c,o.f),seen=function(e){return e&&e.getClientRects().length>0},to=seen(same[o.i])?same[o.i]:same.filter(seen)[0]||c.filter(seen)[0];if(to)to.focus();
   return true;
 }
 function isDesktop(){try{return window.matchMedia('(min-width:1024px)').matches}catch(e){return true}}
@@ -1541,7 +1548,7 @@ function gvPaint(key){
     if(all){var z=gv.svg.querySelector('.zone');if(z){var o=gv.zone,rc=z.firstChild,tx=z.lastChild;rc.setAttribute('x',o[0]);rc.setAttribute('y',o[1]);rc.setAttribute('width',o[2]);rc.setAttribute('height',o[3]);tx.setAttribute('transform','translate('+(o[0]+8)+' '+(o[1]-5)+') scale('+lk.toFixed(3)+')')}gv.lk=lk;gv.nk=nk}
   }
   gvLabels(lk,nk);
-  if(!key)gvRehover();
+  gvTip();if(!key)gvRehover();
 }
 /* Labels never overlap: selected and its neighbours first, then goals, decisions, pending items, the rest. A hidden one returns on zoom, hover or focus. */
 function gvLabels(lk,nk){
@@ -1569,6 +1576,16 @@ document.addEventListener('wheel',function(){gp.keys=false},{capture:true,passiv
 /* The view can change under a pointer that rests (zoom, Fit, new data), and the browser then sends no event: point again at what is there now.
    A tooltip that belongs to the keyboard focus stays, also when the browser itself reports what came under the resting pointer. */
 function gvKeyTip(){var a=document.activeElement,tip=document.getElementById('tip'),own=a&&a.getAttribute('data-tip');return !!(gp.keys&&own&&!tip.hidden&&tip.textContent===own&&a.matches(':focus-visible'))}
+var gvTip=function(){};
+/* The box of the part of a line that is in sight, in window pixels; null for a line out of sight and for anything else. */
+function gvSeen(n){
+  var e=gv.stage&&gv.view&&gv.eel?gv.eel.filter(function(x){return x.hit===n})[0]:null;if(!e||!e.s)return null;
+  var b=gv.stage.getBoundingClientRect(),v=gv.view,p=[e.s[0]*v.k+v.x+b.left,e.s[1]*v.k+v.y+b.top],q=[e.s[2]*v.k+v.x+b.left,e.s[3]*v.k+v.y+b.top];
+  var lo=[Math.max(b.left,0),Math.max(b.top,0)],hi=[Math.min(b.right,window.innerWidth),Math.min(b.bottom,window.innerHeight)],t0=0,t1=1;
+  for(var i=0;i<2;i++){var g=q[i]-p[i];if(!g){if(p[i]<lo[i]||p[i]>hi[i])return null;continue}var t=(lo[i]-p[i])/g,u=(hi[i]-p[i])/g;t0=Math.max(t0,Math.min(t,u));t1=Math.min(t1,Math.max(t,u))}
+  if(t0>t1)return null;var at=function(t,i){return p[i]+(q[i]-p[i])*t},l=Math.min(at(t0,0),at(t1,0)),o=Math.min(at(t0,1),at(t1,1));
+  return{left:l,top:o,width:Math.abs(at(t1,0)-at(t0,0)),bottom:Math.max(at(t0,1),at(t1,1))};
+}
 function gvRehover(){
   if(!gp.rest||gp.mode||!gv.stage||!gv.stage.isConnected)return;
   var e=document.elementFromPoint(gp.at[0],gp.at[1]);if(!e||!(e.closest('.gcv')||gv.stage.querySelector('.graph.hv')||gv.stage.closest('.graph.hv')))return;
@@ -1637,7 +1654,7 @@ function gvEnd(ok){
     if(own&&gv.by[own]&&gv.by[own].x)best=own;
     else if(gp.touch)Object.keys(gv.el).forEach(function(k){var p=gv.pos[k],n=gv.by[k],d=Math.hypot(p[0]*v.k+v.x-q[0],p[1]*v.k+v.y-q[1]);if(n.x&&d<bd&&(!ln||d-n.r*gvNk(v.k)*v.k<gv.ld)){bd=d;best=k}});
     if(!best&&ln)best=ln.getAttribute('data-obj');
-    if(best){ev.stopPropagation();ontoSelect(best)}
+    if(best){ev.stopPropagation();ontoSelect(best,gv.el[best]&&gv.el[best].g)}
   },true);
   /* keyboard: a node reached with Tab or the arrows comes into view */
   b.addEventListener('focusin',function(ev){var n=live(ev)&&ev.target.closest('[data-n]');if(!n)return;try{if(!n.matches(':focus-visible'))return}catch(e){}if(gv.pos[n.getAttribute('data-n')]){gvReveal(n.getAttribute('data-n'));gvFrame(null)}});
@@ -1925,10 +1942,15 @@ function laneChart(){
 /* ---- tooltip: the exact value of a mark on hover or focus ---- */
 (function(){
   var tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
-  var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip())return;var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
-    tip.textContent=n.getAttribute('data-tip');tip.hidden=false;var r=n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  var kept=false,place=function(n){tip.style.left=tip.style.top='0';var r=gvSeen(n)||n.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight; /* measured at the left edge: further right it may wrap */
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
-  document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&ev.target.closest('.gcv .hit,.gcv .wd'))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
+  var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip()){kept=true;return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
+    tip.textContent=n.getAttribute('data-tip');tip.hidden=false;place(n)};
+  /* the graph moved: the tooltip of the focused line goes with it, and is not shown while the line is out of sight */
+  gvTip=function(){var a=document.activeElement;if(tip.hidden||!a||!gv.stage||!gv.stage.contains(a)||a.getAttribute('data-tip')!==tip.textContent)return;
+    tip.style.visibility=gvSeen(a)?'':'hidden';place(a)};
+  /* a tooltip kept for the keyboard when the view changed under the mouse ends with the next move of the mouse, also where that crosses no edge */
+  document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&(kept&&!gp.keys||ev.target.closest('.gcv .hit,.gcv .wd')))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
 })();
 /* G8-4 Pending inbox (Helm slice 3).
    Data: ONE section of the snapshot projection, the queue-mirror section (`queue`; the same shape is also accepted
