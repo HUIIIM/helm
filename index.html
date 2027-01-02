@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-oXEZtF893AQ4Yx4fSA3DaIZL4P45q1EbPvdQbZupPhE='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hbR4Y20jOyevgrTAsAOYF08Z1Wgl4XRvNRhaWXl8G1o=' 'sha256-tu7R52t2OLcntS7Fj9DyBOTk6IyWhkG/KL1eKqBOhbY='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101010">
 <title>Helm · 我的 AI 团队</title>
@@ -1577,9 +1577,9 @@ document.addEventListener('wheel',function(){gp.keys=false},{capture:true,passiv
    A tooltip that belongs to the keyboard focus stays, also when the browser itself reports what came under the resting pointer. */
 function gvKeyTip(){var a=document.activeElement,tip=document.getElementById('tip'),own=a&&a.getAttribute('data-tip');return !!(gp.keys&&own&&!tip.hidden&&tip.textContent===own&&a.matches(':focus-visible'))}
 var gvTip=function(){};
-/* The box of the part of a line that is in sight, in window pixels; null for a line out of sight and for anything else. */
+/* The box of the part of a line that is in sight, in window pixels; null for a line out of sight, undefined for anything that is not a line. */
 function gvSeen(n){
-  var e=gv.stage&&gv.view&&gv.eel?gv.eel.filter(function(x){return x.hit===n})[0]:null;if(!e||!e.s)return null;
+  var e=gv.stage&&gv.view&&gv.eel?gv.eel.filter(function(x){return x.hit===n})[0]:null;if(!e||!e.s)return;
   var b=gv.stage.getBoundingClientRect(),v=gv.view,p=[e.s[0]*v.k+v.x+b.left,e.s[1]*v.k+v.y+b.top],q=[e.s[2]*v.k+v.x+b.left,e.s[3]*v.k+v.y+b.top];
   var lo=[Math.max(b.left,0),Math.max(b.top,0)],hi=[Math.min(b.right,window.innerWidth),Math.min(b.bottom,window.innerHeight)],t0=0,t1=1;
   for(var i=0;i<2;i++){var g=q[i]-p[i];if(!g){if(p[i]<lo[i]||p[i]>hi[i])return null;continue}var t=(lo[i]-p[i])/g,u=(hi[i]-p[i])/g;t0=Math.max(t0,Math.min(t,u));t1=Math.min(t1,Math.max(t,u))}
@@ -1946,9 +1946,10 @@ function laneChart(){
     tip.style.left=Math.max(6,Math.min(window.innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=(r.top-h-6>4?r.top-h-6:r.bottom+6)+'px'};
   var show=function(ev){if(ev.type==='mouseover'&&gvKeyTip()){kept=true;return}kept=false;tip.style.visibility='';var n=ev.target.closest?ev.target.closest('[data-tip],.wd'):null;if(n&&n.closest('.gcv')&&n.matches('.hit,.wd'))n=gvLinkAt(ev);if(!n||!n.getAttribute('data-tip')){tip.hidden=true;return}
     tip.textContent=n.getAttribute('data-tip');tip.hidden=false;place(n)};
-  /* the graph moved: the tooltip of the focused line goes with it, and is not shown while the line is out of sight */
+  /* the graph moved: the tooltip of the focused line or node goes with it, and is not shown while that is out of sight */
   gvTip=function(){var a=document.activeElement;if(tip.hidden||!a||!gv.stage||!gv.stage.contains(a)||a.getAttribute('data-tip')!==tip.textContent)return;
-    tip.style.visibility=gvSeen(a)?'':'hidden';place(a)};
+    var l=gvSeen(a),r=a.getBoundingClientRect(),s=gv.stage.getBoundingClientRect();
+    tip.style.visibility=l===null||l===undefined&&(r.right<s.left||r.left>s.right||r.bottom<s.top||r.top>s.bottom)?'hidden':'';place(a)};
   /* a tooltip kept for the keyboard when the view changed under the mouse ends with the next move of the mouse, also where that crosses no edge */
   document.addEventListener('mouseover',show);document.addEventListener('mousemove',function(ev){if(!tip.hidden&&!gp.mode&&ev.target.closest&&(kept&&!gp.keys||ev.target.closest('.gcv .hit,.gcv .wd')))show(ev)});document.addEventListener('focusin',show);document.addEventListener('scroll',function(){tip.hidden=true},true);
 })();
